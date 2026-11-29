@@ -13,7 +13,7 @@ ghi mã nguồn và mã firmware của cả ba board. `main` là nhánh chính t
 | --- | --- |
 | [esp](esp/README.md) | Firmware Brain, Motion và giao thức C++ dùng chung |
 | [fpga](fpga/README.md) | SPI, PWM và encoder SystemVerilog trên Tang Nano9K |
-| [schematic](schematic/README.md) | Bản vẽ đấu nối tham chiếu |
+| [schematic](schematic/README.md) | PCB ủi V4 và bản vẽ đấu nối tham chiếu |
 | [docs](docs/README.md) | Hướng dẫn, contract và lịch sử kiểm chứng |
 | [data](data/README.md) | Vector giao thức và bằng chứng đã lọc |
 | [utils](utils/README.md) | Build, kiểm tra, OTA và thu log |
@@ -26,9 +26,7 @@ trước khi đi dây.
 
 ## Bảng kết nối toàn mạch
 
-Bảng V4 dưới đây đối chiếu với PCB và schematic **candidate** đang chỉnh tại
-`schematic/pcb-in/ban-di-day-dang-do` trên máy làm việc ngày 26/11/2026.
-PCB này còn đang đi dây và chưa được kiểm chứng hoàn chỉnh.\nPCB chính thức trên máy nằm trong thư mục `schematic/pcb-in/ban-di-day-dang-do`. Số `Pxx` là số
+Bảng V4 dưới đây là bảng tham chiếu đã lập trước đó. [Project PCB ủi V4](schematic/pcb-in/ban-di-day-dang-do/README.md) đã được người dùng tự chế tạo và đang lắp linh kiện; xem [báo cáo tiến độ](docs/pcb-etch-status.md). Chưa xác nhận schematic và bảng chân đồng bộ đầy đủ với PCB lưu cuối. Số `Pxx` là số
 chân package FPGA của Tang Nano 9K, còn `GPIOxx` là GPIO ESP32-S3.
 
 **Trạng thái V4:** source trên nhánh này sử dụng pinout PCB V4 ở SPI
