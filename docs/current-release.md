@@ -1,3 +1,5 @@
+> Cập nhật phần cứng ngày 29/11/2026: [PCB ủi V4 đã được người dùng chế tạo và đang hàn linh kiện](pcb-etch-status.md). Bằng chứng firmware dưới đây là mốc lịch sử, không phải kết quả kiểm tra Flash mới.
+>
 > Pinout V4 đang tích hợp: SPI Motion GPIO42/41/40/39, FPGA encoder
 > P49/P48 và DRV P51/P35/P31/P32. Bằng chứng trong tài liệu dưới đây
 > thuộc mốc prototype trước đó và không xác nhận firmware V4 trong Flash.

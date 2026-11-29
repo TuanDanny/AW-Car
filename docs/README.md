@@ -3,6 +3,7 @@
 ## Dùng bản hiện hành
 
 - [Source, mã firmware và phạm vi nghiệm thu ba board](current-release.md)
+- [Tiến độ PCB ủi V4 và phạm vi đã xác nhận](pcb-etch-status.md)
 - [Dashboard và Thanh ga](dashboard.md)
 - [Câu lệnh Xiaozhi, pinyin và nghĩa tiếng Việt](voice-commands.md)
 - [Build và nạp](build.md), [OTA và log](ota-usage.md)
