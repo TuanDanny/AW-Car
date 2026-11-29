@@ -1,4 +1,4 @@
-> Bản V4 đang chỉnh trên máy nằm tại `schematic/pcb-in/ban-di-day-dang-do`. Bảng bên dưới ghi mốc đấu nối cũ trước V4.
+> [Project PCB ủi V4](pcb-in/ban-di-day-dang-do/README.md) đã được đưa vào repo. Bảng bên dưới ghi mốc đấu nối cũ trước V4.
 
 # Đấu nối simplev1
 
