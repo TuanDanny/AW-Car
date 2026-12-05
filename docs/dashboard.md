@@ -13,7 +13,12 @@ HTTPS. AP Motion: `AW-CAR` / `123456789`, địa chỉ `http://192.168.4.1`.
   Mở tab mới làm Motion hủy mục tiêu, chuyển Manual, thay phiên cũ; tab cũ
   hiển thị `1001 · controller_replaced`. Chọn **Kết nối lại** để tạo phiên mới.
 - **Manual**: giữ **Tiến**, **Lùi**, **Quay trái**, **Quay phải** hoặc W/S/A/D.
-  Trái/phải quay tại chỗ. Mở nhóm **Rẽ cong & quay quanh một bên** để dùng sáu động tác bổ sung.
+  Trái/phải quay tại chỗ. Chọn **Bật điều khiển ngang** để mở màn hình lái riêng:
+  Tiến/Lùi bên trái, Trái/Phải bên phải và thanh ga sát mép phải. Giữ Tiến/Lùi
+  đồng thời Trái/Phải để rẽ. Điện thoại cần xoay ngang; thoát màn hình hoặc xoay
+  về dọc hủy thao tác giữ. Mở nhóm **Rẽ cong & quay quanh một bên** để dùng sáu động tác bổ sung.
+  Thanh trên cùng có chọn Manual/AI, mức ga và PWM hai bên. Tốc độ thực ghi
+  chưa đo cho tới khi có đủ dữ liệu và hiệu chuẩn; phần trăm ga không phải km/h.
 - **Thanh ga** 0–100%, mặc định 20%. Ga 0% gửi duty mục tiêu 0%.
   Dải ga 1–100% được quy đổi tuyến tính sang duty mục tiêu 45–100% và làm tròn
   đến phần trăm nguyên. Ga 20% gửi duty 56%. PWM trái/phải dùng thang ±1350
@@ -32,9 +37,10 @@ HTTPS. AP Motion: `AW-CAR` / `123456789`, địa chỉ `http://192.168.4.1`.
 ## Vòng đời thao tác và kết nối
 
 Ở ga mặc định 20%, bấm Tiến gửi `{"t":"drive","action":"forward","speed":56}`
-ngay và lặp mỗi 50 ms khi giữ. Nút/phím mới thay nút cũ. Thả nút mới nhất gửi
-`{"t":"neutral"}` và không khôi phục nút/phím trước; thả nút cũ không ảnh hưởng
-nút mới. Không có hàng đợi MOVE hoặc khôi phục thao tác sau STOP/đổi mode.
+ngay và lặp mỗi 50 ms khi giữ. Giữ đồng thời ga và hướng gửi lệnh rẽ cong;
+nhả hướng khi còn giữ ga trở về đi thẳng. Nhả ga dừng và xóa cả hướng đang giữ,
+tránh quay tại chỗ bất ngờ. Các hướng đối nhau hủy lệnh và phải nhấn lại.
+Không có hàng đợi MOVE hoặc khôi phục thao tác sau STOP/đổi mode.
 
 Socket bận ngắn thì bỏ lần lặp đó, giữ thao tác vật lý; không xếp thêm MOVE.
 Tắc liên tục150ms thì hủy giữ, gửi neutral và cần nhấn lại. STATUS cũng không

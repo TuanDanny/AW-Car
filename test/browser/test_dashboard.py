@@ -226,6 +226,66 @@ class DashboardTests(unittest.TestCase):
         self.assertTrue(indices, "Missing terminal input command: " + kind)
         return indices[0] + 1
 
+    def test_34_combined_keyboard_drive_and_release(self):
+        self.page.keyboard.down('w')
+        self.wait(lambda: self.probe.latest.get('action') == 'forward')
+        self.page.keyboard.down('a')
+        self.wait(lambda: self.probe.latest.get('action') == 'forward_left')
+        self.page.keyboard.up('a')
+        self.wait(lambda: self.probe.latest.get('action') == 'forward')
+        self.page.keyboard.down('d')
+        self.wait(lambda: self.probe.latest.get('action') == 'forward_right')
+        self.page.keyboard.up('w')
+        self.wait_zero()
+        marker = len(self.probe.sent)
+        self.page.keyboard.up('d')
+        self.assert_no_drive(marker)
+
+    def test_35_multitouch_drive_and_release(self):
+        self.page.set_viewport_size({'width': 844, 'height': 390})
+        self.page.locator('#open-cockpit').click()
+        cdp = self.context.new_cdp_session(self.page)
+        cdp.send('Emulation.setTouchEmulationEnabled', {'enabled': True, 'maxTouchPoints': 5})
+        def point(selector, identifier):
+            box = self.page.locator(selector).bounding_box()
+            return {'x': box['x'] + box['width']/2, 'y': box['y'] + box['height']/2, 'id': identifier}
+        forward, left = point('#cockpit [data-action="forward"]', 1), point('#cockpit [data-action="left"]', 2)
+        cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [forward]})
+        self.wait(lambda: self.probe.latest.get('action') == 'forward')
+        cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [forward, left]})
+        self.wait(lambda: self.probe.latest.get('action') == 'forward_left')
+        cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': [left]})
+        self.wait(lambda: self.probe.latest.get('action') == 'forward')
+        cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+        self.wait_zero()
+
+    def test_36_cockpit_throttle_and_exit(self):
+        self.page.set_viewport_size({'width': 844, 'height': 390})
+        self.page.locator('#open-cockpit').click()
+        self.page.locator('#cockpit-speed').evaluate("el => { el.value = '37'; el.dispatchEvent(new Event('input', {bubbles:true})); }")
+        self.assertEqual(self.page.locator('#speed').input_value(), '37')
+        self.assertEqual(self.page.locator('#cockpit-value').inner_text(), '37%')
+        self.assertEqual(self.page.locator('#cockpit-header-gas').inner_text(), '37%')
+        self.page.keyboard.down('w')
+        self.wait(lambda: self.probe.latest.get('action') == 'forward')
+        self.page.locator('#close-cockpit').click()
+        self.wait_zero()
+        self.page.keyboard.up('w')
+        self.assertTrue(self.page.locator('#cockpit').is_hidden())
+
+    def test_37_cockpit_mode_and_status(self):
+        self.page.set_viewport_size({'width': 844, 'height': 390})
+        self.page.locator('#open-cockpit').click()
+        self.assertEqual(self.page.locator('#cockpit-manual').get_attribute('aria-pressed'), 'true')
+        self.page.locator('#cockpit-ai').click()
+        self.wait_mode('ai')
+        self.page.wait_for_function("document.querySelector('#cockpit-ai').getAttribute('aria-pressed') === 'true'")
+        self.assertTrue(self.page.locator('#cockpit [data-action="forward"]').is_disabled())
+        self.assertTrue(self.page.locator('#cockpit-speed').is_disabled())
+        self.assertEqual(self.page.locator('#cockpit-pwm').inner_text(), '0 / 0')
+        self.page.locator('#cockpit-manual').click()
+        self.wait_mode('manual')
+
     def test_01_immediate_hold_release_pointer_capture(self):
         self.assertEqual(self.page.get_by_role("slider", name="Thanh ga").input_value(), "20")
         self.assertEqual(self.page.locator("#speed-value").inner_text(), "20%")
@@ -252,37 +312,28 @@ class DashboardTests(unittest.TestCase):
         self.wait_zero()
         self.assert_no_drive(marker)
 
-    def test_02_latest_key_release_does_not_resume_previous(self):
+    def test_02_releasing_steering_continues_forward(self):
         self.page.keyboard.down("w")
         self.wait(lambda: bool(self.probe.commands("drive")) and self.probe.commands("drive")[-1].get("action") == "forward")
         self.page.keyboard.down("d")
-        self.wait(lambda: bool(self.probe.commands("drive")) and self.probe.commands("drive")[-1].get("action") == "right")
+        self.wait(lambda: bool(self.probe.commands("drive")) and self.probe.commands("drive")[-1].get("action") == "forward_right")
         marker = len(self.probe.sent)
         self.page.keyboard.up("d")
+        self.wait(lambda: any(value.get('action') == 'forward' for value in self.probe.commands('drive', marker)))
+        self.page.keyboard.up("w")
+        self.wait_zero()
+
+    def test_03_release_pedal_stops_with_steering_held(self):
+        self.page.keyboard.down("w")
+        self.wait(lambda: bool(self.probe.commands("drive")) and self.probe.commands("drive")[-1].get("action") == "forward")
+        self.page.keyboard.down("a")
+        self.wait(lambda: bool(self.probe.commands("drive")) and self.probe.commands("drive")[-1].get("action") == "forward_left")
+        marker = len(self.probe.sent)
+        self.page.keyboard.up("w")
         self.wait(lambda: bool(self.probe.commands("neutral", marker)))
         marker = self.after_command("neutral", marker)
         self.wait_zero()
         self.assert_no_drive(marker)
-        self.page.keyboard.down("w")  # Browser repeat cannot revive the older held key.
-        self.assert_no_drive(marker)
-        self.page.keyboard.up("w")
-
-    def test_03_release_older_key_keeps_latest(self):
-        self.page.keyboard.down("w")
-        self.wait(lambda: bool(self.probe.commands("drive")) and self.probe.commands("drive")[-1].get("action") == "forward")
-        self.page.keyboard.down("a")
-        # Keyboard RPC completion does not drain Playwright's WebSocket observer.
-        # Establish the LEFT frame boundary before marking; otherwise an earlier
-        # FORWARD notification can arrive after marker on a busy CI runner.
-        self.wait(lambda: bool(self.probe.commands("drive")) and self.probe.commands("drive")[-1].get("action") == "left")
-        marker = len(self.probe.sent)
-        self.page.keyboard.up("w")
-        self.wait(lambda: len(self.probe.commands("drive", marker)) >= 2,
-                  "Latest held key must continue repeating after the older key releases", timeout=1)
-        self.assertFalse(self.probe.commands("neutral", marker))
-        frames = self.probe.commands("drive", marker)
-        self.assertTrue(frames and all(value["action"] == "left" for value in frames), frames)
-        self.assertEqual(self.sim_state()["action"], "left")
         self.page.keyboard.up("a")
         self.wait_zero()
 
