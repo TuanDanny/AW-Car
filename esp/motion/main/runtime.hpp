@@ -28,6 +28,7 @@ struct Snapshot {
 class Runtime {
 public:
     static Runtime& get();
+    static void hold_driver_disabled();
     void start();
     void stop(simple::Reason reason=simple::Reason::Stop);
     void mode(simple::Mode mode);

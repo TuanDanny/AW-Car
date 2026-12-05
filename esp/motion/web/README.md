@@ -6,9 +6,10 @@ Contract nằm tại `docs/protocol.md`; hướng dẫn tại `docs/dashboard.md
 Render kiểm giá trị text/attribute trước khi ghi, tái dùng Intl.NumberFormat.
 Không đổi cadence20Hz/STATUS10Hz hoặc dời xử lý quyền/STOP sang lịch vẽ.
 
-Giữ nút hoặc W/S/A/D để gửi ngay rồi lặp 50 ms. Nhả nút mới nhất về neutral,
-không khôi phục nút trước. Space gửi STOP. Trang chỉ kết nối một lần; sau khi
-ngắt phải chọn Kết nối lại. Trạng thái/PWM là dữ liệu Motion trả về, không phải
+Giữ Tiến/Lùi cùng Trái/Phải hoặc W/S cùng A/D để chạy theo cung, gửi ngay và lặp
+50 ms. Nhả hướng khi còn giữ ga thì đi thẳng; nhả ga sẽ dừng và xóa mọi nút giữ.
+Hai hướng đối nhau hủy thao tác. Space gửi STOP. Sau lỗi mạng trang thử kết nối
+lại, không tự phát lại lệnh. Trạng thái/PWM là dữ liệu Motion trả về, không phải
 bằng chứng xe đã dừng hoặc tốc độ đo. Simulator phải bật nhãn mô phỏng.
 
 Kiểm thử trình duyệt: `python test/browser/test_dashboard.py --port 8783` sau

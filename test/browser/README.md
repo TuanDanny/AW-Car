@@ -19,7 +19,7 @@ hành vi điều khiển. Chạy bình thường chụp toàn trang `dashboard-d
 Ảnh/log sinh ra ở `output/`, được bỏ qua bởi Git. Không ghi mật khẩu vào log.
 
 Suite có kiểm tra bấm tức thời, giữ 20 Hz, nhả ngoài nút nhờ pointer capture,
-cancel, nhiều phím, không khôi phục phím cũ, blur/hidden, focus ô nhập,
+cancel, phối hợp ga và hướng bằng nhiều phím/ngón, nhả ga dừng, blur/hidden, focus ô nhập,
 STOP/Space, mode/listen, Wi-Fi, mất STATUS một lần, AI mất STATUS, tab takeover
 1001/controller_replaced, refresh và nối lại tường minh. Proxy mất STATUS chỉ
 bỏ bản tin từ server thật, không tự tạo phản hồi hay phân xử lệnh.

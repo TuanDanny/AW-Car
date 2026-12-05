@@ -89,6 +89,7 @@ void Application::CancelStartupSound() {
 }
 
 void Application::Initialize() {
+    ESP_LOGI(TAG, "startup stage=oled_start uptime_ms=%lld", esp_timer_get_time()/1000);
     auto& board = Board::GetInstance();
     SetDeviceState(kDeviceStateStarting);
 
@@ -98,6 +99,9 @@ void Application::Initialize() {
     // Print board name/version info
     display->SetChatMessage("system", SystemInfo::GetUserAgent().c_str());
 
+    // Let the display settle before bringing up the I2S codec and audio tasks.
+    vTaskDelay(pdMS_TO_TICKS(250));
+    ESP_LOGI(TAG, "startup stage=audio_start uptime_ms=%lld", esp_timer_get_time()/1000);
     // Setup the audio service
     auto codec = board.GetAudioCodec();
     audio_service_.Initialize(codec);

@@ -11,3 +11,5 @@ private:
     int color_{-1};
     uint64_t retry_at_{};
 };
+
+StatusLed& GetAwCarStatusLed();

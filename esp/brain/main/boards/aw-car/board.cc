@@ -21,7 +21,6 @@ class AwCarBoard final : public Board {
     i2c_master_bus_handle_t display_bus_{};
     Display* display_{};
     Button boot_{BOOT_BUTTON_GPIO};
-    StatusLed led_;
     StaNetwork wifi_;
     NetworkEventCallback callback_;
 public:
@@ -52,7 +51,7 @@ public:
     void SetNetworkEventCallback(NetworkEventCallback callback) override { callback_=std::move(callback); }
     void StartNetwork() override {
         wifi_.Start([this](NetworkEvent event, const std::string& data) { if(callback_) callback_(event,data); });
-        brain::Runtime::Get().Start(&wifi_, &led_);
+        brain::Runtime::Get().Start(&wifi_, &GetAwCarStatusLed());
     }
     const char* GetNetworkStateIcon() override { return wifi_.Connected() ? MATERIAL_SYMBOLS_WIFI : MATERIAL_SYMBOLS_WIFI_OFF; }
     // StaNetwork sets WIFI_PS_NONE once with a checked return code.
@@ -67,7 +66,7 @@ public:
         cJSON_free(text); cJSON_Delete(json);
         return result;
     }
-    Led* GetLed() override { return &led_; }
+    Led* GetLed() override { return &GetAwCarStatusLed(); }
     Display* GetDisplay() override { return display_; }
     AudioCodec* GetAudioCodec() override {
         static NoAudioCodecSimplex codec(AUDIO_INPUT_SAMPLE_RATE, AUDIO_OUTPUT_SAMPLE_RATE,
