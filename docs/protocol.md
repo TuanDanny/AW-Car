@@ -8,7 +8,7 @@ poly 0x1021, init 0xFFFF, refin/refout false, xorout 0. `123456789` → 0x29B1.
 Mode Manual=0, AI=1. Action Neutral=0, Forward=1, Backward=2, Left=3, Right=4.
 Left/Right là quay tại chỗ. Trường `speed` là duty mục tiêu 0..100%, quy đổi
 sang tick theo `round(speed*1350/100)`. Web và Brain cùng quy đổi Thanh ga
-0→0, 1–100→45–100 và mặc định 20→56. Xem [Thanh ga Web](dashboard.md).
+0→0, 1–100→64–100 và mặc định 1→64 trong bản thử này. Xem [Thanh ga Web](dashboard.md).
 Mapping: Forward=(+,+), Backward=(-,-), Left=(-,+), Right=(+,-).
 
 Action 5..10 mở rộng bảng động tác trên cùng frame. Cần Brain và Motion có

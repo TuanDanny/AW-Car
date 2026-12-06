@@ -37,10 +37,10 @@ rồi làm theo [hướng dẫn build](build.md).
 ## Phạm vi hiện tại
 
 - Người dùng xác nhận xe chạy với đề-pa hàm mũ hệ số **1,40** và **150 ms**.
-  Thanh ga Web mặc định **20%**, gửi duty mục tiêu **56%**. Dải 1–100% tương
-  ứng 45–100% duty mục tiêu, ga 0% gửi duty 0%.
+  Bản thử trên nhánh này đặt Thanh ga mặc định **1%**, gửi duty mục tiêu **64%**.
+  Dải 1–100% tương ứng 64–100% duty mục tiêu, ga 0% gửi duty 0%; cần thử trên xe.
 - Web và AI cùng dùng các động tác tiến/lùi, quay tại chỗ, rẽ cong và quay
-  quanh một bên. AI dùng cùng thang Thanh ga với Web và mặc định 20% trong
+  quanh một bên. AI dùng cùng thang Thanh ga với Web và mặc định 1% trong
   3 giây. PID đang tắt.
 - Laser và MPU đã đọc được trên Motion. Laser có mẫu hợp lệ xen lỗi pha.
   Kênh mép trái đã đổi mức đúng trên Web, có sàn là 1 và hở mép là 0.

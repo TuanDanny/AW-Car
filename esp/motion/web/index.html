@@ -230,8 +230,8 @@
           <p class="sub">Quay quanh một bên: bên đó nhận ga 0, không phải phanh giữ bánh. Chưa điều khiển theo góc hoặc bán kính đo được.</p>
         </details>
         <div class="speed">
-          <div class="speed-head"><label for="speed">Thanh ga</label><output id="speed-value" for="speed">20<small>%</small></output></div>
-          <input id="speed" type="range" min="0" max="100" step="1" value="20">
+          <div class="speed-head"><label for="speed">Thanh ga</label><output id="speed-value" for="speed">1<small>%</small></output></div>
+          <input id="speed" type="range" min="0" max="100" step="1" value="1">
           <div class="range-ends"><span>0%</span><span>100%</span></div>
         </div>
       </section>
@@ -310,7 +310,7 @@
     <div class="cockpit-top">
       <div class="cockpit-name">AW-CAR <small id="cockpit-link">Chờ kết nối</small></div>
       <div class="cockpit-stats" aria-label="Thông số xe">
-        <div>GA<strong id="cockpit-header-gas">20%</strong></div>
+        <div>GA<strong id="cockpit-header-gas">1%</strong></div>
         <div>PWM TRÁI / PHẢI<strong id="cockpit-pwm">— / —</strong></div>
         <div>TỐC ĐỘ THỰC<strong>Chưa đo</strong></div>
       </div>
@@ -327,12 +327,12 @@
         <button class="direction" data-action="forward" type="button" aria-label="Tiến" disabled><span>▲</span>Tiến</button>
         <button class="direction" data-action="backward" type="button" aria-label="Lùi" disabled><span>▼</span>Lùi</button>
       </div>
-      <div class="cockpit-center">MỨC GA<strong id="cockpit-value">20%</strong>Giữ ga và hướng để rẽ</div>
+      <div class="cockpit-center">MỨC GA<strong id="cockpit-value">1%</strong>Giữ ga và hướng để rẽ</div>
       <div class="steering" role="group" aria-label="Điều hướng">
         <button class="direction" data-action="left" type="button" aria-label="Trái" disabled><span>◀</span>Trái</button>
         <button class="direction" data-action="right" type="button" aria-label="Phải" disabled><span>▶</span>Phải</button>
       </div>
-      <div class="cockpit-gas"><label for="cockpit-speed">GA</label><input id="cockpit-speed" type="range" min="0" max="100" value="20" aria-label="Thanh ga màn hình ngang"><span>0–100%</span></div>
+      <div class="cockpit-gas"><label for="cockpit-speed">GA</label><input id="cockpit-speed" type="range" min="0" max="100" value="1" aria-label="Thanh ga màn hình ngang"><span>0–100%</span></div>
     </div>
   </section>
   <script>
@@ -395,7 +395,7 @@
       function manualDutyPercent() {
         const throttle = $('speed').valueAsNumber;
         if (throttle === 0) return 0;
-        return 45 + Math.round((throttle - 1) * 55 / 99);
+        return 64 + Math.round((throttle - 1) * 36 / 99);
       }
       function startProbe(event, action) {
         if (!probing) return;

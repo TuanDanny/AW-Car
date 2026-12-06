@@ -77,11 +77,11 @@ int main() {
     std::cout << "Brain context checks: " << checks << " PASS\n";
 
     using brain::ThrottleToDutyPercent;
-    assert(brain::kDefaultThrottlePercent == 20);
+    assert(brain::kDefaultThrottlePercent == 1);
     assert(ThrottleToDutyPercent(0) == 0);
-    assert(ThrottleToDutyPercent(1) == 45);
-    assert(ThrottleToDutyPercent(brain::kDefaultThrottlePercent) == 56);
-    assert(ThrottleToDutyPercent(47) == 71);
+    assert(ThrottleToDutyPercent(1) == 64);
+    assert(ThrottleToDutyPercent(brain::kDefaultThrottlePercent) == 64);
+    assert(ThrottleToDutyPercent(47) == 81);
     assert(ThrottleToDutyPercent(100) == 100);
     for (int throttle = 2; throttle <= 100; ++throttle) {
         const int step = ThrottleToDutyPercent(throttle) - ThrottleToDutyPercent(throttle - 1);

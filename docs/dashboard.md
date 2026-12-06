@@ -19,9 +19,9 @@ HTTPS. AP Motion: `AW-CAR` / `123456789`, địa chỉ `http://192.168.4.1`.
   về dọc hủy thao tác giữ. Mở nhóm **Rẽ cong & quay quanh một bên** để dùng sáu động tác bổ sung.
   Thanh trên cùng có chọn Manual/AI, mức ga và PWM hai bên. Tốc độ thực ghi
   chưa đo cho tới khi có đủ dữ liệu và hiệu chuẩn; phần trăm ga không phải km/h.
-- **Thanh ga** 0–100%, mặc định 20%. Ga 0% gửi duty mục tiêu 0%.
-  Dải ga 1–100% được quy đổi tuyến tính sang duty mục tiêu 45–100% và làm tròn
-  đến phần trăm nguyên. Ga 20% gửi duty 56%. PWM trái/phải dùng thang ±1350
+- **Thanh ga** 0–100%, mặc định 1%. Ga 0% gửi duty mục tiêu 0%.
+  Dải ga 1–100% được quy đổi tuyến tính sang duty mục tiêu 64–100% và làm tròn
+  đến phần trăm nguyên. Ga 1% mới tương ứng ga 35% cũ. PWM trái/phải dùng thang ±1350
   và có thể cao hơn duty mục tiêu trong lúc đề-pa.
 - Nhấn **STOP** hoặc Space ngoài ô nhập để gửi STOP ngay. Motion chuyển
   Manual và đổi generation; Web chờ STATUS xác nhận, không tự báo đã dừng.
@@ -36,7 +36,7 @@ HTTPS. AP Motion: `AW-CAR` / `123456789`, địa chỉ `http://192.168.4.1`.
 
 ## Vòng đời thao tác và kết nối
 
-Ở ga mặc định 20%, bấm Tiến gửi `{"t":"drive","action":"forward","speed":56}`
+Ở ga mặc định 1%, bấm Tiến gửi `{"t":"drive","action":"forward","speed":64}`
 ngay và lặp mỗi 50 ms khi giữ. Giữ đồng thời ga và hướng gửi lệnh rẽ cong;
 nhả hướng khi còn giữ ga trở về đi thẳng. Nhả ga dừng và xóa cả hướng đang giữ,
 tránh quay tại chỗ bất ngờ. Các hướng đối nhau hủy lệnh và phải nhấn lại.

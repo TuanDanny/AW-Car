@@ -41,7 +41,7 @@ như firmware, không công bố reason Released trung gian kèm duty đang khá
 observer hoặc bỏ assertion để che lỗi đồng bộ trong mô hình host.
 
 Ca26 theo dõi mutation qua 10 STATUS. Khi bấm và nhả Tiến ở ga mặc định,
-duty cập nhật từ +756 về 0.
+duty cập nhật từ +864 về 0.
 
 Ca27–30 kiểm tra sáu nút cung/pivot ở ga 0/1/100%, đóng nhóm đang giữ phải neutral và
 không replay khi mở lại, AI dùng action mới/generation cũ bị từ chối, touch

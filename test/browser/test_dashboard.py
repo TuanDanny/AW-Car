@@ -287,8 +287,8 @@ class DashboardTests(unittest.TestCase):
         self.wait_mode('manual')
 
     def test_01_immediate_hold_release_pointer_capture(self):
-        self.assertEqual(self.page.get_by_role("slider", name="Thanh ga").input_value(), "20")
-        self.assertEqual(self.page.locator("#speed-value").inner_text(), "20%")
+        self.assertEqual(self.page.get_by_role("slider", name="Thanh ga").input_value(), "1")
+        self.assertEqual(self.page.locator("#speed-value").inner_text(), "1%")
         self.assertFalse(self.probe.commands("drive"))
         marker = len(self.probe.sent)
         self.pointer_down()
@@ -303,7 +303,7 @@ class DashboardTests(unittest.TestCase):
         self.assertLessEqual(len(frames), 10)
         intervals = [b[0] - a[0] for a, b in zip(frames, frames[1:])]
         self.assertTrue(all(.020 < interval < .130 for interval in intervals), "Held repeat must be near 20 Hz")
-        self.assertTrue(all(value == {"t": "drive", "action": "forward", "speed": 56} for _, value in frames))
+        self.assertTrue(all(value == {"t": "drive", "action": "forward", "speed": 64} for _, value in frames))
         self.page.mouse.move(2, 2)
         marker = len(self.probe.sent)
         self.page.mouse.up()
@@ -507,7 +507,7 @@ class DashboardTests(unittest.TestCase):
                 marker = len(self.probe.sent)
                 self.pointer_down(action)
                 self.wait(lambda: bool(self.probe.commands("drive", marker)))
-                self.assertEqual(self.probe.commands("drive", marker)[0], {"t": "drive", "action": action, "speed": 71})
+                self.assertEqual(self.probe.commands("drive", marker)[0], {"t": "drive", "action": action, "speed": 81})
                 self.wait(lambda: self.probe.latest.get("left", 0) * left_sign > 0 and self.probe.latest.get("right", 0) * right_sign > 0,
                           "Native C++ core reported wrong spin/drive polarity")
                 self.page.mouse.up()
@@ -616,7 +616,7 @@ class DashboardTests(unittest.TestCase):
         marker=len(self.probe.sent);self.page.wait_for_timeout(3000)
         self.assertGreaterEqual(len(self.probe.commands('drive',marker)),45)
         self.assertFalse(self.probe.commands('neutral',marker))
-        self.assertEqual(self.sim_state()['left'],756)
+        self.assertEqual(self.sim_state()['left'],864)
         cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
         self.wait_zero();cdp.detach()
 
@@ -661,17 +661,17 @@ class DashboardTests(unittest.TestCase):
 
     def test_25_command_status_snapshot_is_after_control_tick(self):
         self.pointer_down('forward')
-        self.wait(lambda:self.probe.latest.get('left')==756)
+        self.wait(lambda:self.probe.latest.get('left')==864)
         marker=len(self.probe.statuses)
         self.page.evaluate("""() => {
           for (let i=0;i<5;i++) {
-            window.__testSocket.send(JSON.stringify({t:'drive',action:'forward',speed:56}));
+            window.__testSocket.send(JSON.stringify({t:'drive',action:'forward',speed:64}));
             window.__testSocket.send(JSON.stringify({t:'status'}));
           }
         }""")
         self.wait(lambda:len(self.probe.statuses)>=marker+5)
         replies=self.probe.statuses[marker:]
-        self.assertFalse(any(s.get('action')=='forward' and s.get('left')==756 and
+        self.assertFalse(any(s.get('action')=='forward' and s.get('left')==864 and
                              s.get('reason')=='released' for s in replies),
                          'STATUS must not expose the intermediate target-before-tick state')
         self.page.mouse.up()
@@ -689,8 +689,8 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(self.page.evaluate('window.__stableWrites'),0,
                          'Identical fields must not be rewritten on each STATUS')
         self.pointer_down('forward')
-        self.wait(lambda:self.page.locator('#left-duty').inner_text()=='+756')
-        self.assertEqual(self.page.locator('#right-duty').inner_text(),'+756')
+        self.wait(lambda:self.page.locator('#left-duty').inner_text()=='+864')
+        self.assertEqual(self.page.locator('#right-duty').inner_text(),'+864')
         self.page.mouse.up();self.wait_zero()
         self.wait(lambda:self.page.locator('#left-duty').inner_text()=='0')
         self.assertGreater(self.page.evaluate('window.__stableWrites'),0,
@@ -699,7 +699,7 @@ class DashboardTests(unittest.TestCase):
 
     def test_27_six_extra_primitives_zero_minimum_full_and_release(self):
         self.page.locator('#primitives summary').click()
-        for throttle, speed, full, half in ((0, 0, 0, 0), (1, 45, 608, 304), (100, 100, 1350, 675)):
+        for throttle, speed, full, half in ((0, 0, 0, 0), (1, 64, 864, 432), (100, 100, 1350, 675)):
             self.page.locator('#speed').evaluate("(e,v)=>{e.value=String(v);e.dispatchEvent(new Event('input',{bubbles:true}));}", throttle)
             expected = {'forward_left': (half, full), 'forward_right': (full, half),
                         'backward_left': (-full, -half), 'backward_right': (-half, -full),
@@ -731,7 +731,7 @@ class DashboardTests(unittest.TestCase):
         self.page.locator('#primitives summary').click()
         self.page.locator('#forward_left').evaluate("e=>e.scrollIntoView({block:'center'})")
         self.pointer_down('forward_left')
-        self.wait(lambda:self.probe.latest.get('left')==378)
+        self.wait(lambda:self.probe.latest.get('left')==432)
         marker=len(self.probe.sent)
         self.page.locator('#primitives').evaluate('e=>e.open=false')
         self.wait(lambda:bool(self.probe.commands('neutral',marker)))
@@ -767,13 +767,13 @@ class DashboardTests(unittest.TestCase):
         point={'x':box['x']+box['width']/2,'y':box['y']+box['height']/2}
         cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[point]})
         try:
-            self.wait(lambda:self.probe.latest.get('left')==-756 and self.probe.latest.get('right')==-378)
+            self.wait(lambda:self.probe.latest.get('left')==-864 and self.probe.latest.get('right')==-432)
         except AssertionError:
             self.page.screenshot(path=str(prepare_output()/'failure-touch.png'))
             print('touch failure:',self.sim_state(),self.page.evaluate('window.__inputTrace.slice(-8)'))
             raise
         self.page.wait_for_timeout(1200)
-        self.assertEqual(self.sim_state()['left'],-756)
+        self.assertEqual(self.sim_state()['left'],-864)
         cdp.send('Input.dispatchTouchEvent',{'type':'touchCancel','touchPoints':[]})
         self.wait_zero()
         self.assertLessEqual(self.page.evaluate('document.documentElement.scrollWidth'),390)
@@ -782,7 +782,7 @@ class DashboardTests(unittest.TestCase):
         self.page.set_viewport_size({'width': 390, 'height': 844})
         self.page.locator('#forward').scroll_into_view_if_needed()
         self.pointer_down()
-        self.wait(lambda: self.probe.latest.get('left') == 756)
+        self.wait(lambda: self.probe.latest.get('left') == 864)
         self.sim_event({'event': 'sensors', 'sensors': {
             'tof_status': 0, 'tof_mm': 400, 'edge_do': [0, 1], 'mpu_status': 'ok', 'mpu_who_am_i': 0x74,
             'accel_mg': [10, -20, 980], 'gyro_dps10': [15, 0, -25]}})
@@ -798,7 +798,7 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(self.page.locator('#sensor-edge').inner_text(), 'Trái 1 · Phải 0')
         self.assertIn('quá hạn', self.page.locator('#sensor-mpu-state').inner_text())
         self.assertNotIn('mg', self.page.locator('#sensor-accel').inner_text())
-        self.assertEqual(self.sim_state()['left'], 756)
+        self.assertEqual(self.sim_state()['left'], 864)
         self.page.mouse.up()
         self.wait_zero()
         self.assertLessEqual(self.page.evaluate('document.documentElement.scrollWidth'), 390)
