@@ -26,4 +26,11 @@ Người dùng đã thử dashboard, OLED và loa với VM ngắt. Cần kiểm 
 động nguội toàn hệ thống; log đã ghi lỗi SPI và UART tăng trong lúc thử, chưa
 xác định nguyên nhân. Không coi kết nối hoặc an toàn motor là đã nghiệm thu.
 
+Sau đó đã OTA Motion `simplev1-37b3bbfd12c6` và Brain
+`simplev1-9bfb493501e8` để đồng bộ thang ga: 1% mới tương ứng duty mục tiêu
+64%, tương đương 35% cũ; 0% vẫn dừng. Với xe treo và VM cấp, người dùng xác
+nhận bánh quay và dừng sau một xung tiến ngắn. FPGA đã xác nhận lệnh và về 0;
+bộ đếm tăng thêm hai khung SPI không hợp lệ trong lượt đó. Chưa kiểm chứng xe
+chạy có tải trên sàn, chưa xác định nguyên nhân lỗi SPI hoặc nghiệm thu an toàn.
+
 Tham khảo [luồng boot ESP32-S3](https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/api-guides/startup.html) và [hướng dẫn nguồn ESP32-S3](https://docs.espressif.com/projects/esp-hardware-design-guidelines/en/latest/esp32s3/schematic-checklist.html).
