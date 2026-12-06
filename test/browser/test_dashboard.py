@@ -226,9 +226,69 @@ class DashboardTests(unittest.TestCase):
         self.assertTrue(indices, "Missing terminal input command: " + kind)
         return indices[0] + 1
 
+    def test_34_combined_keyboard_drive_and_release(self):
+        self.page.keyboard.down('w')
+        self.wait(lambda: self.probe.latest.get('action') == 'forward')
+        self.page.keyboard.down('a')
+        self.wait(lambda: self.probe.latest.get('action') == 'forward_left')
+        self.page.keyboard.up('a')
+        self.wait(lambda: self.probe.latest.get('action') == 'forward')
+        self.page.keyboard.down('d')
+        self.wait(lambda: self.probe.latest.get('action') == 'forward_right')
+        self.page.keyboard.up('w')
+        self.wait_zero()
+        marker = len(self.probe.sent)
+        self.page.keyboard.up('d')
+        self.assert_no_drive(marker)
+
+    def test_35_multitouch_drive_and_release(self):
+        self.page.set_viewport_size({'width': 844, 'height': 390})
+        self.page.locator('#open-cockpit').click()
+        cdp = self.context.new_cdp_session(self.page)
+        cdp.send('Emulation.setTouchEmulationEnabled', {'enabled': True, 'maxTouchPoints': 5})
+        def point(selector, identifier):
+            box = self.page.locator(selector).bounding_box()
+            return {'x': box['x'] + box['width']/2, 'y': box['y'] + box['height']/2, 'id': identifier}
+        forward, left = point('#cockpit [data-action="forward"]', 1), point('#cockpit [data-action="left"]', 2)
+        cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [forward]})
+        self.wait(lambda: self.probe.latest.get('action') == 'forward')
+        cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [forward, left]})
+        self.wait(lambda: self.probe.latest.get('action') == 'forward_left')
+        cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': [left]})
+        self.wait(lambda: self.probe.latest.get('action') == 'forward')
+        cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+        self.wait_zero()
+
+    def test_36_cockpit_throttle_and_exit(self):
+        self.page.set_viewport_size({'width': 844, 'height': 390})
+        self.page.locator('#open-cockpit').click()
+        self.page.locator('#cockpit-speed').evaluate("el => { el.value = '37'; el.dispatchEvent(new Event('input', {bubbles:true})); }")
+        self.assertEqual(self.page.locator('#speed').input_value(), '37')
+        self.assertEqual(self.page.locator('#cockpit-value').inner_text(), '37%')
+        self.assertEqual(self.page.locator('#cockpit-header-gas').inner_text(), '37%')
+        self.page.keyboard.down('w')
+        self.wait(lambda: self.probe.latest.get('action') == 'forward')
+        self.page.locator('#close-cockpit').click()
+        self.wait_zero()
+        self.page.keyboard.up('w')
+        self.assertTrue(self.page.locator('#cockpit').is_hidden())
+
+    def test_37_cockpit_mode_and_status(self):
+        self.page.set_viewport_size({'width': 844, 'height': 390})
+        self.page.locator('#open-cockpit').click()
+        self.assertEqual(self.page.locator('#cockpit-manual').get_attribute('aria-pressed'), 'true')
+        self.page.locator('#cockpit-ai').click()
+        self.wait_mode('ai')
+        self.page.wait_for_function("document.querySelector('#cockpit-ai').getAttribute('aria-pressed') === 'true'")
+        self.assertTrue(self.page.locator('#cockpit [data-action="forward"]').is_disabled())
+        self.assertTrue(self.page.locator('#cockpit-speed').is_disabled())
+        self.assertEqual(self.page.locator('#cockpit-pwm').inner_text(), '0 / 0')
+        self.page.locator('#cockpit-manual').click()
+        self.wait_mode('manual')
+
     def test_01_immediate_hold_release_pointer_capture(self):
-        self.assertEqual(self.page.get_by_role("slider", name="Thanh ga").input_value(), "20")
-        self.assertEqual(self.page.locator("#speed-value").inner_text(), "20%")
+        self.assertEqual(self.page.get_by_role("slider", name="Thanh ga").input_value(), "1")
+        self.assertEqual(self.page.locator("#speed-value").inner_text(), "1%")
         self.assertFalse(self.probe.commands("drive"))
         marker = len(self.probe.sent)
         self.pointer_down()
@@ -243,7 +303,7 @@ class DashboardTests(unittest.TestCase):
         self.assertLessEqual(len(frames), 10)
         intervals = [b[0] - a[0] for a, b in zip(frames, frames[1:])]
         self.assertTrue(all(.020 < interval < .130 for interval in intervals), "Held repeat must be near 20 Hz")
-        self.assertTrue(all(value == {"t": "drive", "action": "forward", "speed": 56} for _, value in frames))
+        self.assertTrue(all(value == {"t": "drive", "action": "forward", "speed": 64} for _, value in frames))
         self.page.mouse.move(2, 2)
         marker = len(self.probe.sent)
         self.page.mouse.up()
@@ -252,37 +312,28 @@ class DashboardTests(unittest.TestCase):
         self.wait_zero()
         self.assert_no_drive(marker)
 
-    def test_02_latest_key_release_does_not_resume_previous(self):
+    def test_02_releasing_steering_continues_forward(self):
         self.page.keyboard.down("w")
         self.wait(lambda: bool(self.probe.commands("drive")) and self.probe.commands("drive")[-1].get("action") == "forward")
         self.page.keyboard.down("d")
-        self.wait(lambda: bool(self.probe.commands("drive")) and self.probe.commands("drive")[-1].get("action") == "right")
+        self.wait(lambda: bool(self.probe.commands("drive")) and self.probe.commands("drive")[-1].get("action") == "forward_right")
         marker = len(self.probe.sent)
         self.page.keyboard.up("d")
+        self.wait(lambda: any(value.get('action') == 'forward' for value in self.probe.commands('drive', marker)))
+        self.page.keyboard.up("w")
+        self.wait_zero()
+
+    def test_03_release_pedal_stops_with_steering_held(self):
+        self.page.keyboard.down("w")
+        self.wait(lambda: bool(self.probe.commands("drive")) and self.probe.commands("drive")[-1].get("action") == "forward")
+        self.page.keyboard.down("a")
+        self.wait(lambda: bool(self.probe.commands("drive")) and self.probe.commands("drive")[-1].get("action") == "forward_left")
+        marker = len(self.probe.sent)
+        self.page.keyboard.up("w")
         self.wait(lambda: bool(self.probe.commands("neutral", marker)))
         marker = self.after_command("neutral", marker)
         self.wait_zero()
         self.assert_no_drive(marker)
-        self.page.keyboard.down("w")  # Browser repeat cannot revive the older held key.
-        self.assert_no_drive(marker)
-        self.page.keyboard.up("w")
-
-    def test_03_release_older_key_keeps_latest(self):
-        self.page.keyboard.down("w")
-        self.wait(lambda: bool(self.probe.commands("drive")) and self.probe.commands("drive")[-1].get("action") == "forward")
-        self.page.keyboard.down("a")
-        # Keyboard RPC completion does not drain Playwright's WebSocket observer.
-        # Establish the LEFT frame boundary before marking; otherwise an earlier
-        # FORWARD notification can arrive after marker on a busy CI runner.
-        self.wait(lambda: bool(self.probe.commands("drive")) and self.probe.commands("drive")[-1].get("action") == "left")
-        marker = len(self.probe.sent)
-        self.page.keyboard.up("w")
-        self.wait(lambda: len(self.probe.commands("drive", marker)) >= 2,
-                  "Latest held key must continue repeating after the older key releases", timeout=1)
-        self.assertFalse(self.probe.commands("neutral", marker))
-        frames = self.probe.commands("drive", marker)
-        self.assertTrue(frames and all(value["action"] == "left" for value in frames), frames)
-        self.assertEqual(self.sim_state()["action"], "left")
         self.page.keyboard.up("a")
         self.wait_zero()
 
@@ -456,7 +507,7 @@ class DashboardTests(unittest.TestCase):
                 marker = len(self.probe.sent)
                 self.pointer_down(action)
                 self.wait(lambda: bool(self.probe.commands("drive", marker)))
-                self.assertEqual(self.probe.commands("drive", marker)[0], {"t": "drive", "action": action, "speed": 71})
+                self.assertEqual(self.probe.commands("drive", marker)[0], {"t": "drive", "action": action, "speed": 81})
                 self.wait(lambda: self.probe.latest.get("left", 0) * left_sign > 0 and self.probe.latest.get("right", 0) * right_sign > 0,
                           "Native C++ core reported wrong spin/drive polarity")
                 self.page.mouse.up()
@@ -565,7 +616,7 @@ class DashboardTests(unittest.TestCase):
         marker=len(self.probe.sent);self.page.wait_for_timeout(3000)
         self.assertGreaterEqual(len(self.probe.commands('drive',marker)),45)
         self.assertFalse(self.probe.commands('neutral',marker))
-        self.assertEqual(self.sim_state()['left'],756)
+        self.assertEqual(self.sim_state()['left'],864)
         cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
         self.wait_zero();cdp.detach()
 
@@ -610,17 +661,17 @@ class DashboardTests(unittest.TestCase):
 
     def test_25_command_status_snapshot_is_after_control_tick(self):
         self.pointer_down('forward')
-        self.wait(lambda:self.probe.latest.get('left')==756)
+        self.wait(lambda:self.probe.latest.get('left')==864)
         marker=len(self.probe.statuses)
         self.page.evaluate("""() => {
           for (let i=0;i<5;i++) {
-            window.__testSocket.send(JSON.stringify({t:'drive',action:'forward',speed:56}));
+            window.__testSocket.send(JSON.stringify({t:'drive',action:'forward',speed:64}));
             window.__testSocket.send(JSON.stringify({t:'status'}));
           }
         }""")
         self.wait(lambda:len(self.probe.statuses)>=marker+5)
         replies=self.probe.statuses[marker:]
-        self.assertFalse(any(s.get('action')=='forward' and s.get('left')==756 and
+        self.assertFalse(any(s.get('action')=='forward' and s.get('left')==864 and
                              s.get('reason')=='released' for s in replies),
                          'STATUS must not expose the intermediate target-before-tick state')
         self.page.mouse.up()
@@ -638,8 +689,8 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(self.page.evaluate('window.__stableWrites'),0,
                          'Identical fields must not be rewritten on each STATUS')
         self.pointer_down('forward')
-        self.wait(lambda:self.page.locator('#left-duty').inner_text()=='+756')
-        self.assertEqual(self.page.locator('#right-duty').inner_text(),'+756')
+        self.wait(lambda:self.page.locator('#left-duty').inner_text()=='+864')
+        self.assertEqual(self.page.locator('#right-duty').inner_text(),'+864')
         self.page.mouse.up();self.wait_zero()
         self.wait(lambda:self.page.locator('#left-duty').inner_text()=='0')
         self.assertGreater(self.page.evaluate('window.__stableWrites'),0,
@@ -648,7 +699,7 @@ class DashboardTests(unittest.TestCase):
 
     def test_27_six_extra_primitives_zero_minimum_full_and_release(self):
         self.page.locator('#primitives summary').click()
-        for throttle, speed, full, half in ((0, 0, 0, 0), (1, 45, 608, 304), (100, 100, 1350, 675)):
+        for throttle, speed, full, half in ((0, 0, 0, 0), (1, 64, 864, 432), (100, 100, 1350, 675)):
             self.page.locator('#speed').evaluate("(e,v)=>{e.value=String(v);e.dispatchEvent(new Event('input',{bubbles:true}));}", throttle)
             expected = {'forward_left': (half, full), 'forward_right': (full, half),
                         'backward_left': (-full, -half), 'backward_right': (-half, -full),
@@ -680,7 +731,7 @@ class DashboardTests(unittest.TestCase):
         self.page.locator('#primitives summary').click()
         self.page.locator('#forward_left').evaluate("e=>e.scrollIntoView({block:'center'})")
         self.pointer_down('forward_left')
-        self.wait(lambda:self.probe.latest.get('left')==378)
+        self.wait(lambda:self.probe.latest.get('left')==432)
         marker=len(self.probe.sent)
         self.page.locator('#primitives').evaluate('e=>e.open=false')
         self.wait(lambda:bool(self.probe.commands('neutral',marker)))
@@ -716,13 +767,13 @@ class DashboardTests(unittest.TestCase):
         point={'x':box['x']+box['width']/2,'y':box['y']+box['height']/2}
         cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[point]})
         try:
-            self.wait(lambda:self.probe.latest.get('left')==-756 and self.probe.latest.get('right')==-378)
+            self.wait(lambda:self.probe.latest.get('left')==-864 and self.probe.latest.get('right')==-432)
         except AssertionError:
             self.page.screenshot(path=str(prepare_output()/'failure-touch.png'))
             print('touch failure:',self.sim_state(),self.page.evaluate('window.__inputTrace.slice(-8)'))
             raise
         self.page.wait_for_timeout(1200)
-        self.assertEqual(self.sim_state()['left'],-756)
+        self.assertEqual(self.sim_state()['left'],-864)
         cdp.send('Input.dispatchTouchEvent',{'type':'touchCancel','touchPoints':[]})
         self.wait_zero()
         self.assertLessEqual(self.page.evaluate('document.documentElement.scrollWidth'),390)
@@ -731,7 +782,7 @@ class DashboardTests(unittest.TestCase):
         self.page.set_viewport_size({'width': 390, 'height': 844})
         self.page.locator('#forward').scroll_into_view_if_needed()
         self.pointer_down()
-        self.wait(lambda: self.probe.latest.get('left') == 756)
+        self.wait(lambda: self.probe.latest.get('left') == 864)
         self.sim_event({'event': 'sensors', 'sensors': {
             'tof_status': 0, 'tof_mm': 400, 'edge_do': [0, 1], 'mpu_status': 'ok', 'mpu_who_am_i': 0x74,
             'accel_mg': [10, -20, 980], 'gyro_dps10': [15, 0, -25]}})
@@ -747,7 +798,7 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(self.page.locator('#sensor-edge').inner_text(), 'Trái 1 · Phải 0')
         self.assertIn('quá hạn', self.page.locator('#sensor-mpu-state').inner_text())
         self.assertNotIn('mg', self.page.locator('#sensor-accel').inner_text())
-        self.assertEqual(self.sim_state()['left'], 756)
+        self.assertEqual(self.sim_state()['left'], 864)
         self.page.mouse.up()
         self.wait_zero()
         self.assertLessEqual(self.page.evaluate('document.documentElement.scrollWidth'), 390)

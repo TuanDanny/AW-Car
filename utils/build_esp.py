@@ -16,7 +16,7 @@ def source_digest(root: Path, board: str) -> str:
     digest = hashlib.sha256()
     for directory in [root / 'esp' / board, root / 'esp/shared', root / 'esp/management']:
         for file in sorted(directory.rglob('*')):
-            if not file.is_file() or any(p in {'build', 'managed_components', '__pycache__'} for p in file.parts):
+            if not file.is_file() or any(p in {'build', 'managed_components', '__pycache__'} for p in file.relative_to(directory).parts):
                 continue
             if file.name in {'sdkconfig', 'sdkconfig.old'}:
                 continue

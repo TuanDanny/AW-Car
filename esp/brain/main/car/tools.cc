@@ -11,7 +11,7 @@ void AddTools(McpServer& mcp) {
         "forward_left前进左转弯、forward_right前进右转弯、backward_left后退且车头向左转、backward_right后退且车头向右转；"
         "pivot_left左侧PWM为零右侧前进、pivot_right右侧PWM为零左侧前进；零PWM不保证制动锁轮。转弯内侧油门为外侧一半，不保证实际半径或角度。"
         "用户只说左转或右转且未指定前进后退时，保留left/right原地转；明确前进转弯才使用forward_left/forward_right。"
-        "speed是与网页相同的油门百分比，范围0到100，未指定默认20。用户说百分之几就传几，每条指令独立。"
+        "speed是与网页相同的油门百分比，范围0到100，未指定默认1。用户说百分之几就传几，每条指令独立。"
         "duration毫秒100到3000默认3000（三秒），用户指定时间则使用指定值。"
         "须在AI模式开始新听音会话；排队成功不代表车已运动。",
         PropertyList({Property("action", kPropertyTypeString).SetMaxLength(16),

@@ -22,6 +22,15 @@ uint64_t us() { return uint64_t(esp_timer_get_time()); }
 }
 Runtime& Runtime::get() { static Runtime runtime;return runtime; }
 void Runtime::wake() { if(control_task_) xTaskNotifyGive(control_task_); }
+void Runtime::hold_driver_disabled() {
+    // Preload the output latch before enabling output. Keep input enabled for readback.
+    ESP_ERROR_CHECK(gpio_set_level(kDriver,0));
+    gpio_config_t pin{};
+    pin.pin_bit_mask=1ULL<<kDriver;
+    pin.mode=GPIO_MODE_INPUT_OUTPUT;
+    pin.pull_down_en=GPIO_PULLDOWN_ENABLE;
+    ESP_ERROR_CHECK(gpio_config(&pin));
+}
 void Runtime::start() {
     simple::StartupConfig startup{};
 #ifdef CONFIG_SIMPLE_STARTUP_ENABLED
@@ -29,9 +38,6 @@ void Runtime::start() {
 #endif
     core_=simple::Control(esp_random(),startup);
     maintenance_requested_=management::boot_pending();
-    // Input enable makes gpio_get_level read the pad, rather than always return0.
-    gpio_config_t pin{};pin.pin_bit_mask=1ULL<<kDriver;pin.mode=GPIO_MODE_INPUT_OUTPUT;pin.pull_down_en=GPIO_PULLDOWN_ENABLE;
-    ESP_ERROR_CHECK(gpio_config(&pin));ESP_ERROR_CHECK(gpio_set_level(kDriver,0));
     // CS is inactive before ownership moves to SPI2. No old permit/handshake outputs.
     ESP_ERROR_CHECK(gpio_set_direction(GPIO_NUM_39,GPIO_MODE_OUTPUT));ESP_ERROR_CHECK(gpio_set_level(GPIO_NUM_39,1));
     spi_bus_config_t bus{};bus.mosi_io_num=42;bus.miso_io_num=41;bus.sclk_io_num=40;
