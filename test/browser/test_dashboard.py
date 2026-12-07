@@ -785,19 +785,33 @@ class DashboardTests(unittest.TestCase):
         self.wait(lambda: self.probe.latest.get('left') == 864)
         self.sim_event({'event': 'sensors', 'sensors': {
             'tof_status': 0, 'tof_mm': 400, 'edge_do': [0, 1], 'mpu_status': 'ok', 'mpu_who_am_i': 0x74,
-            'accel_mg': [10, -20, 980], 'gyro_dps10': [15, 0, -25]}})
+            'accel_mg': [10, -20, 980], 'gyro_dps10': [15, 0, -25],
+            'ultrasonic': {'front': {'status': 'ok', 'mm': 250},
+                           'left': {'status': 'no_echo'},
+                           'right': {'status': 'ok', 'mm': 480}}}})
         self.wait(lambda: self.page.locator('#sensor-range').inner_text() == '400 mm')
         self.assertEqual(self.page.locator('#sensor-edge').inner_text(), 'Trái 0 · Phải 1')
         self.assertIn('MPU6515', self.page.locator('#sensor-mpu-label').inner_text())
         self.assertIn('10 / -20 / 980 mg', self.page.locator('#sensor-accel').inner_text())
         self.assertIn('1,5 / 0 / -2,5 °/s', self.page.locator('#sensor-gyro').inner_text())
+        self.assertEqual(self.page.locator('#sonar-front').inner_text(), '250 mm')
+        self.assertEqual(self.page.locator('#sonar-left').inner_text(), '—')
+        self.assertIn('Không có phản hồi', self.page.locator('#sonar-left-state').inner_text())
+        self.assertEqual(self.page.locator('#sonar-right').inner_text(), '480 mm')
         self.sim_event({'event': 'sensors', 'sensors': {
-            'tof_status': 2, 'edge_do': [1, 0], 'mpu_status': 'stale'}})
+            'tof_status': 2, 'edge_do': [1, 0], 'mpu_status': 'stale',
+            'ultrasonic': {'front': {'status': 'stale'},
+                           'left': {'status': 'ok', 'mm': 320},
+                           'right': {'status': 'echo_busy'}}}})
         self.wait(lambda: self.page.locator('#sensor-range-state').inner_text() == 'Tín hiệu yếu')
         self.assertEqual(self.page.locator('#sensor-range').inner_text(), '—')
         self.assertEqual(self.page.locator('#sensor-edge').inner_text(), 'Trái 1 · Phải 0')
         self.assertIn('quá hạn', self.page.locator('#sensor-mpu-state').inner_text())
         self.assertNotIn('mg', self.page.locator('#sensor-accel').inner_text())
+        self.assertEqual(self.page.locator('#sonar-front').inner_text(), '—')
+        self.assertIn('quá hạn', self.page.locator('#sonar-front-state').inner_text())
+        self.assertEqual(self.page.locator('#sonar-left').inner_text(), '320 mm')
+        self.assertEqual(self.page.locator('#sonar-right').inner_text(), '—')
         self.assertEqual(self.sim_state()['left'], 864)
         self.page.mouse.up()
         self.wait_zero()

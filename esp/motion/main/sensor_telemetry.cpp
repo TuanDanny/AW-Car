@@ -1,5 +1,6 @@
 #include "sensor_telemetry.hpp"
 #include "laser_diag.hpp"
+#include "ultrasonic.hpp"
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #include "esp_log.h"
@@ -183,6 +184,7 @@ void add_sensor_status(cJSON* status) {
         cJSON_AddItemToObject(sensors, "accel_mg", cJSON_CreateIntArray(mpu.accel_mg, 3));
         cJSON_AddItemToObject(sensors, "gyro_dps10", cJSON_CreateIntArray(mpu.gyro_dps10, 3));
     }
+    add_ultrasonic_status(sensors);
 }
 
 } // namespace motion

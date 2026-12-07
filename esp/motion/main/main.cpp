@@ -1,6 +1,7 @@
 #include "runtime.hpp"
 #include "laser_diag.hpp"
 #include "sensor_telemetry.hpp"
+#include "ultrasonic.hpp"
 #include "network_manager.hpp"
 #include <cstring>
 #include "esp_event.h"
@@ -58,4 +59,7 @@ extern "C" void app_main() {
     vTaskDelay(pdMS_TO_TICKS(kStageGapMs));
     startup_stage("mpu_start");
     motion::start_mpu_telemetry();
+    vTaskDelay(pdMS_TO_TICKS(kStageGapMs));
+    startup_stage("ultrasonic_start");
+    motion::start_ultrasonic_telemetry();
 }

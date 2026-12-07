@@ -38,6 +38,15 @@ Driver nhận MPU6050 (mã 0x68) và MPU6515 (mã 0x74) theo
 [bảng thanh ghi trong driver Linux](https://github.com/torvalds/linux/blob/master/drivers/iio/imu/inv_mpu6050/inv_mpu_core.c).
 Log quản trị có `mpu_id` và `az` (gia tốc trục Z, mg) để kiểm tra mà không cần USB.
 Địa chỉ I²C phụ thuộc AD0, độc lập với mã WHO_AM_I.
+
+HC-SR04 dùng ba giắc PCB V4 có chia áp ECHO. Chân Motion lần lượt là U19 trước
+TRIG GPIO1/ECHO GPIO15, U20 trái GPIO2/GPIO16 và U21 phải GPIO21/GPIO4.
+Một task ưu tiên thấp trên core 0 phát TRIG lần lượt, cách nhau ít nhất khoảng
+65 ms. MCPWM capture đo hai cạnh ECHO, task chờ tối đa khoảng 30 ms mỗi lượt.
+Khung Web STATUS có `sensors.ultrasonic.front/left/right`, mỗi kênh gồm
+`status` và `mm` khi mẫu hợp lệ. Khoảng cách ước tính theo vận tốc âm ở 20 °C.
+Mỗi mục hiển thị riêng lỗi ECHO hoặc mẫu quá hạn, và chỉ dùng để quan sát.
+
 Bảng `/#latency` dùng trực tiếp STATUS của trang và cùng kết nối WebSocket.
 Khi đo, trình duyệt gắn mã vào lệnh đầu. Motion đối chiếu ACK từ giao dịch
 SPI trước đó với lệnh đã đánh dấu, rồi báo task Web gửi ACK chủ động qua

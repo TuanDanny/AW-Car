@@ -296,6 +296,21 @@
           <div id="sensor-accel" class="unit">Gia tốc XYZ · —</div>
           <div id="sensor-gyro" class="unit">Tốc độ quay XYZ · —</div>
         </div>
+        <div class="metric">
+          <div class="label">Siêu âm · Trước (U19)</div>
+          <div id="sonar-front" class="value">—</div>
+          <div id="sonar-front-state" class="unit">Chưa có dữ liệu</div>
+        </div>
+        <div class="metric">
+          <div class="label">Siêu âm · Trái (U20)</div>
+          <div id="sonar-left" class="value">—</div>
+          <div id="sonar-left-state" class="unit">Chưa có dữ liệu</div>
+        </div>
+        <div class="metric">
+          <div class="label">Siêu âm · Phải (U21)</div>
+          <div id="sonar-right" class="value">—</div>
+          <div id="sonar-right-state" class="unit">Chưa có dữ liệu</div>
+        </div>
       </div>
     </section>
     <p class="footnote">PWM là lệnh điều khiển, không phải tốc độ đo. Encoder một OUT chỉ đếm cạnh, không xác định chiều.</p>
@@ -589,7 +604,18 @@
         read_error: 'Lỗi đọc', stale: 'Dữ liệu quá hạn'
       };
       const level = (value) => value === 0 ? '0' : value === 1 ? '1' : '—';
+      const sonarStates = {
+        ok: 'Đang đo', initializing: 'Đang khởi tạo', no_echo: 'Không có phản hồi ECHO',
+        echo_busy: 'ECHO đang ở mức cao', out_of_range: 'Ngoài dải đo',
+        stale: 'Mẫu quá hạn', driver_error: 'Lỗi bộ đọc',
+      };
       function renderSensors(sensors) {
+        for (const side of ['front', 'left', 'right']) {
+          const sample = sensors?.ultrasonic?.[side];
+          const valid = sample?.status === 'ok' && Number.isFinite(sample.mm);
+          setText('sonar-' + side, valid ? number(sample.mm) + ' mm' : '—');
+          setText('sonar-' + side + '-state', sonarStates[sample?.status] || 'Chưa có dữ liệu');
+        }
         const range = sensors?.tof_status;
         setText('sensor-range', range === 0 && Number.isFinite(sensors.tof_mm) ? number(sensors.tof_mm) + ' mm' : '—');
         setText('sensor-range-state', range === undefined ? 'Chưa có dữ liệu' : (rangeStates[range] || 'Mẫu lỗi ' + range));

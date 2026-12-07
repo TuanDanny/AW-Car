@@ -101,7 +101,7 @@ JXB1 gồm 10 chân GPIO, lấy nguồn và GND từ giắc khác. SDA/SCL trên
 chung bus ToF. Một số chân JXT1 dùng chung chức năng RGB LCD trên board Tang;
 cần cấu hình RTL và xem xét thiết bị gắn trên board khi sử dụng.
 
-### Siêu âm dự kiến trên PCB V4
+### Siêu âm HC-SR04 trên PCB V4
 
 | Vị trí | TRIG từ Motion | ECHO tới Motion |
 | --- | --- | --- |
@@ -110,5 +110,5 @@ cần cấu hình RTL và xem xét thiết bị gắn trên board khi sử dụn
 | Phải U21 | GPIO21 | GPIO4 qua chia áp |
 
 Mỗi giắc có thứ tự 5 V AUX, TRIG, ECHO, GND. Mạch ECHO chia áp trước GPIO
-ESP32-S3. Các kênh này là bố trí PCB dự kiến, cần kiểm tra firmware và module
-thực tế trước khi sử dụng.
+ESP32-S3. Firmware Motion đọc lần lượt và hiển thị ba kênh trên dashboard.
+Kiểm tra bộ chia áp trên bo đã lắp và đối chiếu từng kênh trước khi nghiệm thu.
