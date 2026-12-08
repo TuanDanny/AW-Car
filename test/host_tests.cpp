@@ -1,3 +1,4 @@
+#include "../esp/motion/main/front_avoidance.hpp"
 #include "simple/control.hpp"
 #include "simple/pid.hpp"
 #include "simple/network_policy.hpp"
@@ -223,6 +224,48 @@ void network_policy() {
     auto inconsistent=c.state();inconsistent.left=1;
     CHECK(motion::network_motion_busy(inconsistent,false,false));
 }
+void front_avoidance() {
+    using motion::FrontAvoidance;
+    using motion::UltrasonicRanges;
+    using simple::Action;
+    FrontAvoidance avoid;
+    simple::Control control(17);
+    auto update = [&](uint64_t ms, UltrasonicRanges ranges, bool zero_ack = true) {
+        CHECK(avoid.renew(ms * 1000, 100));
+        links(control, ms);
+        auto action = avoid.update(ms * 1000, ranges, zero_ack);
+        CHECK(control.manual(action, avoid.duty(), ms));
+        control.tick(ms);
+        return action;
+    };
+    const auto range = [](uint32_t mm, uint64_t ms) { return motion::UltrasonicRange{mm, ms * 1000}; };
+    CHECK(update(100, {range(700, 100), {}, {}}) == Action::Forward);
+    CHECK(update(101, {range(700, 100), {}, {}}) == Action::Forward && control.state().left > 0);
+    CHECK(control.state().speed==45);
+    CHECK(update(120, {range(500, 120), range(900, 110), {}}) == Action::Neutral);
+    CHECK(!control.driver_enabled() && !control.state().left && !control.state().right);
+    CHECK(update(220, {range(500, 220), range(900, 110), {}}) == Action::Neutral);
+    CHECK(update(320, {range(500, 310), range(780, 302), range(450, 305)}) == Action::Neutral);
+    CHECK(update(370, {range(500, 360), range(780, 302), range(450, 305)}, false) == Action::Neutral);
+    CHECK(update(380, {range(500, 360), range(780, 302), range(450, 305)}) == Action::PivotLeft);
+    CHECK(update(400, {range(470, 393), range(490, 399), range(450, 305)}) == Action::Neutral);
+    CHECK(!control.driver_enabled());
+    CHECK(update(500, {range(460, 487), range(840, 495), range(920, 492)}) == Action::Neutral);
+    CHECK(update(600, {range(460, 587), range(840, 595), range(920, 592)}) == Action::Neutral);
+    CHECK(update(650, {range(460, 587), range(840, 595), range(920, 592)}) == Action::PivotRight);
+    CHECK(update(700, {motion::UltrasonicRange{}, range(840, 692), range(920, 690)}) == Action::Neutral);
+    CHECK(update(800, {motion::UltrasonicRange{}, range(840, 775), range(920, 793)}) == Action::Neutral);
+    CHECK(update(900, {range(485, 890), range(450, 892), range(490, 898)}) == Action::Neutral);
+    CHECK(update(950, {range(485, 935), range(450, 938), range(490, 941)}) == Action::Neutral);
+    CHECK(update(970, {range(590, 963), {}, {}}) == Action::Forward);
+    CHECK(avoid.update(1120000, {range(590, 1110), {}, {}}, false) == Action::Neutral);
+    CHECK(!avoid.renew(1121000, 45));
+    avoid.cancel(); // release or STOP
+    CHECK(update(1200, {range(590, 900), {}, {}}) == Action::Neutral);
+    CHECK(!avoid.renew(1350000, 45)); // late packet even if the loop missed the deadline
+    CHECK(!avoid.active());
+}
+
 void log_ring() {
     simple::LogRing<4> ring;simple::LogRing<4>::Record records[3];
     auto batch=ring.read(0,records,3);CHECK(batch.count==0 && batch.next==0);
@@ -235,4 +278,4 @@ void log_ring() {
     batch=ring.read(20,records,3);CHECK(batch.count==1 && std::strlen(records[0].text)==255);
 }
 }
-int main() { codec();control();primitive_codec();pid();ai_default_duration();maintenance();network_policy();log_ring();std::printf("PASS native assertions=%u seed=731 SPI_random=12000 UART_frames=1024 PID=disabled_on_firmware\n",assertions); }
+int main() { codec();control();primitive_codec();pid();ai_default_duration();maintenance();network_policy();front_avoidance();log_ring();std::printf("PASS native assertions=%u seed=731 SPI_random=12000 UART_frames=1024 PID=disabled_on_firmware\n",assertions); }

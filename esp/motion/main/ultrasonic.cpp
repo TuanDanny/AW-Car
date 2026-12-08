@@ -1,4 +1,7 @@
 #include "ultrasonic.hpp"
+#include "runtime.hpp"
+#include "ultrasonic_schedule.hpp"
+#include <atomic>
 
 #include "driver/gpio.h"
 #include "driver/mcpwm_cap.h"
@@ -12,8 +15,6 @@
 namespace motion {
 namespace {
 constexpr char kTag[] = "ultrasonic";
-constexpr int64_t kSlotUs = 65000;
-constexpr int64_t kEchoTimeoutUs = 30000;
 constexpr int64_t kStaleUs = 750000;
 constexpr uint32_t kMinMm = 20;
 constexpr uint32_t kMaxMm = 4000;
@@ -38,12 +39,14 @@ struct Reading {
 };
 
 Reading readings[3]{};
+std::atomic<bool> prioritize_front{false};
 portMUX_TYPE readings_mux = portMUX_INITIALIZER_UNLOCKED;
 
 void publish(size_t index, Reading sample) {
     portENTER_CRITICAL(&readings_mux);
     readings[index] = sample;
     portEXIT_CRITICAL(&readings_mux);
+    Runtime::get().sensor_updated();
 }
 
 bool capture_edge(mcpwm_cap_channel_handle_t, const mcpwm_capture_event_data_t* edge, void* arg) {
@@ -113,7 +116,7 @@ Reading measure(const Channel& channel, QueueHandle_t edges, uint32_t resolution
     esp_rom_delay_us(12);
     gpio_set_level(channel.trigger, 0);
 
-    const auto result = read_echo(edges, resolution_hz, esp_timer_get_time() + kEchoTimeoutUs);
+    const auto result = read_echo(edges, resolution_hz, esp_timer_get_time() + UltrasonicSchedule::kEchoTimeoutUs);
     if (mcpwm_capture_channel_disable(channel.capture) != ESP_OK) return {"driver_error"};
     return result;
 }
@@ -142,17 +145,19 @@ void ultrasonic_task(void*) {
             publish(i, {"driver_error"});
         }
     }
+    UltrasonicSchedule schedule;
     for (;;) {
-        for (size_t i = 0; i < 3; ++i) {
-            const auto slot_end = esp_timer_get_time() + kSlotUs;
-            if (channels[i].capture) {
-                auto sample = measure(channels[i], edges, resolution_hz);
-                sample.sampled_us = esp_timer_get_time();
-                publish(i, sample);
-            }
-            const auto remaining = slot_end - esp_timer_get_time();
-            if (remaining > 0) vTaskDelay(wait_ticks(remaining));
+        const auto index = schedule.index();
+        const auto slot_end = esp_timer_get_time() + UltrasonicSchedule::kSlotUs;
+        if (channels[index].capture) {
+            auto sample = measure(channels[index], edges, resolution_hz);
+            sample.sampled_us = esp_timer_get_time();
+            publish(index, sample);
         }
+        const auto remaining = slot_end - esp_timer_get_time();
+        if (remaining > 0) vTaskDelay(wait_ticks(remaining));
+
+        schedule.advance(prioritize_front.load(std::memory_order_relaxed));
     }
 }
 } // namespace
@@ -161,6 +166,19 @@ void start_ultrasonic_telemetry() {
     if (xTaskCreatePinnedToCore(ultrasonic_task, "ultrasonic", 4096, nullptr, 1, nullptr, 0) != pdPASS) {
         for (size_t i = 0; i < 3; ++i) publish(i, {"driver_error"});
     }
+}
+
+void prioritize_front_ultrasonic(bool enabled) {
+    prioritize_front.store(enabled, std::memory_order_relaxed);
+}
+
+UltrasonicRanges ultrasonic_ranges() {
+    UltrasonicRanges result{};
+    portENTER_CRITICAL(&readings_mux);
+    for (size_t i = 0; i < result.size(); ++i)
+        result[i] = {readings[i].mm, uint64_t(readings[i].sampled_us)};
+    portEXIT_CRITICAL(&readings_mux);
+    return result;
 }
 
 void add_ultrasonic_status(cJSON* sensors) {

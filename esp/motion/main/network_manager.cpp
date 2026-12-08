@@ -2,6 +2,7 @@
 #include "laser_diag.hpp"
 #include "runtime.hpp"
 #include "sensor_telemetry.hpp"
+#include "ultrasonic.hpp"
 #include "management.hpp"
 #include <cstdio>
 #include "simple/network_policy.hpp"
@@ -45,12 +46,28 @@ void describe_motion(char* out,size_t size) {
         distance,tof.ack,tof.status,mpu.identity,accel_z);
     if(size>256 && length>0 && size_t(length)<size) {
         const auto web=web_diagnostics();
-        std::snprintf(out+length-1,size-length+1,
+        const int web_length = std::snprintf(out+length-1,size-length+1,
             ",\"mpu_addr\":%d,\"ws\":{\"opened\":%lu,\"closed\":%lu,\"status_requests\":%lu,\"status_replies\":%lu,\"send_errors\":%lu,\"recv_errors\":%lu}}",
             mpu.address,
             static_cast<unsigned long>(web.opened),static_cast<unsigned long>(web.closed),
             static_cast<unsigned long>(web.status_requests),static_cast<unsigned long>(web.status_replies),
             static_cast<unsigned long>(web.send_errors),static_cast<unsigned long>(web.recv_errors));
+        if (web_length <= 0 || size_t(web_length) >= size - length + 1) {
+            out[length - 1] = '}';
+            out[length] = '\0';
+            return;
+        }
+        const auto ranges = ultrasonic_ranges();
+        const uint64_t now = esp_timer_get_time();
+        const auto mm = [&](size_t i) { return FrontAvoidance::fresh(ranges[i], now) ? unsigned(ranges[i].mm) : 0U; };
+        char detail[128];
+        const int more = std::snprintf(detail, sizeof(detail),
+            ",\"avoid\":[\"%s\",\"%s\"],\"us_mm\":[%u,%u,%u],\"pwm_ack\":[%d,%d]}",
+            FrontAvoidance::phase_name(s.front_avoidance), simple::action_name(s.car.action),
+            mm(0), mm(1), mm(2), s.ack_left, s.ack_right);
+        const size_t offset = size_t(length + web_length - 2);
+        if (more > 0 && size_t(more) < sizeof(detail) && size_t(more) < size - offset)
+            std::memcpy(out + offset, detail, size_t(more) + 1);
     }
 }
 uint64_t now_ms() { return esp_timer_get_time()/1000; }

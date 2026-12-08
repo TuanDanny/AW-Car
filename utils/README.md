@@ -6,6 +6,13 @@ Thư viện chuẩn cho phép tính/đối chiếu; matplotlib chỉ dùng vẽ 
 Không gửi UART/SPI, không truy cập board hoặc sửa firmware. Xem
 [nghiên cứu và giới hạn mô hình](../docs/motion-primitives-study.md).
 
+`front_avoidance_sim.py` dùng Python phát sự kiện cảm biến, lệnh giữ và ACK
+giả lập vào cùng mã C++ của Motion. Chạy từ root với
+`python utils/front_avoidance_sim.py --output build/front-avoidance`.
+Mỗi kịch bản xuất CSV cho mốc phát/nhận ECHO, pha né, GPIO driver, duty và ACK.
+Tệp `summary.json` chứa kết quả quét thời điểm vật cản xuất hiện và các ví dụ
+quãng dừng với tốc độ, giảm tốc giả định. Phép đo trên xe cần kiểm chứng riêng.
+
 `benchmark_web_render.py --port 8798 --baseline-port 8800 --baseline-ref 97f9fcd`:
 A/B HTML thật trên hai simulator localhost riêng. Server8800 dùng `simulator.py
 --html <HTML baseline>`; server8798 dùng HTML hiện tại. Tool xác minh đúng HTML,

@@ -1,5 +1,6 @@
 #pragma once
 #include "simple/control.hpp"
+#include "front_avoidance.hpp"
 #include <array>
 #include <atomic>
 #include "freertos/FreeRTOS.h"
@@ -19,6 +20,7 @@ struct Snapshot {
     uint64_t probe_ack_us{};
     bool brain_connected{};
     bool maintenance{},driver_gpio{};
+    FrontAvoidance::Phase front_avoidance{};
     simple::StartupConfig startup{};
     uint32_t uart_rx{},uart_errors{},uart_tx_errors{},spi_ok{},spi_errors{},rejected{};
     uint32_t spi_io_errors{},spi_frame_errors{},spi_ack_errors{},spi_startup{};
@@ -34,6 +36,8 @@ public:
     void mode(simple::Mode mode);
     void disconnect();
     void drive(simple::Action action,uint8_t speed,uint32_t probe_token=0);
+    void avoid_front(uint8_t duty);
+    void sensor_updated() { wake(); }
     bool listen(bool enabled);
     bool wifi(const char* ssid,size_t ssid_len,const char* password,size_t password_len);
     Snapshot snapshot();
@@ -42,7 +46,7 @@ public:
     void end_update();
     void check_local_boot();
 private:
-    enum class Source { None,Manual,Ai };
+    enum class Source { None,Manual,Ai,FrontAvoidance };
     struct Pending {
         bool stop{},mode{},disconnected{},brain{};
         simple::Reason stop_reason{simple::Reason::Stop};

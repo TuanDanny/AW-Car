@@ -45,7 +45,28 @@ Một task ưu tiên thấp trên core 0 phát TRIG lần lượt, cách nhau í
 65 ms. MCPWM capture đo hai cạnh ECHO, task chờ tối đa khoảng 30 ms mỗi lượt.
 Khung Web STATUS có `sensors.ultrasonic.front/left/right`, mỗi kênh gồm
 `status` và `mm` khi mẫu hợp lệ. Khoảng cách ước tính theo vận tốc âm ở 20 °C.
-Mỗi mục hiển thị riêng lỗi ECHO hoặc mẫu quá hạn, và chỉ dùng để quan sát.
+Mỗi mục hiển thị riêng lỗi ECHO hoặc mẫu quá hạn.
+
+Nút **Giữ để tự né phía trước** dùng Motion để thử tiến và né ở duty thấp.
+Khi tiến, lịch U19 → U20 → U19 → U21 đưa chu kỳ đo phía trước về khoảng
+130 ms. Khi dừng hoặc rẽ, trở về lịch đều ba kênh. U19 ở mức 500 mm trở xuống
+hoặc mất mẫu thì cắt lệnh ngay trong vòng điều khiển. Khi nhận ACK duty 0,
+Motion chờ đủ 250 ms tính từ lúc ra lệnh dừng và lấy mẫu mới. Chỉ xét bên
+có số đo hợp lệ trên 500 mm, ưu tiên bên rộng hơn. Mỗi xung quay quanh một
+bên tối đa 180 ms. Khi bên đang rẽ bị chặn hoặc U19 mất mẫu, Motion dừng
+và kiểm lại. Nếu U19 đo 200 mm trở xuống, Motion giữ dừng để chừa chỗ
+cho đầu xe. Sau ba lần thử né liên tiếp, Motion chờ phía trước thoáng.
+
+Nhả nút, STOP, mất kết nối hoặc quá 150 ms không nhận lệnh giữ sẽ hủy lượt
+né. Duty mục tiêu giới hạn 45%, với đề-pa theo cấu hình hiện tại. Thời gian
+chờ, duty và khoảng hở khi xoay cần đo trên xe để chốt. Ngưỡng lùi dự kiến
+là 250 mm sau khi VL53L0X được xác nhận lắp hướng ra sau. Bản tiến dùng U19,
+U20 và U21.
+
+Thông tin quản trị `info motion` trả về `avoid` (pha và động tác), `us_mm`
+(U19/U20/U21, 0 là thiếu mẫu hợp lệ hoặc quá hạn) và `pwm_ack` (trái/phải).
+Dùng cùng `driver_gpio` để quan sát thử trên bàn. Xem
+[mô phỏng Python](../../../utils/README.md) để đối chiếu các tình huống.
 
 Bảng `/#latency` dùng trực tiếp STATUS của trang và cùng kết nối WebSocket.
 Khi đo, trình duyệt gắn mã vào lệnh đầu. Motion đối chiếu ACK từ giao dịch

@@ -1,5 +1,6 @@
 #include "runtime.hpp"
 #include "network_activity.hpp"
+#include "ultrasonic.hpp"
 #include <algorithm>
 #include <cstring>
 #include <inttypes.h>
@@ -73,6 +74,15 @@ void Runtime::drive(simple::Action action,uint8_t speed,uint32_t probe_token) {
     pending_.source=Source::Manual;pending_.action=action;pending_.speed=speed;
     portEXIT_CRITICAL(&mux_);wake();
 }
+void Runtime::avoid_front(uint8_t duty) {
+    portENTER_CRITICAL(&mux_);
+    pending_.source = Source::FrontAvoidance;
+    pending_.speed = duty;
+    pending_.command_us = us();
+    pending_.probe_token = 0;
+    portEXIT_CRITICAL(&mux_);
+    wake();
+}
 bool Runtime::listen(bool enabled) {
     simple::Frame f{simple::Type::Listen,0,1,{}};f.payload[0]=enabled?1:0;return xQueueSend(uart_out_,&f,0)==pdTRUE;
 }
@@ -125,6 +135,8 @@ void Runtime::control_loop() {
     uint32_t armed_probe=0,armed_generation=0,last_probe=0,last_probe_generation=0;
     uint64_t probe_received_us=0,last_probe_received_us=0;
     bool previous_zero=false;unsigned zero_acks=0;
+    FrontAvoidance avoidance;
+    bool avoidance_zero_ack = false;
     for(;;) {
         ulTaskNotifyTake(pdTRUE,pdMS_TO_TICKS(5));
         const uint64_t now=us()/1000;
@@ -136,6 +148,8 @@ void Runtime::control_loop() {
             core_.maintenance(requested);zero_acks=0;maintenance_ready_=false;
         }
         if(inputs.brain) core_.brain(inputs.brain_state,inputs.brain_at);
+        if (requested || transition || inputs.stop || inputs.mode || inputs.disconnected)
+            avoidance.cancel();
         bool rejected=false;
         if(requested || transition) rejected=inputs.source!=Source::None || inputs.mode;
         else if(inputs.stop) core_.stop(inputs.stop_reason);
@@ -143,6 +157,7 @@ void Runtime::control_loop() {
             if(inputs.disconnected) core_.disconnect();
             if(inputs.mode) core_.set_mode(inputs.new_mode);
             if(inputs.source==Source::Manual) {
+                avoidance.cancel();
                 const auto before=core_.state();
                 rejected=!core_.manual(inputs.action,inputs.speed,now);
                 if(!rejected) {
@@ -156,8 +171,31 @@ void Runtime::control_loop() {
                 }
             } else if(inputs.source==Source::Ai) {
                 rejected=!core_.ai(inputs.ai,now);
+            } else if (inputs.source == Source::FrontAvoidance) {
+                rejected = inputs.disconnected || inputs.mode || !have_tx ||
+                    !core_.fpga_connected(now) || core_.state().mode != simple::Mode::Manual;
+                if (!rejected) {
+                    if (!inputs.speed) {
+                        avoidance.cancel();
+                        core_.manual(simple::Action::Neutral, 0, now);
+                    } else {
+                        rejected = !avoidance.renew(inputs.command_us, inputs.speed);
+                        if (rejected) core_.manual(simple::Action::Neutral, 0, now);
+                    }
+                }
             }
         }
+        if (avoidance.active()) {
+            if (!core_.fpga_connected(now)) {
+                avoidance.cancel();
+                core_.stop(simple::Reason::FpgaLost);
+            } else {
+                const auto ranges = ultrasonic_ranges();
+                const auto action = avoidance.update(us(), ranges, avoidance_zero_ack);
+                core_.manual(action, avoidance.duty(), now);
+            }
+        }
+        prioritize_front_ultrasonic(avoidance.phase() == FrontAvoidance::Phase::Forward);
         core_.tick(now);
         const auto state=core_.state();
         const bool enable=core_.driver_enabled();
@@ -181,12 +219,14 @@ void Runtime::control_loop() {
         if(requested && valid && previous_zero && !state.left && !state.right) ++zero_acks;
         else zero_acks=0;
         if(requested) maintenance_ready_=zero_acks>=2 && gpio_get_level(kDriver)==0;
+        avoidance_zero_ack = valid && previous_zero && !state.left && !state.right && !enable;
         previous_zero=!state.left && !state.right;
         // Publish one bounded snapshot; no formatting, socket write, flash or heap here.
         portENTER_CRITICAL(&mux_);
         snapshot_.car=core_.state();snapshot_.brain=core_.brain_state();snapshot_.fpga=fpga;
         snapshot_.maintenance=requested;snapshot_.driver_gpio=gpio_get_level(kDriver)!=0;
         snapshot_.startup=core_.startup_config();
+        snapshot_.front_avoidance = avoidance.phase();
         snapshot_.brain_connected=core_.brain_connected(now);
         if(!have_tx) ++snapshot_.spi_startup;
         else if(valid) {

@@ -33,7 +33,9 @@ def build(run: bool = True) -> dict:
     # exactly which native implementation a running browser/soak is exercising.
     digest = hashlib.sha256()
     digest.update(str((base,cxx.stat().st_mtime_ns)).encode())
-    for source in [*SOURCES, ROOT / "test/sim_api.cpp", *sorted((ROOT / "esp/shared/include/simple").glob("*.hpp"))]:
+    motion = ROOT / "esp/motion/main"
+    for source in [*SOURCES, ROOT / "test/sim_api.cpp", motion / "front_avoidance.hpp",
+                   motion / "ultrasonic_schedule.hpp", *sorted((ROOT / "esp/shared/include/simple").glob("*.hpp"))]:
         digest.update(source.read_bytes())
     suffix = digest.hexdigest()[:12]
     library = BUILD / (f"simple_sim_{suffix}.dll" if os.name == "nt" else f"libsimple_sim_{suffix}.so")

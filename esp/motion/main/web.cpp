@@ -53,6 +53,7 @@ esp_err_t status(httpd_req_t* request) {
     cJSON_AddNumberToObject(r,"generation",s.car.generation);cJSON_AddStringToObject(r,"reason",simple::reason_name(s.car.reason));
     cJSON_AddBoolToObject(r,"simulator",false);
     cJSON_AddBoolToObject(r,"maintenance",s.maintenance);
+    cJSON_AddStringToObject(r, "front_avoidance", FrontAvoidance::phase_name(s.front_avoidance));
     auto* startup=cJSON_AddObjectToObject(r,"startup");
     cJSON_AddBoolToObject(startup,"enabled",s.startup.enabled);
     cJSON_AddNumberToObject(startup,"gain_percent",s.startup.gain_percent);
@@ -166,6 +167,13 @@ esp_err_t message(httpd_req_t* request,cJSON* json) {
     if(std::strcmp(type,"drive")==0) {
         const auto* name=string(json,"action");int speed=0;simple::Action action=simple::Action::Neutral;
         if(!name || !integer(json,"speed",0,100,speed)) return result(request,false,"invalid_drive");
+        if (std::strcmp(name, "avoid_front") == 0) {
+            const auto state = runtime.snapshot().car;
+            if (state.mode != simple::Mode::Manual || !state.fpga_link)
+                return result(request, false, "avoidance_unavailable");
+            runtime.avoid_front(uint8_t(speed));
+            return result(request, true, "received");
+        }
         if(!simple::parse_action(name,action) || action==simple::Action::Neutral)
             return result(request,false,"invalid_action");
         const auto s=runtime.snapshot();

@@ -229,6 +229,10 @@
           </div>
           <p class="sub">Quay quanh một bên: bên đó nhận ga 0, không phải phanh giữ bánh. Chưa điều khiển theo góc hoặc bán kính đo được.</p>
         </details>
+        <div id="avoidance-controls" class="speed" hidden>
+          <button id="avoid_front" class="direction" data-action="avoid_front" type="button" disabled>Giữ để tự né phía trước</button>
+          <p id="avoidance-status" class="sub" role="status"></p>
+        </div>
         <div class="speed">
           <div class="speed-head"><label for="speed">Thanh ga</label><output id="speed-value" for="speed">1<small>%</small></output></div>
           <input id="speed" type="range" min="0" max="100" step="1" value="1">
@@ -637,6 +641,13 @@
       }
       function render(data) {
         const fpga = data.fpga || {}, brain = data.brain || {}, diag = data.diag || {};
+        $('avoidance-controls').hidden = !data.front_avoidance;
+        setText('avoidance-status', ({
+          forward: 'Đang tiến, theo dõi phía trước.',
+          waiting: 'Đã ra lệnh dừng. Đang kiểm tra hướng né.',
+          turning: 'Đang né vật cản.',
+          recheck: 'Đã ra lệnh dừng. Đang đo lại.',
+        })[data.front_avoidance] || 'Nhả nút để dừng.');
         if ($('simulator').hidden !== (data.simulator !== true)) $('simulator').hidden = data.simulator !== true;
         chip('fpga-link', 'FPGA ' + (fpga.connected ? 'đã nối' : 'mất liên kết'), fpga.connected ? 'good' : 'bad');
         chip('brain-link', brain.connected ? 'Đã kết nối' : 'Mất liên kết', brain.connected ? 'good' : 'bad');

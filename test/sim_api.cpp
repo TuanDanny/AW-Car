@@ -1,4 +1,6 @@
 #include "simple/control.hpp"
+#include "../esp/motion/main/front_avoidance.hpp"
+#include "../esp/motion/main/ultrasonic_schedule.hpp"
 #include <cstdio>
 
 #ifdef _WIN32
@@ -51,4 +53,66 @@ API void envelope_reset(void* p) { static_cast<simple::StartupEnvelope*>(p)->res
 API void envelope_sample(void* p,int left,int right,unsigned long long now,int* out) {
     const auto effort=static_cast<simple::StartupEnvelope*>(p)->apply({int16_t(left),int16_t(right)},now);
     out[0]=effort.left;out[1]=effort.right;
+}
+
+namespace {
+struct AvoidanceFixture {
+    motion::FrontAvoidance avoidance;
+    motion::UltrasonicSchedule schedule;
+    simple::Control control{1, {true, 140, 150}};
+    int previous_left{}, previous_right{}, ack_left{}, ack_right{};
+    bool zero_ack{};
+};
+}
+API void* avoid_create() { return new AvoidanceFixture; }
+API void avoid_destroy(void* p) { delete static_cast<AvoidanceFixture*>(p); }
+API unsigned avoid_sensor(void* p) { return static_cast<AvoidanceFixture*>(p)->schedule.index(); }
+API void avoid_next_sensor(void* p) {
+    auto& fixture = *static_cast<AvoidanceFixture*>(p);
+    fixture.schedule.advance(fixture.avoidance.phase() == motion::FrontAvoidance::Phase::Forward);
+}
+API void avoid_timing(unsigned* timing) {
+    timing[0] = motion::UltrasonicSchedule::kSlotUs;
+    timing[1] = motion::UltrasonicSchedule::kEchoTimeoutUs;
+}
+API void avoid_step(void* p, uint64_t now_us, int input, bool spi_ok, const uint32_t* distance,
+                    const uint64_t* stamped_us, int* output) {
+    auto& f = *static_cast<AvoidanceFixture*>(p);
+    const auto now_ms = now_us / 1000;
+    if (input == 0) {
+        f.avoidance.cancel();
+        f.control.stop();
+    } else if (input > 0 && f.control.fpga_connected(now_ms) &&
+               !f.avoidance.renew(now_us, uint8_t(input))) {
+        f.control.manual(simple::Action::Neutral, 0, now_ms);
+    }
+    if (f.avoidance.active()) {
+        if (!f.control.fpga_connected(now_ms)) {
+            f.avoidance.cancel();
+            f.control.stop(simple::Reason::FpgaLost);
+        } else {
+            motion::UltrasonicRanges ranges;
+            for (size_t i = 0; i < ranges.size(); ++i) ranges[i] = {distance[i], stamped_us[i]};
+            const auto action = f.avoidance.update(now_us, ranges, f.zero_ack);
+            f.control.manual(action, f.avoidance.duty(), now_ms);
+        }
+    }
+    f.control.tick(now_ms);
+    const auto state = f.control.state();
+    if (spi_ok) {
+        f.control.fpga({}, now_ms);
+        f.ack_left = f.previous_left;
+        f.ack_right = f.previous_right;
+    }
+    const bool driver = f.control.driver_enabled();
+    f.zero_ack = spi_ok && !state.left && !state.right && !driver && !f.ack_left && !f.ack_right;
+    f.previous_left = state.left;
+    f.previous_right = state.right;
+    output[0] = int(f.avoidance.phase());
+    output[1] = int(state.action);
+    output[2] = state.left;
+    output[3] = state.right;
+    output[4] = driver;
+    output[5] = f.ack_left;
+    output[6] = f.ack_right;
 }
