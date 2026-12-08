@@ -8,7 +8,9 @@ Không đổi cadence20Hz/STATUS10Hz hoặc dời xử lý quyền/STOP sang l�
 
 Giữ Tiến/Lùi cùng Trái/Phải hoặc W/S cùng A/D để chạy theo cung, gửi ngay và lặp
 50 ms. Nhả hướng khi còn giữ ga thì đi thẳng; nhả ga sẽ dừng và xóa mọi nút giữ.
-Hai hướng đối nhau hủy thao tác. Space gửi STOP. Sau lỗi mạng trang thử kết nối
+Hai bàn đạp đối nhau hủy thao tác. Khi đang giữ Tiến/Lùi, nếu Trái và Phải
+chồng nhau lúc đổi hướng, hướng được nhấn sau có hiệu lực; khi quay tại chỗ,
+hai hướng đối nhau hủy thao tác. Space gửi STOP. Sau lỗi mạng trang thử kết nối
 lại, không tự phát lại lệnh. Trạng thái/PWM là dữ liệu Motion trả về, không phải
 bằng chứng xe đã dừng hoặc tốc độ đo. Simulator phải bật nhãn mô phỏng.
 

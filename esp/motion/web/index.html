@@ -522,11 +522,13 @@
         activeInputs.set(owner, { action, element });
         element.classList.add('is-held');
         const actions = new Set([...activeInputs.values()].map(input => input.action));
-        if ((actions.has('forward') && actions.has('backward')) || (actions.has('left') && actions.has('right'))) {
+        const longitudinal = actions.has('forward') ? 'forward' : actions.has('backward') ? 'backward' : '';
+        if ((actions.has('forward') && actions.has('backward')) || (!longitudinal && actions.has('left') && actions.has('right'))) {
           clearHeld(true); notify('Hai hướng đối nhau: đã hủy lệnh, nhấn lại để chạy.', true); return;
         }
-        const longitudinal = actions.has('forward') ? 'forward' : actions.has('backward') ? 'backward' : '';
-        const steering = actions.has('left') ? 'left' : actions.has('right') ? 'right' : '';
+        // During a moving turn, a brief overlap while switching steering keys
+        // chooses the latest pressed direction; opposing pedals still stop.
+        const steering = [...activeInputs.values()].reverse().find(input => input.action === 'left' || input.action === 'right')?.action || '';
         const combined = longitudinal && steering ? longitudinal + '_' + steering : longitudinal || steering || action;
         if (probe && probe.action !== combined) cancelProbe();
         held = { action: combined, blockedAt: held?.blockedAt ?? null, sent: false };
@@ -817,7 +819,8 @@
         event.preventDefault();
         if (event.repeat || keysDown.has(event.code)) return;
         keysDown.add(event.code);
-        press('key:' + event.code, action, $(action));
+        const cockpitButton = !$('cockpit').hidden ? $('cockpit').querySelector('[data-action="' + action + '"]') : null;
+        press('key:' + event.code, action, cockpitButton || $(action));
       });
       window.addEventListener('keyup', (event) => {
         if (!keyActions[event.code]) return;

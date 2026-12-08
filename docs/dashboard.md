@@ -39,7 +39,9 @@ HTTPS. AP Motion: `AW-CAR` / `123456789`, địa chỉ `http://192.168.4.1`.
 Ở ga mặc định 1%, bấm Tiến gửi `{"t":"drive","action":"forward","speed":64}`
 ngay và lặp mỗi 50 ms khi giữ. Giữ đồng thời ga và hướng gửi lệnh rẽ cong;
 nhả hướng khi còn giữ ga trở về đi thẳng. Nhả ga dừng và xóa cả hướng đang giữ,
-tránh quay tại chỗ bất ngờ. Các hướng đối nhau hủy lệnh và phải nhấn lại.
+tránh quay tại chỗ bất ngờ. Tiến và Lùi đồng thời hủy lệnh và phải nhấn lại;
+khi giữ một bàn đạp, hai hướng rẽ chồng nhau ưu tiên hướng nhấn sau. Nếu chỉ
+quay tại chỗ, hai hướng đối nhau vẫn hủy lệnh.
 Không có hàng đợi MOVE hoặc khôi phục thao tác sau STOP/đổi mode.
 
 Socket bận ngắn thì bỏ lần lặp đó, giữ thao tác vật lý; không xếp thêm MOVE.

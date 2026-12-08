@@ -47,6 +47,9 @@ Ca27–30 kiểm tra sáu nút cung/pivot ở ga 0/1/100%, đóng nhóm đang gi
 không replay khi mở lại, AI dùng action mới/generation cũ bị từ chối, touch
 giữ và touchCancel ở viewport390px. Bốn nút cũ vẫn kiểm nguyên các ca trước.
 
+Các ca W/A/D kiểm tra hai phím rẽ chồng nhau khi giữ W, nhả phím mới để trở lại
+hướng còn giữ và dừng khi nhấn W/S đồng thời. Không coi mô phỏng là số đo xe thật.
+
 Ca AI dùng `/sim/event` để kiểm tra thời lượng native, STOP/generation cũ và
 AI tiếp tục khi đóng Web. Mỗi test reset simulator; không chạy đồng thời một
 suite khác cùng cổng. Thời gian bấm/chu kỳ giữ đo trên browser/host, không
