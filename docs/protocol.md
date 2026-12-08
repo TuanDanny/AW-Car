@@ -98,7 +98,7 @@ Chỉ interface AP được mở dashboard/lái xe; kiểm tra local socket IP n
 STA/router chỉ dành cho AI và quản trị, không nhận MOVE/mode qua `/ws`.
 Chỉ một socket điều khiển; socket mới stop/Manual rồi thay socket cũ. Origin cùng host.
 
-Ví dụ ở ga mặc định: `{"t":"drive","action":"forward","speed":56}`. Trường action theo bảng0..10
+Ví dụ ở ga mặc định: `{"t":"drive","action":"forward","speed":64}`. Trường action theo bảng0..10
 (neutral dùng bản tin `neutral`, không dùng `drive`).
 `{"t":"neutral"}` khi nhả; `{"t":"stop"}`; `{"t":"mode","mode":"ai"}`;
 `{"t":"listen","enabled":true}`; `{"t":"wifi","ssid":"...","password":"..."}`;
@@ -107,6 +107,12 @@ Web xóa phím khi blur, hidden hoặc đóng socket. Sau lỗi truyền, Web th
 nối lại. Khi tab khác tiếp quản, người dùng chọn Kết nối lại. Cả hai trường
 hợp đều cần thao tác lái mới.
 Status trả mode/action/speed/duty/generation, SPI/Brain/cloud, counts, reason/build ID.
+Trong Manual, `{"t":"drive","action":"avoid_front","speed":64}` yêu cầu lượt tiến
+và né khi giữ nút. Motion nhận lệnh lặp mỗi 50 ms. Nhả nút gửi `neutral`. STOP,
+đổi mode, ngắt socket hoặc hết 150 ms kể từ lần gia hạn cuối hủy lượt né.
+Motion chọn các động tác tiến và quay quanh một bên từ ba cảm biến siêu âm.
+STATUS báo pha trong `front_avoidance`. Action trên UART và SPI vẫn dùng
+động tác và duty kết quả theo contract hiện có.
 `startup:{enabled,gain_percent,tau_ms}` chỉ báo cấu hình, không phải endpoint bật boost.
 `maintenance:true` khóa nút lái/mode và xóa thao tác đang giữ; STOP vẫn gửi được.
 Không có tốc độ/pin giả, ARM hay báo target/ACK thành số đo xe đã chạy.
