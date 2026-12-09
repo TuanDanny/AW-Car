@@ -25,12 +25,12 @@ khoảng cách độc lập với đường điều khiển. Giữ VM ngắt khi
 I²C, `tof_status` cho trạng thái và `tof_mm` cho khoảng cách hợp lệ.
 `tof_status` bằng 0 khi có mẫu hợp lệ. Giá trị dương là mã RangeStatus
 của ST. Mã âm gồm -1 đang khởi tạo, -2 lỗi bus, -3 chưa ACK, -4 lỗi khởi
-tạo sensor và -5 lỗi khi đọc. Khoảng cách là `null` khi mẫu không hợp lệ.
+tạo sensor, -5 lỗi khi đọc và -6 mẫu quá hạn. Khoảng cách là `null` khi mẫu không hợp lệ.
 Driver dùng ST API qua [component ESP-IDF](https://github.com/nallyn1972/vl53l0x/tree/108d39933303cbdb68a61e72dceda1e7d6c76b76)
 đã khóa revision trong manifest.
 
-Dashboard nhận telemetry trong khung STATUS 10 Hz có sẵn. Hai tác vụ I²C
-chạy ở core 0, bên ngoài vòng điều khiển. VL53L0X đo từng lần trên I²C0,
+Dashboard nhận STATUS ở 10 Hz và kèm số đo cảm biến mỗi 500 ms. Hai tác vụ
+I²C chạy ở core 0, bên ngoài vòng điều khiển. VL53L0X đo từng lần trên I²C0,
 SDA11/SCL12. MPU dùng I²C1 riêng trên SDA6/SCL7, thử 0x68 trước rồi 0x69
 và đọc mỗi 100 ms với thang
 ±2 g và ±250 °/s. Hai TCRT5000 dùng DO trái GPIO8 và DO phải GPIO9, chỉ
@@ -50,25 +50,54 @@ Khung Web STATUS có `sensors.ultrasonic.front/left/right`, mỗi kênh gồm
 `status` và `mm` khi mẫu hợp lệ. Khoảng cách ước tính theo vận tốc âm ở 20 °C.
 Mỗi mục hiển thị riêng lỗi ECHO hoặc mẫu quá hạn.
 
-Nút **Giữ để tự né phía trước** dùng Motion để thử tiến và né ở duty thấp.
+Bật **Bật né tránh** trong Manual, rồi giữ **Tiến** hoặc phím **W**. Motion
+chọn hướng né trong lúc giữ. Nhả Tiến hoặc W để dừng.
 Khi tiến, lịch U19 → U20 → U19 → U21 đưa chu kỳ đo phía trước về khoảng
-130 ms. Khi dừng hoặc rẽ, trở về lịch đều ba kênh. U19 ở mức 500 mm trở xuống
+130 ms. Khi dừng hoặc rẽ, trở về lịch đều ba kênh. U19 ở ngưỡng đã chọn trở xuống
 hoặc mất mẫu thì cắt lệnh ngay trong vòng điều khiển. Khi nhận ACK duty 0,
 Motion chờ đủ 250 ms tính từ lúc ra lệnh dừng và lấy mẫu mới. Chỉ xét bên
-có số đo hợp lệ trên 500 mm, ưu tiên bên rộng hơn. Mỗi xung quay quanh một
+có số đo hợp lệ trên ngưỡng, ưu tiên bên rộng hơn. Mỗi xung quay quanh một
 bên tối đa 180 ms. Khi bên đang rẽ bị chặn hoặc U19 mất mẫu, Motion dừng
 và kiểm lại. Nếu U19 đo 200 mm trở xuống, Motion giữ dừng để chừa chỗ
-cho đầu xe. Sau ba lần thử né liên tiếp, Motion chờ phía trước thoáng.
+cho đầu xe. Sau khi đã dừng, U19 phải đo từ ngưỡng cộng 50 mm mới cho tiến lại.
+Khoảng giữa hai mốc giữ xe dừng và không mở lượt rẽ. Sau ba lần thử né liên
+tiếp, Motion có thể tìm đường từng bước theo điều kiện bên dưới.
 
-Nhả nút, STOP, mất kết nối hoặc quá 150 ms không nhận lệnh giữ sẽ hủy lượt
-né. Duty mục tiêu giới hạn 45%, với đề-pa theo cấu hình hiện tại. Thời gian
-chờ, duty và khoảng hở khi xoay cần đo trên xe để chốt. Ngưỡng lùi dự kiến
-là 250 mm sau khi VL53L0X được xác nhận lắp hướng ra sau. Bản tiến dùng U19,
-U20 và U21.
+Nhả nút, STOP, mất kết nối hoặc quá 250 ms không nhận lệnh giữ sẽ hủy lượt
+né. Nếu đang tiến hoặc né mà 50 ms không có ACK SPI hợp lệ, Motion cắt lệnh
+và yêu cầu nhấn lại. Tất cả các pha dùng duty quy đổi từ thanh ga hiện tại;
+đề-pa được dùng trừ xung tìm đường. Thời gian chờ, duty và khoảng hở khi xoay
+cần đo trên xe để chốt. Chỉ khi bật Né tránh,
+Motion chặn lùi bằng VL53L0X phía sau. Khi mất mẫu hoặc chạm ngưỡng, Motion dừng
+và chờ nhấn lại. Lùi có bảo vệ dùng ga và đề-pa như lái tay. Khi tắt Né tránh,
+Manual giữ ga và đề-pa bình thường cho cả bốn hướng.
+
+Trong xoay tại chỗ có bảo vệ, lịch siêu âm luân phiên trái/phải với khoảng
+65 ms mỗi lượt; siêu âm trước không được cập nhật trong suốt lượt xoay. Khi
+thoát xoay, lịch trở lại bình thường và mẫu trước cũ không cho phép tiến.
+Khi đổi động tác, nếu một mẫu cần thiết đã hơn 100 ms hoặc chưa có, Motion
+ra lệnh 0 và chờ các mẫu mới tối đa 300 ms. Chỉ tiếp tục khi vẫn giữ lệnh,
+ACK và dữ liệu đều hợp lệ; gặp mẫu lỗi/gần, hết thời gian chờ hoặc thiếu mẫu
+khi đã chạy thì dừng và yêu cầu nhấn lại.
+
+Sau ba lần né quanh một bên bánh mà trước vẫn bị chặn, nếu cả hai cảm biến bên
+vượt ngưỡng đã chọn và dữ liệu cần thiết hợp lệ, bản thử có thể tìm đường bằng
+các xung xoay phải. Nếu một trong hai bên ở ngưỡng hoặc thấp hơn, giữ dừng.
+Trước/sau không chặn xung xoay tại chỗ theo lựa chọn của người dùng. Mỗi xung dùng
+duty theo thanh ga, bỏ đề-pa, đặt mốc cắt 75 ms. Giữa các xung, chờ ACK
+duty 0, 250 ms và hai mẫu gyro yên sau ACK rồi xét một bộ mẫu khoảng
+cách mới. Lượt tìm lối kết thúc sau tối đa 2 giây hoặc khi phát hiện và
+xác nhận được lối. Mất lệnh hoặc ACK đang tìm lối đều hủy lượt. Xem
+[điều kiện và giới hạn kiểm chứng](../sensors/README.md#bản-build-thử--xoay-từng-bước-để-tìm-lối).
 
 Thông tin quản trị `info motion` trả về `avoid` (pha và động tác), `us_mm`
-(U19/U20/U21, 0 là thiếu mẫu hợp lệ hoặc quá hạn) và `pwm_ack` (trái/phải).
-Dùng cùng `driver_gpio` để quan sát thử trên bàn. Xem
+(U19/U20/U21, 0 là thiếu mẫu hợp lệ hoặc quá hạn), `pwm_ack` (trái/phải),
+`clearance_cm` và `blocked_ranges` (bit trước, trái, phải, sau).
+Dùng cùng `driver_gpio` để quan sát thử trên bàn. `spi_diag` có số khung
+đạt và số lỗi theo ba loại gồm I/O driver, khung không hợp lệ và ACK sai seq.
+Ba loại lỗi cũng xuất hiện trong bảng chẩn đoán Web. Bản thử giữ SPI ở 1 MHz
+với định thời CS hiện hành. Chỉ lượt Né tránh đang hoạt động mới nhận thông báo
+mẫu mới vào vòng điều khiển. Cảm biến vẫn cập nhật Web khi lái tay. Xem
 [mô phỏng Python](../../../utils/README.md) để đối chiếu các tình huống.
 
 Bảng `/#latency` dùng trực tiếp STATUS của trang và cùng kết nối WebSocket.

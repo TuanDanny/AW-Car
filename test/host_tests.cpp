@@ -1,4 +1,5 @@
 #include "../esp/motion/main/front_avoidance.hpp"
+#include "../esp/motion/main/ultrasonic_schedule.hpp"
 #include "simple/control.hpp"
 #include "simple/pid.hpp"
 #include "simple/network_policy.hpp"
@@ -233,7 +234,7 @@ void front_avoidance() {
     auto update = [&](uint64_t ms, UltrasonicRanges ranges, bool zero_ack = true) {
         CHECK(avoid.renew(ms * 1000, 100));
         links(control, ms);
-        auto action = avoid.update(ms * 1000, ranges, zero_ack);
+        auto action = avoid.update(ms * 1000, ranges, zero_ack, ms * 1000);
         CHECK(control.manual(action, avoid.duty(), ms));
         control.tick(ms);
         return action;
@@ -241,7 +242,7 @@ void front_avoidance() {
     const auto range = [](uint32_t mm, uint64_t ms) { return motion::UltrasonicRange{mm, ms * 1000}; };
     CHECK(update(100, {range(700, 100), {}, {}}) == Action::Forward);
     CHECK(update(101, {range(700, 100), {}, {}}) == Action::Forward && control.state().left > 0);
-    CHECK(control.state().speed==45);
+    CHECK(control.state().speed==100);
     CHECK(update(120, {range(500, 120), range(900, 110), {}}) == Action::Neutral);
     CHECK(!control.driver_enabled() && !control.state().left && !control.state().right);
     CHECK(update(220, {range(500, 220), range(900, 110), {}}) == Action::Neutral);
@@ -257,15 +258,123 @@ void front_avoidance() {
     CHECK(update(800, {motion::UltrasonicRange{}, range(840, 775), range(920, 793)}) == Action::Neutral);
     CHECK(update(900, {range(485, 890), range(450, 892), range(490, 898)}) == Action::Neutral);
     CHECK(update(950, {range(485, 935), range(450, 938), range(490, 941)}) == Action::Neutral);
-    CHECK(update(970, {range(590, 963), {}, {}}) == Action::Forward);
-    CHECK(avoid.update(1120000, {range(590, 1110), {}, {}}, false) == Action::Neutral);
-    CHECK(!avoid.renew(1121000, 45));
+    CHECK(update(955, {range(525, 953), range(800, 953), range(800, 953)}) == Action::Neutral);
+    CHECK(update(970, {range(550, 963), {}, {}}) == Action::Forward);
+    CHECK(avoid.update(975000, {range(590, 974), {}, {}}, false, 925000) == Action::Neutral);
+    CHECK(avoid.phase() == FrontAvoidance::Phase::AckLost && !avoid.renew(980000, 45));
+    avoid.cancel();
+    CHECK(update(1000, {range(590, 999), {}, {}}) == Action::Forward);
+    CHECK(avoid.update(1250000, {range(590, 1240), {}, {}}, false, 1250000) == Action::Neutral);
+    CHECK(avoid.phase() == FrontAvoidance::Phase::LeaseExpired && !avoid.renew(1251000, 45));
     avoid.cancel(); // release or STOP
-    CHECK(update(1200, {range(590, 900), {}, {}}) == Action::Neutral);
-    CHECK(!avoid.renew(1350000, 45)); // late packet even if the loop missed the deadline
+    CHECK(update(1300, {range(590, 900), {}, {}}) == Action::Neutral);
+    CHECK(!avoid.renew(1550000, 45)); // late packet even if the loop missed the deadline
     CHECK(!avoid.active());
+    avoid.cancel();
+    CHECK(avoid.renew(2000000, 64, Action::Backward));
+    CHECK(avoid.duty() == 64 && avoid.boost_allowed());
+    CHECK(avoid.renew(2199000, 64, Action::Backward)); // a delayed heartbeat is tolerated
+    CHECK(!avoid.renew(2449000, 64, Action::Backward)); // exactly at deadline latches stop
+    CHECK(!avoid.renew(2450000, 64, Action::Backward));
+    avoid.cancel();
+    CHECK(avoid.renew(2460000, 64, Action::Backward)); // explicit release permits a new hold
 }
 
+void search_requires_fresh_acquisition() {
+    using motion::FrontAvoidance;
+    using motion::SearchSensors;
+    using motion::UltrasonicRange;
+    using motion::UltrasonicRanges;
+    using simple::Action;
+    FrontAvoidance avoid;
+    const auto range = [](uint32_t mm, uint64_t ms) { return UltrasonicRange{mm, ms * 1000}; };
+    const auto tick = [&](uint64_t ms, uint64_t started, uint32_t front = 400, uint32_t left = 700) {
+        CHECK(avoid.renew(ms * 1000, 100));
+        return avoid.update(ms * 1000, UltrasonicRanges{range(front, started), range(left, ms), range(600, ms)},
+                            true, ms * 1000, SearchSensors{{}, ms * 1000, (ms - 100) * 1000});
+    };
+    uint64_t ms = 100;
+    for (; ms < 4000 && avoid.phase() != FrontAvoidance::Phase::SearchSettle; ms += 10)
+        tick(ms, ms);
+    CHECK(avoid.phase() == FrontAvoidance::Phase::SearchSettle);
+    const uint64_t enter = ms - 10;
+    for (; ms <= enter + 250; ms += 10) CHECK(tick(ms, ms - 1) == Action::Neutral);
+    CHECK(tick(ms, enter + 240) == Action::Neutral); // front acquisition before the scan barrier
+    ms += 10;
+    CHECK(tick(ms, ms) == Action::Right);
+    ms += 10;
+    CHECK(tick(ms, ms, 0) == Action::Right); // front does not gate the spin
+    ms += 10;
+    CHECK(tick(ms, ms, 0, 0) == Action::Neutral && avoid.phase() == FrontAvoidance::Phase::SearchBlocked);
+    CHECK(!avoid.renew((ms + 1) * 1000, 100));
+    avoid.cancel();
+    CHECK(tick(ms + 10, ms + 10, 900) == Action::Forward);
+}
+
+void directional_guards() {
+    using motion::FrontAvoidance;
+    using motion::UltrasonicRanges;
+    using motion::SearchSensors;
+    using simple::Action;
+    struct Case { Action action; uint8_t mask; };
+    const Case cases[] = {
+        {Action::Backward, 8}, {Action::Left, 6}, {Action::Right, 6},
+        {Action::ForwardLeft, 3}, {Action::ForwardRight, 5},
+        {Action::BackwardLeft, 12}, {Action::BackwardRight, 10},
+        {Action::PivotLeft, 3}, {Action::PivotRight, 5},
+    };
+    for (const auto c : cases) {
+        CHECK(motion::required_ranges(c.action) == c.mask);
+        for (uint16_t threshold : {300, 400, 500, 600, 700}) {
+            for (unsigned sensor = 0; sensor < 4; ++sensor) {
+                for (int mode = 0; mode < 6; ++mode) {
+                    const uint64_t now = 1000000;
+                    const uint32_t value = mode == 0 ? 0 : mode == 1 ? threshold :
+                        mode == 2 ? threshold - 1 : threshold + 1;
+                    const uint64_t measured_at = mode == 4 ? now - 250001 : mode == 5 ? now + 1 : now;
+                    UltrasonicRanges ranges{{{900, now}, {900, now}, {900, now}}};
+                    SearchSensors search{{900, now}, now, now - 100000};
+                    if (sensor < 3) ranges[sensor] = {value, measured_at};
+                    else search.rear = {value, measured_at};
+                    FrontAvoidance avoid;
+                    CHECK(avoid.renew(now, 64, c.action));
+                    const bool blocked = (c.mask & (1U << sensor)) && mode != 3;
+                    const auto result = avoid.update(now, ranges, true, now, search, threshold);
+                    CHECK(result == (blocked ? Action::Neutral : c.action));
+                    if (blocked && mode == 4) {
+                        CHECK(avoid.phase() == FrontAvoidance::Phase::Guarded && avoid.blocked_ranges() == 0);
+                        CHECK(avoid.renew(now + 150000, 64, c.action));
+                        CHECK(avoid.renew(now + 300000, 64, c.action));
+                        for (unsigned other = 0; other < 3; ++other)
+                            if (other != sensor) ranges[other].at_us = now + 300000;
+                        if (sensor != 3) search.rear.at_us = now + 300000;
+                        CHECK(avoid.update(now + 300000, ranges, true, now + 300000, search, threshold) == Action::Neutral);
+                    }
+                    CHECK(avoid.blocked_ranges() == (blocked ? 1U << sensor : 0));
+                    if (blocked) CHECK(!avoid.renew(now + 301000, 64, c.action));
+                }
+            }
+        }
+    }
+}
+
+void ultrasonic_schedule() {
+    using S = motion::UltrasonicSchedule;
+    S schedule;
+    CHECK(schedule.index() == 0);
+    schedule.advance(S::Priority::Sides); CHECK(schedule.index() == 1);
+    schedule.advance(S::Priority::Sides); CHECK(schedule.index() == 2);
+    schedule.advance(S::Priority::Sides); CHECK(schedule.index() == 1);
+    schedule.advance(S::Priority::Front); CHECK(schedule.index() == 0);
+    schedule.advance(S::Priority::Front); CHECK(schedule.index() == 2);
+    schedule.advance(S::Priority::Normal); CHECK(schedule.index() == 0);
+    motion::FrontAvoidance guard;
+    CHECK(guard.renew(1000, 64, simple::Action::Right));
+    CHECK(guard.prioritizes_sides());
+    guard.cancel();
+    CHECK(guard.renew(2000, 64, simple::Action::ForwardRight));
+    CHECK(!guard.prioritizes_sides());
+}
 void log_ring() {
     simple::LogRing<4> ring;simple::LogRing<4>::Record records[3];
     auto batch=ring.read(0,records,3);CHECK(batch.count==0 && batch.next==0);
@@ -278,4 +387,4 @@ void log_ring() {
     batch=ring.read(20,records,3);CHECK(batch.count==1 && std::strlen(records[0].text)==255);
 }
 }
-int main() { codec();control();primitive_codec();pid();ai_default_duration();maintenance();network_policy();front_avoidance();log_ring();std::printf("PASS native assertions=%u seed=731 SPI_random=12000 UART_frames=1024 PID=disabled_on_firmware\n",assertions); }
+int main() { codec();control();primitive_codec();pid();ai_default_duration();maintenance();network_policy();front_avoidance();search_requires_fresh_acquisition();directional_guards();ultrasonic_schedule();log_ring();std::printf("PASS native assertions=%u seed=731 SPI_random=12000 UART_frames=1024 PID=disabled_on_firmware\n",assertions); }

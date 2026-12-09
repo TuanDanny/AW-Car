@@ -64,6 +64,8 @@
     .primitive-pad .direction { min-height: 62px; }
     #primitives { margin: 0 0 18px; }
     kbd { font: 11px/1.2 Consolas, monospace; background: var(--paper); border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; }
+    .avoidance-toggle { min-height: 44px; padding: 8px 14px; }
+    .avoidance-toggle[aria-pressed="true"] { background: var(--blue); color: var(--white); }
     .speed { border-top: 1px solid var(--line); padding-top: 19px; }
     .speed-head { display: flex; align-items: baseline; justify-content: space-between; gap: 15px; }
     .speed label { font-size: 13px; font-weight: 600; }
@@ -165,6 +167,17 @@
     .cockpit-exit { color: #e3f5ff; background: #ffffff24; }
     .cockpit-stop { background: #df3e50; color: white; }
     .rotate-note { display: none; }
+    #drive-settings { width: min(370px, calc(100% - 32px)); padding: 20px; border: 1px solid #cfdaea; border-radius: 16px; color: #142d50; }
+    #drive-settings::backdrop { background: #08182799; }
+    #drive-settings h2 { margin: 0 0 12px; }
+    .settings-field { display: grid; gap: 6px; }
+    .settings-field select { min-height: 42px; padding: 6px 10px; color: inherit; border: 1px solid #9cb0cc; border-radius: 8px; background: #fff; font: inherit; }
+    .settings-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+    #settings-state { min-height: 1.25em; }
+    @media (max-width: 420px) {
+      .cockpit-top { flex-wrap: wrap; justify-content: flex-end; }
+      .cockpit-name { margin-right: auto; }
+    }
     @media (max-width: 700px) and (orientation: landscape) {
       .cockpit-name { font-size: 13px; }
       .cockpit-stats { gap: 7px; font-size: 9px; }
@@ -230,7 +243,8 @@
           <p class="sub">Quay quanh một bên: bên đó nhận ga 0, không phải phanh giữ bánh. Chưa điều khiển theo góc hoặc bán kính đo được.</p>
         </details>
         <div id="avoidance-controls" class="speed" hidden>
-          <button id="avoid_front" class="direction" data-action="avoid_front" type="button" disabled>Giữ để tự né phía trước</button>
+          <button id="avoidance-toggle" class="direction avoidance-toggle" type="button" aria-pressed="false" disabled>Bật né tránh</button>
+          <button id="open-settings" class="direction avoidance-toggle" type="button" disabled>Cài đặt</button>
           <p id="avoidance-status" class="sub" role="status"></p>
         </div>
         <div class="speed">
@@ -279,6 +293,7 @@
         <div><dt>UART RX / lỗi</dt><dd id="uart">—</dd></div><div><dt>SPI OK / lỗi</dt><dd id="spi">—</dd></div><div><dt>Mẫu độ trễ</dt><dd id="latency-count">—</dd></div>
         <div><dt>Độ trễ p50 / p95 / p99</dt><dd id="latency">—</dd></div><div><dt>Độ trễ lớn nhất</dt><dd id="latency-max">—</dd></div><div><dt>Heap / thời gian chạy</dt><dd id="runtime">—</dd></div>
         <div><dt>Đề-pa mũ thử nghiệm</dt><dd id="startup-state">—</dd></div>
+        <div><dt>Lỗi SPI · I/O / khung / ACK</dt><dd id="spi-split">—</dd></div>
       </dl></details>
     </section>
     <section class="panel telemetry" aria-labelledby="sensor-title">
@@ -336,7 +351,9 @@
       <div class="cockpit-modes" role="group" aria-label="Chế độ điều khiển">
         <button id="cockpit-manual" type="button" aria-pressed="false" disabled>Manual</button>
         <button id="cockpit-ai" type="button" aria-pressed="false" disabled>AI</button>
+        <button id="cockpit-avoidance" type="button" aria-pressed="false" hidden disabled>Né tránh</button>
       </div>
+      <button id="cockpit-settings" class="cockpit-exit" type="button" hidden disabled>Cài đặt</button>
       <button id="cockpit-stop" class="cockpit-stop" type="button">STOP</button>
       <button id="close-cockpit" class="cockpit-exit" type="button">Thoát ✕</button>
     </div>
@@ -354,6 +371,27 @@
       <div class="cockpit-gas"><label for="cockpit-speed">GA</label><input id="cockpit-speed" type="range" min="0" max="100" value="1" aria-label="Thanh ga màn hình ngang"><span>0–100%</span></div>
     </div>
   </section>
+  <dialog id="drive-settings" aria-labelledby="settings-title">
+    <h2 id="settings-title">Cài đặt né vật cản</h2>
+    <form id="settings-form">
+      <label class="settings-field" for="clearance-select">Khoảng cách chặn
+        <select id="clearance-select">
+          <option value="30">30 cm</option>
+          <option value="40">40 cm</option>
+          <option value="50">50 cm</option>
+          <option value="60">60 cm</option>
+          <option value="70">70 cm</option>
+        </select>
+      </label>
+      <p class="sub">Dùng chung cho trước, sau, trái và phải khi bật Né tránh.</p>
+      <p id="settings-state" class="sub" role="status"></p>
+      <div class="settings-actions">
+        <button id="settings-stop" class="cockpit-stop" type="button">STOP</button>
+        <button id="settings-close" class="button" type="button">Đóng</button>
+        <button id="settings-save" class="button primary" type="submit">Áp dụng</button>
+      </div>
+    </form>
+  </dialog>
   <script>
     (() => {
       'use strict';
@@ -375,11 +413,34 @@
         pivot_left: 'Quay quanh bên trái', pivot_right: 'Quay quanh bên phải' };
       const actionOrder = ['neutral', 'forward', 'backward', 'left', 'right', 'forward_left', 'forward_right', 'backward_left', 'backward_right', 'pivot_left', 'pivot_right'];
       let socket = null, status = null, fresh = false, received = false;
+      let lastSensors = null, settingsPending = null, settingsTimeout = null;
+      const settings = $('drive-settings');
       let lastStatusAt = 0, staleEpisode = false, awaitingMode = null;
       let reconnectTimer = null, reconnectDelay = 500, allowReconnect = true;
-      let held = null, heldTimer = null;
+      let held = null, heldTimer = null, avoidanceEnabled = false;
       const activeInputs = new Map();
       const keysDown = new Set();
+      // Remember physically held direction keys across a same-tab navigation.
+      // A key inherited by the new document needs a keyup before it can drive.
+      const keyHoldStorage = 'awcar-held-direction-keys';
+      const inheritedKeys = new Set();
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(keyHoldStorage) || '[]');
+        if (Array.isArray(saved)) for (const key of saved)
+          if (Object.prototype.hasOwnProperty.call(keyActions, key)) inheritedKeys.add(key);
+      } catch { /* Motion's disconnect/deadline remains the fallback. */ }
+      function saveHeldKeys() {
+        try {
+          const pending = [...new Set([...keysDown, ...inheritedKeys])];
+          if (pending.length) sessionStorage.setItem(keyHoldStorage, JSON.stringify(pending));
+          else sessionStorage.removeItem(keyHoldStorage);
+        } catch { /* Storage may be unavailable in private/restricted browsers. */ }
+      }
+      function suspendKeys() {
+        keysDown.forEach(key => inheritedKeys.add(key));
+        keysDown.clear();
+        saveHeldKeys();
+      }
       const latencyActions = {
         forward: ['Tiến', 1, 1], backward: ['Lùi', -1, -1], left: ['Trái', -1, 1], right: ['Phải', 1, -1]
       };
@@ -490,8 +551,11 @@
         heldTimer = null;
         if (neutral && hadHeld && status?.mode === 'manual') send({ t: 'neutral' });
       }
-      function canDrive() {
+      function manualReady() {
         return open() && fresh && received && !status?.maintenance && status?.mode === 'manual' && awaitingMode === null && !document.hidden;
+      }
+      function canDrive() {
+        return manualReady() && !settings.open && settingsPending === null;
       }
       function sendHeld() {
         clearTimeout(heldTimer);
@@ -511,7 +575,12 @@
           return;
         }
         held.blockedAt = null;
-        if (!send({ t: 'drive', action: held.action, speed: manualDutyPercent() })) {
+        const command = { t: 'drive', action: held.action, speed: manualDutyPercent() };
+        if (Number.isInteger(status?.clearance_cm)) {
+          command.avoid = avoidanceEnabled;
+          command.generation = status.generation;
+        }
+        if (!send(command)) {
           clearHeld(false);
           return;
         }
@@ -534,8 +603,10 @@
         // chooses the latest pressed direction; opposing pedals still stop.
         const steering = [...activeInputs.values()].reverse().find(input => input.action === 'left' || input.action === 'right')?.action || '';
         const combined = longitudinal && steering ? longitudinal + '_' + steering : longitudinal || steering || action;
-        if (probe && probe.action !== combined) cancelProbe();
-        held = { action: combined, blockedAt: held?.blockedAt ?? null, sent: false };
+        const legacyAvoidance = !Number.isInteger(status?.clearance_cm) && avoidanceEnabled;
+        const drivingAction = legacyAvoidance && (combined === 'forward' || combined.startsWith('forward_')) ? 'avoid_front' : combined;
+        if (probe && probe.action !== drivingAction) cancelProbe();
+        held = { action: drivingAction, blockedAt: held?.blockedAt ?? null, sent: false };
         sendHeld();
       }
       function release(owner) {
@@ -551,10 +622,79 @@
         activeInputs.delete(next[0]);
         press(next[0], next[1].action, next[1].element);
       }
+      function toggleAvoidance() {
+        if (!canDrive() || !status?.front_avoidance) return;
+        clearHeld(true);
+        if (probe) cancelProbe();
+        avoidanceEnabled = !avoidanceEnabled;
+        controls();
+      }
+      function openSettings() {
+        if (!manualReady() || !Number.isInteger(status?.clearance_cm)) return;
+        clearHeld(true);
+        if (probe) cancelProbe();
+        $('clearance-select').value = String(status.clearance_cm);
+        setText('settings-state', '');
+        settings.showModal();
+        controls();
+      }
+      function finishSetting(message) {
+        clearTimeout(settingsTimeout);
+        settingsPending = null;
+        setText('settings-state', message);
+        controls();
+      }
+      function saveSettings(event) {
+        event.preventDefault();
+        if (!manualReady() || settingsPending !== null) return;
+        const cm = Number($('clearance-select').value);
+        if (cm === status.clearance_cm) { settings.close(); return; }
+        if (!send({ t: 'clearance', cm })) { finishSetting('Chưa gửi được cài đặt.'); return; }
+        settingsPending = cm;
+        setText('settings-state', 'Đang chờ Motion xác nhận…');
+        settingsTimeout = setTimeout(() => finishSetting('Motion chưa xác nhận. Kiểm tra kết nối rồi thử lại.'), 1500);
+        controls();
+      }
       function controls() {
         const drive = canDrive();
+        const hasAvoidance = Boolean(status?.front_avoidance);
+        const hasSettings = Number.isInteger(status?.clearance_cm);
+        for (const id of ['open-settings', 'cockpit-settings']) {
+          $(id).hidden = !hasSettings;
+          $(id).disabled = !drive;
+        }
+        $('settings-save').disabled = !manualReady() || settingsPending !== null;
+        $('clearance-select').disabled = settingsPending !== null;
+        $('avoidance-controls').hidden = !hasAvoidance;
+        $('cockpit-avoidance').hidden = !hasAvoidance;
+        for (const id of ['avoidance-toggle', 'cockpit-avoidance']) {
+          if ($(id).disabled !== !(drive && hasAvoidance)) $(id).disabled = !(drive && hasAvoidance);
+          setAttr(id, 'aria-pressed', avoidanceEnabled);
+        }
+        setText('avoidance-toggle', avoidanceEnabled ? 'Tắt né tránh' : 'Bật né tránh');
+        setText('cockpit-avoidance', avoidanceEnabled ? 'Né · Bật' : 'Né · Tắt');
+        const frontSonar = lastSensors?.ultrasonic?.front;
+        const waiting = frontSonar?.status === 'ok' ? 'Đã ra lệnh dừng. Đang kiểm tra khoảng trống.'
+          : 'Đã ra lệnh dừng. Chờ U19 có số đo hợp lệ.';
+        const blocked = ['trước', 'trái', 'phải', 'sau'].filter((_, i) => status?.blocked_ranges & (1 << i));
+        const guardMessage = status?.front_avoidance === 'guard_blocked'
+          ? 'Đã chặn hướng ' + blocked.join(', ') + ' do vật cản hoặc thiếu mẫu. Nhả nút để thử lại.'
+          : '';
+        setText('avoidance-status', guardMessage || (!avoidanceEnabled ? 'Bật để xe tự chọn hướng né khi giữ Tiến hoặc W.' : ({
+          forward: 'Đang tiến, theo dõi phía trước.',
+          waiting,
+          turning: 'Đang né vật cản.',
+          recheck: 'Đã ra lệnh dừng. Đang đo lại.',
+          lease_expired: 'Mất lệnh giữ Tiến. Nhấn lại để chạy.',
+          ack_lost: 'FPGA chưa xác nhận lệnh. Nhấn lại để chạy.',
+          search_step: 'Đang xoay một bước ngắn.',
+          search_settle: 'Đang dừng để đo lại.',
+          search_timeout: 'Hết thời gian tìm lối. Nhả nút rồi nhấn lại.',
+          search_blocked: 'Thiếu khoảng hở hoặc mẫu hợp lệ. Nhả nút rồi nhấn lại.',
+        })[status?.front_avoidance] || 'Giữ Tiến hoặc W để chạy. Nhả để dừng.'));
         directions.forEach((button) => { if (button.disabled !== !drive) button.disabled = !drive; });
-        $('cockpit-link').textContent = !fresh ? 'Chưa kết nối' : awaitingMode !== null ? 'Đang đổi chế độ' : status?.mode === 'ai' ? 'AI đang bật' : drive ? 'Manual · sẵn sàng' : 'Chưa sẵn sàng';
+        $('cockpit-link').textContent = fresh && guardMessage ? 'Chặn · ' + blocked.join(', ')
+          : !fresh ? 'Chưa kết nối' : awaitingMode !== null ? 'Đang đổi chế độ' : status?.mode === 'ai' ? 'AI đang bật' : drive ? 'Manual · sẵn sàng' : 'Chưa sẵn sàng';
         const available = open() && fresh && received && !status?.maintenance;
         for (const id of ['manual-mode', 'ai-mode', 'cockpit-manual', 'cockpit-ai', 'listen-start', 'listen-stop', 'wifi-submit']) {
           if ($(id).disabled !== !available) $(id).disabled = !available;
@@ -594,6 +734,7 @@
         chip('brain-link', 'Chưa cập nhật', 'warn');
         chip('wifi-link', 'Wi-Fi —', 'warn');
         chip('cloud-link', 'Cloud —', 'warn');
+        lastSensors = null;
         renderSensors();
       }
       const numberFormat = new Intl.NumberFormat('vi-VN');
@@ -641,13 +782,6 @@
       }
       function render(data) {
         const fpga = data.fpga || {}, brain = data.brain || {}, diag = data.diag || {};
-        $('avoidance-controls').hidden = !data.front_avoidance;
-        setText('avoidance-status', ({
-          forward: 'Đang tiến, theo dõi phía trước.',
-          waiting: 'Đã ra lệnh dừng. Đang kiểm tra hướng né.',
-          turning: 'Đang né vật cản.',
-          recheck: 'Đã ra lệnh dừng. Đang đo lại.',
-        })[data.front_avoidance] || 'Nhả nút để dừng.');
         if ($('simulator').hidden !== (data.simulator !== true)) $('simulator').hidden = data.simulator !== true;
         chip('fpga-link', 'FPGA ' + (fpga.connected ? 'đã nối' : 'mất liên kết'), fpga.connected ? 'good' : 'bad');
         chip('brain-link', brain.connected ? 'Đã kết nối' : 'Mất liên kết', brain.connected ? 'good' : 'bad');
@@ -672,6 +806,7 @@
         setText('build', String(data.build ?? '—'));
         setText('uart', number(diag.uart_rx) + ' / ' + number(diag.uart_errors));
         setText('spi', number(diag.spi_ok) + ' / ' + number(diag.spi_errors));
+        setText('spi-split', [diag.spi_io_errors, diag.spi_frame_errors, diag.spi_ack_errors].map(number).join(' / '));
         setText('latency-count', number(diag.latency_count));
         setText('latency', [diag.latency_p50_us, diag.latency_p95_us, diag.latency_p99_us].map(number).join(' / ') + ' µs');
         setText('latency-max', number(diag.latency_max_us) + ' µs');
@@ -684,12 +819,26 @@
         setText('motion-state', data.maintenance ? 'Bảo trì OTA · không điều khiển' : (data.mode === 'ai' ? 'AI' : 'Manual') + ' · ' + (actionNames[action] || 'Chưa rõ lệnh'));
         setText('motion-detail', 'Theo STATUS Motion · duty mục tiêu ' + number(data.speed) + '%');
         setText('last-status', 'STATUS vừa nhận · 10 Hz');
-        renderSensors(data.sensors);
+        if (data.sensors) {
+          lastSensors = data.sensors;
+          renderSensors(lastSensors);
+        }
       }
       function onStatus(data) {
         if (data.mode !== 'manual' && data.mode !== 'ai') return;
         if (received && (data.maintenance || data.mode !== status.mode || data.generation !== status.generation)) clearHeld(false);
+        if (data.mode !== 'manual' || data.maintenance || !data.front_avoidance) avoidanceEnabled = false;
+        if (held && avoidanceEnabled &&
+            (data.front_avoidance === 'lease_expired' || data.front_avoidance === 'ack_lost')) {
+          clearHeld(true);
+          notify(data.front_avoidance === 'ack_lost' ? 'FPGA mất phản hồi. Đã dừng lượt né.' : 'Lệnh giữ đã quá hạn. Đã dừng lượt né.', true);
+        }
         status = data; received = true; fresh = true; staleEpisode = false; lastStatusAt = performance.now();
+        if (settingsPending !== null && data.clearance_cm === settingsPending) {
+          finishSetting('Đã áp dụng ' + data.clearance_cm + ' cm.');
+          settings.close();
+          notify('Khoảng cách chặn ' + data.clearance_cm + ' cm.');
+        }
         if (reconnectTimer !== null) { clearTimeout(reconnectTimer); reconnectTimer = null; }
         reconnectDelay = 500;
         if (probe) {
@@ -707,6 +856,7 @@
       function stale() {
         if (staleEpisode) return;
         staleEpisode = true;
+        avoidanceEnabled = false;
         if (probe) cancelProbe();
         // One neutral per stale episode, only in Manual. Motion owns the 500 ms deadline.
         clearHeld(false);
@@ -743,7 +893,8 @@
       }
       function connect() {
         if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) return;
-        clearHeld(false); keysDown.clear(); received = false; fresh = false; awaitingMode = null; staleEpisode = false;
+        clearHeld(false); suspendKeys(); received = false; fresh = false; awaitingMode = null; staleEpisode = false;
+        avoidanceEnabled = false;
         unknownLinks();
         chip('connection', 'Đang kết nối', 'warn');
         $('reconnect').hidden = true;
@@ -771,6 +922,7 @@
                    probe.sent !== null) completeProbe(probe, data, performance.now(), true);
           else if (data.t === 'result') {
             if (data.ok === false) {
+              if (settingsPending !== null) finishSetting('Motion từ chối cài đặt.');
               clearHeld(false); awaitingMode = null; controls();
               notify('Motion từ chối yêu cầu. Kiểm tra kết nối và trạng thái.', true);
             } else if (data.reason !== 'received') notify('Motion đã nhận yêu cầu. Xem trạng thái phản hồi.');
@@ -780,7 +932,9 @@
         ws.addEventListener('close', (event) => {
           if (socket !== ws) return;
           if (probe) cancelProbe();
-          clearHeld(false); keysDown.clear(); fresh = false; awaitingMode = null;
+          clearHeld(false); suspendKeys(); fresh = false; awaitingMode = null;
+          if (settingsPending !== null) finishSetting('Đã mất kết nối Motion.');
+          avoidanceEnabled = false;
           unknownLinks();
           chip('connection', 'Đã ngắt kết nối', 'bad');
           $('reconnect').hidden = false;
@@ -799,7 +953,7 @@
         });
         ws.addEventListener('error', () => {
           if (socket !== ws) return;
-          clearHeld(false); fresh = false; controls();
+          clearHeld(false); fresh = false; avoidanceEnabled = false; controls();
         });
       }
 
@@ -828,25 +982,27 @@
         const action = keyActions[event.code];
         if (!action || editable(event.target) || event.ctrlKey || event.altKey || event.metaKey) return;
         event.preventDefault();
-        if (event.repeat || keysDown.has(event.code)) return;
+        if (event.repeat || keysDown.has(event.code) || inheritedKeys.size) return;
         keysDown.add(event.code);
+        saveHeldKeys();
         const cockpitButton = !$('cockpit').hidden ? $('cockpit').querySelector('[data-action="' + action + '"]') : null;
         press('key:' + event.code, action, cockpitButton || $(action));
       });
       window.addEventListener('keyup', (event) => {
         if (!keyActions[event.code]) return;
-        keysDown.delete(event.code); release('key:' + event.code);
+        keysDown.delete(event.code); inheritedKeys.delete(event.code); saveHeldKeys();
+        release('key:' + event.code);
       });
-      window.addEventListener('blur', () => { clearHeld(true); keysDown.clear(); if (probe) cancelProbe(); });
+      window.addEventListener('blur', () => { clearHeld(true); suspendKeys(); if (probe) cancelProbe(); });
       document.addEventListener('visibilitychange', () => {
-        if (document.hidden) { clearHeld(true); keysDown.clear(); if (probe) cancelProbe(); }
+        if (document.hidden) { clearHeld(true); suspendKeys(); if (probe) cancelProbe(); }
         else if (!fresh && !open()) scheduleReconnect(reconnectDelay);
       });
       document.addEventListener('focusin', (event) => { if (editable(event.target)) clearHeld(true); });
       window.addEventListener('pagehide', () => {
         allowReconnect = false;
         clearTimeout(reconnectTimer); reconnectTimer = null;
-        clearHeld(true); keysDown.clear();
+        clearHeld(true); suspendKeys();
         if (open()) socket.close(1000, 'page_exit');
       });
       window.addEventListener('pageshow', (event) => {
@@ -864,21 +1020,29 @@
         $('speed').dispatchEvent(new Event('input'));
       });
       $('open-cockpit').addEventListener('click', () => {
-        clearHeld(true); keysDown.clear();
+        clearHeld(true); suspendKeys();
         $('cockpit').hidden = false;
       });
       $('close-cockpit').addEventListener('click', () => {
-        clearHeld(true); keysDown.clear(); $('cockpit').hidden = true;
+        clearHeld(true); suspendKeys(); $('cockpit').hidden = true;
       });
       window.addEventListener('resize', () => {
         if (!$('cockpit').hidden && matchMedia('(orientation: portrait)').matches) {
-          clearHeld(true); keysDown.clear();
+          clearHeld(true); suspendKeys();
         }
       });
       $('cockpit-stop').addEventListener('pointerdown', event => { if (event.button === 0) { event.preventDefault(); stop(); } });
       $('cockpit-stop').addEventListener('click', event => { if (event.detail === 0) stop(); });
       $('stop').addEventListener('pointerdown', (event) => { if (event.button === 0) { event.preventDefault(); stop(); } });
       $('stop').addEventListener('click', (event) => { if (event.detail === 0) stop(); });
+      $('open-settings').addEventListener('click', openSettings);
+      $('cockpit-settings').addEventListener('click', openSettings);
+      $('settings-form').addEventListener('submit', saveSettings);
+      $('settings-close').addEventListener('click', () => settings.close());
+      $('settings-stop').addEventListener('click', stop);
+      settings.addEventListener('close', controls);
+      $('avoidance-toggle').addEventListener('click', toggleAvoidance);
+      $('cockpit-avoidance').addEventListener('click', toggleAvoidance);
       $('manual-mode').addEventListener('click', () => mode('manual'));
       $('ai-mode').addEventListener('click', () => mode('ai'));
       $('cockpit-manual').addEventListener('click', () => mode('manual'));

@@ -57,3 +57,8 @@ phải độ trễ ESP32, SPI hoặc motor.
 
 `python -m unittest discover -s test` bỏ qua browser khi không được chỉ định;
 đặt `AW_CAR_BROWSER_URL=http://127.0.0.1:8783` để chạy cùng discovery.
+
+Ca tải lại theo dõi từng WebSocket và generation: không nhầm lệnh lặp hợp lệ
+của trang cũ trước điều hướng với lệnh phát lại của trang mới. Kiểm phím đơn,
+hai phím, chuột và nhiều vị trí trong chu kỳ giữ 50 ms; phím cũ phải nhả trước
+khi cho lệnh mới.

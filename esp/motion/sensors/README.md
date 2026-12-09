@@ -5,10 +5,10 @@ Motion đọc năm cảm biến đầu. Tang Nano 9K đọc encoder và gửi s�
 
 | Cảm biến | Mục đích trên xe | Chân trên PCB V4 |
 | --- | --- | --- |
-| HC-SR04 trước · U19 | Phát hiện vật cản trên đường tiến. Bản tự né ra lệnh dừng ở khoảng cách ≤ **50 cm**. | Motion `TRIG GPIO1` và `ECHO GPIO15` qua chia áp |
-| HC-SR04 trái · U20 | Xét hướng né trái khi có mẫu hợp lệ > **50 cm**. | Motion `TRIG GPIO2` và `ECHO GPIO16` qua chia áp |
-| HC-SR04 phải · U21 | Xét hướng né phải khi có mẫu hợp lệ > **50 cm**. | Motion `TRIG GPIO21` và `ECHO GPIO4` qua chia áp |
-| VL53L0X · U12 | Đo khoảng cách. Dự kiến hướng ra sau để chặn lùi ở ngưỡng **25 cm**. | Motion `SDA GPIO11`, `SCL GPIO12`, `3V3_PERIPH` |
+| HC-SR04 trước · U19 | Phát hiện vật cản trên đường tiến. Chặn Tiến ở ngưỡng đã chọn, mặc định **50 cm** khi bật Né tránh. | Motion `TRIG GPIO1` và `ECHO GPIO15` qua chia áp |
+| HC-SR04 trái · U20 | Xét hướng trái khi mẫu hợp lệ vượt ngưỡng đã chọn. | Motion `TRIG GPIO2` và `ECHO GPIO16` qua chia áp |
+| HC-SR04 phải · U21 | Xét hướng phải khi mẫu hợp lệ vượt ngưỡng đã chọn. | Motion `TRIG GPIO21` và `ECHO GPIO4` qua chia áp |
+| VL53L0X · U12 | Chặn lùi trong Manual theo ngưỡng chung. Cần xác nhận hướng lắp nhìn về sau. | Motion `SDA GPIO11`, `SCL GPIO12`, `3V3_PERIPH` |
 | MPU 6 trục | Đọc gia tốc và tốc độ xoay thân xe. Có thể dùng để ước tính góc xoay khi né sau khi hiệu chuẩn. | Motion `SDA GPIO6`, `SCL GPIO7`, `3V3_PERIPH` |
 | Encoder một kênh OUT | Đếm xung một bên bánh để ước tính tốc độ và quãng đường sau khi hiệu chuẩn. | Tang `P49` trái, `P48` phải, qua chuyển mức 3,3 V |
 
@@ -28,7 +28,7 @@ lượt. Xung ECHO ở mốc 50 cm dài khoảng 2,9 ms.
 IC có tầm danh định tới **2 m** với điều kiện đo phù hợp. Xe từng hiển thị
 **1.000 mm** khi thử. Giắc U12 có thứ tự **1 GND, 2 VIN/VCC 3,3 V từ buck
 ngoại vi, 3 SCL, 4 SDA**. Firmware dùng I²C0 **100 kHz**, đo từng lần rồi đợi
-thêm **200 ms** sau mỗi mẫu. Cần xác nhận hướng lắp nhìn về sau và tính nhịp
+thêm **100 ms** sau mỗi mẫu. Cần xác nhận hướng lắp nhìn về sau và tính nhịp
 đọc khi thử chức năng chặn lùi.
 [Datasheet ST](https://www.st.com/resource/en/datasheet/vl53l0x.pdf)
 · [Driver Motion](../main/laser_diag.cpp)
@@ -51,22 +51,167 @@ bánh và chu vi lăn trước khi quy đổi ra tốc độ hoặc quãng đư�
 Các cảm biến dùng GND chung. TCRT5000 dò mép trái từng được thử riêng.
 Tình trạng lắp TCRT5000 trên xe hiện tại chưa được xác nhận.
 
+## Trạng thái dữ liệu
+
+Motion đọc siêu âm trên core 0 rồi đánh thức vòng điều khiển trên core 1 khi
+có mẫu mới. Dashboard đọc STATUS khoảng 100 ms/lần. Lệnh dừng xử lý ngay
+trên Motion theo mẫu cảm biến.
+
+| Trạng thái | Nghĩa | Cách dùng |
+| --- | --- | --- |
+| Siêu âm · đang khởi tạo | Kênh chưa có mẫu | Chờ mẫu hợp lệ |
+| Siêu âm · hợp lệ | ECHO có hai cạnh và số đo trong dải 20–4.000 mm | Dùng cho tự né nếu mẫu còn mới |
+| Siêu âm · mất ECHO | Hết cửa sổ khoảng 30 ms mà chưa có xung đầy đủ | U19 làm xe dừng, kênh bên không được chọn |
+| Siêu âm · ECHO cao | Dây ECHO đã cao trước lúc phát TRIG | Loại mẫu, kiểm tra cảm biến và đường ECHO nếu lặp lại |
+| Siêu âm · ngoài dải/lỗi bộ đọc | Xung ngoài dải hoặc bộ đo chưa sẵn sàng | Loại mẫu |
+| Siêu âm · quá hạn | Tuổi mẫu vượt 250 ms trong tự né, vượt 750 ms trên dashboard và log quản trị | Hiển thị có thể vẫn còn số khi mẫu đã quá cũ cho điều khiển. Motion bỏ mẫu theo ngưỡng 250 ms |
+| VL53L0X · hợp lệ, lỗi hoặc quá hạn | RangeStatus 0 là hợp lệ. Mã khác mô tả lỗi phép đo hoặc lỗi giao tiếp. Mẫu hợp lệ hết hạn sau 800 ms | Dashboard và log chỉ hiện khoảng cách hợp lệ. Hiện dùng để quan sát |
+| MPU · hợp lệ, lỗi hoặc quá hạn | Mẫu gia tốc và gyro cập nhật khoảng 100 ms/lần, hết hạn sau 500 ms. Firmware thử dò lại sau khoảng 1 s nếu lỗi đọc | Chỉ dùng để quan sát chuyển động |
+| TCRT5000 · mức 0/1 | GPIO chỉ đọc mức logic. Chân kéo xuống cũng có thể hiện 0 khi tháo cảm biến | Cần xác nhận có lắp và cực tính trước khi dùng phát hiện mép |
+| Encoder · có cạnh lên | Tang trả số đếm và khoảng thời gian giữa xung. Khi đứng yên, số đếm giữ nguyên | Cần số xung/vòng và chu vi bánh để tính tốc độ |
+
 ## Tự né và tình trạng kiểm chứng
 
-- Giữ nút **Giữ để tự né phía trước** trên dashboard. Khi tiến, Motion đo
+Các quy tắc dưới đây mô tả bản thử trên nhánh cảm biến đang chờ OTA.
+
+- Bật **Bật né tránh** trong Manual và giữ **Tiến** hoặc **W**. Khi tiến, Motion đo
   theo vòng **U19 → U20 → U19 → U21**. Mỗi lượt phát cách nhau ít nhất khoảng
   **65 ms** nên U19 được đọc lại khoảng **130 ms**.
-- Khi U19 đo ≤ 50 cm hoặc mất mẫu, Motion cắt lệnh motor. Sau khi có ACK duty 0
+- Khi U19 đo bằng hoặc dưới ngưỡng đã chọn hoặc mất mẫu, Motion cắt lệnh motor. Sau khi có ACK duty 0
   và đã chờ đủ 250 ms tính từ lệnh dừng, Motion xét mẫu mới của hai bên. Nếu
   cả hai bên đủ khoảng cách, chọn bên rộng hơn. Khi U19 đo ≤ 20 cm, xe giữ
-  dừng để chừa khoảng hở cho đầu xe.
+  dừng để chừa khoảng hở cho đầu xe. Sau khi dừng, xe chỉ tiến lại ở số đo
+  U19 hợp lệ từ ngưỡng đã chọn cộng 5 cm, để giảm dừng rồi tiến liên tục
+  khi số đo dao động quanh ngưỡng.
 - Mỗi đoạn quay quanh một bên tối đa 180 ms, tối đa ba đoạn liên tiếp cho đến
-  khi phía trước thoáng. Nhả nút, STOP hoặc quá 150 ms kể từ lần gia hạn cuối
-  hủy lượt né. Duty mục tiêu tối đa 45% trong bản thử, với cấu hình đề-pa hiện có.
+  khi phía trước thoáng. Nhả nút, STOP hoặc quá 250 ms kể từ lần gia hạn cuối
+  hủy lượt né. Khi đang tiến hoặc né, mất ACK SPI trong 50 ms làm Motion cắt
+  lệnh và yêu cầu nhấn lại. Pha tiến và rẽ dùng thanh ga đã quy đổi và đề-pa;
+  thời hạn 250 ms tăng khả năng chịu trễ nhưng cũng kéo dài thời gian dừng khi
+  gói nhả bị mất, cần kiểm tra thực tế.
 - Motion đã OTA bản `simplev1-6ce35d4908b9`. Lượt kiểm trên bàn ghi được
   trạng thái đứng yên, PWM và ACK bằng 0. Hiệu quả né và quãng trôi trên xe
-  còn chờ thử. VL53L0X đã đọc được khoảng cách, logic chặn lùi ở 25 cm chưa
-  được tích hợp vào bản OTA này.
+  còn chờ thử. Bản OTA đó đã đọc được VL53L0X. Chặn lùi được thêm vào bản thử hiện tại.
+
+## Giới hạn cần đo trên xe
+
+- Ba đầu siêu âm phát luân phiên để tránh nhận nhầm tiếng vọng. Khi tiến, U19
+  có lượt khoảng 130 ms. Mô phỏng quét 132 mốc cho thấy mất tối đa 134 ms để
+  cắt duty ở 50 cm, hoặc 161 ms khi hết thời gian chờ ECHO. Đây là thời gian
+  mô phỏng trước lúc cắt lệnh, chưa gồm quãng trôi của bánh và độ trễ ngoài mô hình.
+- Vật nhỏ, bề mặt nghiêng hoặc vùng nằm giữa hai hướng đo có thể trả ECHO yếu
+  hoặc không trả ECHO. Cần kiểm thực tế vùng trước hai góc thân xe ở mốc 50 cm.
+  Khi chỗ trống không có mặt phản xạ, U19 cũng có thể báo mất ECHO và giữ xe dừng.
+- ACK duty 0 xác nhận FPGA đã nhận lệnh. Cần đo thời gian xe đứng hẳn và
+  khoảng hở khi xoay trước khi chốt chờ 250 ms và xung né 180 ms.
+- Cần đo nhịp lấy mẫu VL53L0X và quãng dừng lùi với hướng lắp thật.
+
+## Ngưỡng chung và chặn lùi
+
+- Một ngưỡng dùng chung cho trước, sau, trái, phải. Chọn **30, 40, 50, 60 hoặc
+  70 cm** trong **Cài đặt (SETTING)**, từ màn hình chính hoặc điều khiển ngang.
+  Cả hai giao diện đọc và ghi cùng một cài đặt trên Motion. Motion giữ cài đặt
+  qua lần đổi màn hình hoặc nối lại và trở về **50 cm** khi khởi động lại.
+- Motion xét U19 phía trước, U20 bên trái, U21 bên phải và VL53L0X phía sau.
+  Số đo bằng ngưỡng bị chặn. Chỉ cho tiến, lùi hoặc rẽ vào
+  hướng có mẫu hợp lệ, còn mới và **lớn hơn ngưỡng**. Mẫu lỗi, hết hạn hoặc
+  mất ECHO được coi là chưa rõ đường.
+- Khi đang giữ **Tiến** và bật **Né tránh**, gặp vật cản phía trước thì dừng.
+  Nếu cần rẽ, chọn bên thoáng xa hơn trong các bên vượt ngưỡng. Nếu hai bên
+  đều thoáng và số đo bằng nhau, đứng yên đợi lượt đo mới. Lùi do người lái
+  yêu cầu và chịu ngưỡng chung qua VL53L0X khi bật Né tránh. Khi tắt, cả bốn hướng
+  dùng điều khiển tay bình thường.
+- Khi bật Né tránh: xoay tại chỗ kiểm **cả hai bên**, không dùng trước/sau;
+  tiến cong kiểm trước và bên rẽ; lùi cong kiểm sau và bên đuôi quét tới
+  (đầu trái → đuôi phải, đầu phải → đuôi trái). Quay quanh một bánh theo tay
+  dùng trước và bên rẽ. Mẫu của hướng cần kiểm phải hợp lệ và lớn hơn ngưỡng.
+  Hướng bị chặn, mẫu lỗi hoặc mất mẫu khi đang chạy phải nhả nút rồi nhấn lại.
+  Riêng khi đổi động tác, nếu mẫu cần dùng đã hơn 100 ms hoặc chưa có, Motion
+  giữ lệnh 0 và chờ mẫu mới tối đa 300 ms; hết thời gian hoặc mẫu lỗi thì khóa.
+  Nhả nút trong lúc chờ hủy lệnh. Lùi dùng thanh ga và đề-pa như lái tay.
+  Đổi ngưỡng sẽ dừng và hủy lệnh trước đó.
+
+## Bản build thử — xoay từng bước để tìm lối
+
+1. Giữ **Tiến/W** khi **Né tránh** đang bật. Sau ba lần né quanh một bên bánh
+   mà phía trước vẫn bị chặn, nếu cả hai cảm biến bên có số đo mới vượt ngưỡng
+   đang chọn và có dữ liệu cần thiết, Motion có thể bắt đầu lượt tìm lối.
+   Một trong hai bên ở ngưỡng trở xuống hoặc mất mẫu thì xe dừng; không tự xoay
+   khi cả hai bên chưa đủ thoáng. Không dùng VL phía sau để chặn xung xoay.
+   Cần kiểm vùng cả thân xe quét qua và hướng lắp cảm biến trước khi chạy với VM.
+2. Quay tại chỗ sang phải với duty theo **thanh ga người lái chọn**, không
+   cộng đề-pa cho bước tìm lối. Motion yêu cầu cắt sau **75 ms**, chừa
+   một nhịp điều khiển danh định 5 ms. Có thể cắt sớm hơn khi mặt trước
+   thoáng hoặc khi thiếu mẫu bên, mất ACK hay khoảng hở bên giảm. Góc mỗi bước
+   phải đo trên xe.
+3. Đợi ACK duty 0, ít nhất **250 ms** kể từ ACK 0 và hai mẫu MPU sau
+   ACK cùng báo tốc độ góc nhỏ trên ba trục. Sau đó chỉ xét phép đo bắt
+   đầu ở hướng mới. Nếu phía trước đạt ngưỡng đã chọn cộng **5 cm**, cho tiến.
+   Nếu cần rẽ, xét bên thoáng xa hơn. Hai bên thoáng bằng nhau thì giữ
+   dừng chờ số đo tiếp. Không tự lùi.
+4. Nếu vẫn bí, có thể xoay thêm một bước trong ngân sách **2 giây cho
+   toàn lượt tìm lối**, kể cả thời gian đứng đo. Hết hạn thì giữ dừng
+   cho tới lần nhấn mới. Nhả nút, STOP, tắt né hoặc mất liên kết hủy lượt.
+
+Điều khiển dùng tuổi mẫu HC-SR04 và VL53L0X tối đa 250 ms. Tuổi mẫu MPU
+khi tìm lối tối đa 150 ms. Web gửi số đo mỗi **500 ms**. Motion nhận thông báo
+mẫu ngoài nhịp Web và vẫn có vòng điều khiển 5 ms.
+
+### Kiểm chứng
+
+Mô phỏng chạy đúng C++ của Motion. Đạt **16 kịch bản tìm lối** và quét
+**72 thời điểm nhả nút** trong lúc đang có PWM. Mất mẫu bên, mẫu bắt đầu đo
+trước thời điểm dừng, mẫu bị đứng, gyro mất hoặc còn báo xoay đều không
+cho chạy tiếp. Ở ca bí đường, mô hình chạy ba bước rồi khóa khi hết
+2 giây dù người lái vẫn giữ nút. Đạt thêm **94 kịch bản** kiểm cả năm ngưỡng
+ở bốn hướng, lùi cong, mẫu lỗi, mất mẫu, mất ACK và đổi ngưỡng. Quét 133 pha
+cho từng ca vật cản sau và lỗi laser. Cắt lệnh trong **33–165 ms** theo mô hình
+đo 33 ms và nghỉ 100 ms. Thời gian này chưa gồm quãng trôi thực tế.
+
+Khi xoay có bảo vệ, lịch chỉ phát hai cảm biến bên luân phiên; siêu âm trước
+không cập nhật trong lượt xoay. Trong mô hình, quét 198 pha cho mỗi bên cho thấy
+phát hiện vật tại ngưỡng và cắt lệnh trong 3–134 ms, mất ECHO trong 30–161 ms.
+Đó là thời gian mô phỏng đến lệnh 0, không phải thời gian dừng xe thực tế.
+
+#### Đối chiếu trước khi bỏ xoay liên tục ở ga 80%
+
+- Khi rời pha Tiến, HC-SR04 phát luân phiên cả ba đầu, mỗi lượt dự kiến
+  65 ms. Mỗi hướng có lần phát mới sau khoảng **195 ms**, cộng thời gian
+  lấy ECHO và lập lịch. Mất ECHO có thể cần thêm khoảng **30 ms** để xác
+  định. Vòng điều khiển có nhịp chờ 5 ms và SPI trả ACK của gói trước.
+  Nhịp hiển thị 500 ms trên Web không tham gia đường quyết định này.
+- Ở bản trước, VL53L0X nghỉ **200 ms** sau mỗi phép đo. Với thời gian đo điển hình
+  **33 ms** theo ST, ước tính khoảng **233 ms** mỗi mẫu nếu điều kiện đo
+  tương ứng. Bản thử hiện giảm thời gian nghỉ còn **100 ms**. Giới hạn tuổi
+  mẫu 800 ms chỉ dành cho chẩn đoán laser.
+- Quét Python **10.000 pha lấy mẫu mỗi kịch bản**. Giả sử tốc độ quay đều
+  **180°/s** và một đầu dò chỉ thấy lối trong cửa sổ góc **15°**, lối xuất
+  hiện trong **83 ms** giữa hai lượt đo cách nhau 195 ms. Có **5.726/10.000**
+  pha bỏ lỡ lối với riêng đầu dò đó, dù mọi mẫu trong cửa sổ đều hợp lệ.
+  Xe đã đổi góc khoảng **35°** giữa hai lần phát. Các góc này là giả định
+  của mô hình, chưa đo trên AW-Car.
+- Mô phỏng hồi quy luồng né thông thường đạt **13 kịch bản** và quét
+  **132 mốc cho mỗi loại lỗi**. Khi tiến, mô hình cắt lệnh trong tối đa
+  **134 ms** với vật ở mốc 50 cm, **161 ms** khi mất ECHO. Các số này chưa
+  gồm quãng trôi và chưa kiểm chứng chức năng quay tìm lối.
+
+| Tình huống cần thử | Điều kiện đạt |
+| --- | --- |
+| Lối chỉ xuất hiện giữa hai lần đo hoặc nằm ở góc khuất | Giữ dừng nếu chưa xác nhận đủ khoảng hở cho cả thân xe quét qua. Không suy ra lối trống từ các vùng cảm biến chưa nhìn thấy. |
+| Mất ECHO, ECHO kẹt, laser lỗi hoặc đọc nhầm sang đầu siêu âm khác | Không dùng mẫu lỗi, mẫu quá hạn hoặc mẫu đơn lẻ đang mâu thuẫn để cho phép đi. Vật cản mới ở vùng thân sắp quét phải cắt lệnh quay. |
+| Mẫu xa đến đúng lúc dừng quay | Cắt lệnh quay ngay khi có dấu hiệu thấy lối. Chỉ quyết định đi từ mẫu **bắt đầu đo sau khi xe đã đứng hẳn**, ở hướng mới. Timestamp công bố mẫu sau lúc dừng chưa chứng minh phép đo bắt đầu sau lúc dừng. |
+| Thấy lối rồi lối bị che, số đo dao động quanh ngưỡng hoặc hai bên bằng nhau | Giữ dừng nếu lượt đo lại không xác nhận được hướng đi. |
+| Driver đã tắt nhưng xe còn xoay, lệch tâm hoặc kẹt một bên bánh | Đo dư góc và độ xê dịch thực tế sau khi cắt PWM. ACK duty 0 chỉ là xác nhận điện tử. |
+| STOP, nhả nút, mất Wi‑Fi/SPI, reset, sụt nguồn hoặc đổi ngưỡng giữa lượt | Hủy lượt trong giới hạn đã thử. Gói cũ hoặc kết nối lại không tự kích hoạt quay. Hết thời gian mà chưa có lối thì giữ dừng. |
+
+Trước khi duyệt quay trên mặt sàn, cần đo góc mỗi bước, góc trôi,
+độ xê dịch và kiểm vùng khuất ở các mức pin và mặt sàn. Bắt đầu với thanh ga
+thấp nhất, thử với xe được giữ an toàn. Tốc độ xoay phụ thuộc thanh ga; ở mức
+cao, xung 75 ms có thể khiến xe xoay nhanh hơn và trôi xa hơn. Với ngân sách 2 giây, xe có thể chỉ quét
+được một phần xung quanh.
+
+Thông số đối chiếu từ [HC-SR04 ElecFreaks](https://cdn.sparkfun.com/datasheets/Sensors/Proximity/HCSR04.pdf)
+và [VL53L0X ST](https://www.st.com/resource/en/datasheet/vl53l0x.pdf).
 
 Dashboard `http://192.168.4.1/` hiển thị số đo. Lệnh `awcarctl.py info motion`
 có `us_mm` theo thứ tự trước/trái/phải, `avoid` cho pha và động tác,

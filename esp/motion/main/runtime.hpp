@@ -21,6 +21,8 @@ struct Snapshot {
     bool brain_connected{};
     bool maintenance{},driver_gpio{};
     FrontAvoidance::Phase front_avoidance{};
+    uint16_t clearance_mm{kDefaultClearanceMm};
+    uint8_t blocked_ranges{};
     simple::StartupConfig startup{};
     uint32_t uart_rx{},uart_errors{},uart_tx_errors{},spi_ok{},spi_errors{},rejected{};
     uint32_t spi_io_errors{},spi_frame_errors{},spi_ack_errors{},spi_startup{};
@@ -35,9 +37,9 @@ public:
     void stop(simple::Reason reason=simple::Reason::Stop);
     void mode(simple::Mode mode);
     void disconnect();
-    void drive(simple::Action action,uint8_t speed,uint32_t probe_token=0);
-    void avoid_front(uint8_t duty);
-    void sensor_updated() { wake(); }
+    void drive(simple::Action action,uint8_t speed,uint32_t probe_token=0,uint32_t generation=0,bool avoid=false);
+    void set_clearance(uint16_t mm);
+    void sensor_updated() { if (avoidance_receives_samples_.load(std::memory_order_relaxed)) wake(); }
     bool listen(bool enabled);
     bool wifi(const char* ssid,size_t ssid_len,const char* password,size_t password_len);
     Snapshot snapshot();
@@ -46,9 +48,10 @@ public:
     void end_update();
     void check_local_boot();
 private:
-    enum class Source { None,Manual,Ai,FrontAvoidance };
+    enum class Source { None,Manual,Ai };
     struct Pending {
-        bool stop{},mode{},disconnected{},brain{};
+        bool stop{},neutral{},mode{},disconnected{},brain{},avoid{};
+        uint16_t clearance_mm{};
         simple::Reason stop_reason{simple::Reason::Stop};
         simple::Mode new_mode{simple::Mode::Manual};
         Source source{Source::None};
@@ -57,7 +60,7 @@ private:
         simple::AiMove ai{};
         simple::BrainState brain_state{};
         uint64_t brain_at{},command_us{},stop_us{};
-        uint32_t probe_token{};
+        uint32_t probe_token{},drive_generation{};
     };
     void accept(const simple::Frame& frame);
     void control_loop();
@@ -76,6 +79,7 @@ private:
     QueueHandle_t uart_events_{},uart_out_{};
     std::atomic<bool> maintenance_requested_{false},maintenance_ready_{false};
     std::atomic<uint32_t> control_at_{0};
+    std::atomic<bool> avoidance_receives_samples_{false};
 };
 void start_web();
 void notify_web_probe();

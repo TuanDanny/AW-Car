@@ -1,12 +1,15 @@
 #include "runtime.hpp"
 #include "network_activity.hpp"
 #include "ultrasonic.hpp"
+#include "laser_diag.hpp"
+#include "sensor_telemetry.hpp"
 #include <algorithm>
 #include <cstring>
 #include <inttypes.h>
 #include "driver/gpio.h"
 #include "driver/uart.h"
 #include "esp_log.h"
+#include "esp_rom_sys.h"
 #include "esp_random.h"
 #include "esp_system.h"
 #include "esp_timer.h"
@@ -66,20 +69,23 @@ void Runtime::mode(simple::Mode mode) {
 void Runtime::disconnect() {
     portENTER_CRITICAL(&mux_);pending_.disconnected=true;portEXIT_CRITICAL(&mux_);wake();
 }
-void Runtime::drive(simple::Action action,uint8_t speed,uint32_t probe_token) {
+void Runtime::drive(simple::Action action,uint8_t speed,uint32_t probe_token,uint32_t generation,bool avoid) {
     portENTER_CRITICAL(&mux_);
+    if(action==simple::Action::Neutral || !speed) {
+        pending_.neutral=true;pending_.source=Source::None;pending_.command_us=us();
+        portEXIT_CRITICAL(&mux_);wake();return;
+    }
     const bool retain=!probe_token && pending_.probe_token && pending_.source==Source::Manual &&
-        pending_.action==action && pending_.speed==speed;
+        pending_.action==action && pending_.speed==speed && pending_.avoid==avoid && pending_.drive_generation==generation;
     if(!retain) { pending_.probe_token=probe_token;pending_.command_us=us(); }
     pending_.source=Source::Manual;pending_.action=action;pending_.speed=speed;
+    pending_.avoid=avoid;pending_.drive_generation=generation;
     portEXIT_CRITICAL(&mux_);wake();
 }
-void Runtime::avoid_front(uint8_t duty) {
+void Runtime::set_clearance(uint16_t mm) {
+    if (!valid_clearance_mm(mm)) return;
     portENTER_CRITICAL(&mux_);
-    pending_.source = Source::FrontAvoidance;
-    pending_.speed = duty;
-    pending_.command_us = us();
-    pending_.probe_token = 0;
+    pending_.clearance_mm = mm;
     portEXIT_CRITICAL(&mux_);
     wake();
 }
@@ -99,7 +105,8 @@ Snapshot Runtime::snapshot() {
 }
 bool Runtime::network_busy() {
     portENTER_CRITICAL(&mux_);
-    const bool busy=network_motion_busy(snapshot_.car,pending_.source!=Source::None,management::update_busy());
+    const bool busy=FrontAvoidance::searching(snapshot_.front_avoidance) ||
+        network_motion_busy(snapshot_.car,pending_.source!=Source::None,management::update_busy());
     portEXIT_CRITICAL(&mux_);return busy;
 }
 bool Runtime::begin_update() {
@@ -136,7 +143,10 @@ void Runtime::control_loop() {
     uint64_t probe_received_us=0,last_probe_received_us=0;
     bool previous_zero=false;unsigned zero_acks=0;
     FrontAvoidance avoidance;
+    uint16_t clearance_mm = kDefaultClearanceMm;
     bool avoidance_zero_ack = false;
+    uint64_t last_spi_ack_us = 0;
+    uint64_t last_spi_end_us = 0;
     for(;;) {
         ulTaskNotifyTake(pdTRUE,pdMS_TO_TICKS(5));
         const uint64_t now=us()/1000;
@@ -148,18 +158,32 @@ void Runtime::control_loop() {
             core_.maintenance(requested);zero_acks=0;maintenance_ready_=false;
         }
         if(inputs.brain) core_.brain(inputs.brain_state,inputs.brain_at);
-        if (requested || transition || inputs.stop || inputs.mode || inputs.disconnected)
+        const bool change_clearance = !requested && !transition && inputs.clearance_mm &&
+            inputs.clearance_mm != clearance_mm && core_.state().mode == simple::Mode::Manual;
+        if (change_clearance) clearance_mm = inputs.clearance_mm;
+        if (requested || transition || inputs.stop || inputs.neutral || inputs.mode || inputs.disconnected || change_clearance)
             avoidance.cancel();
         bool rejected=false;
         if(requested || transition) rejected=inputs.source!=Source::None || inputs.mode;
-        else if(inputs.stop) core_.stop(inputs.stop_reason);
+        else if(inputs.stop || change_clearance) core_.stop(inputs.stop ? inputs.stop_reason : simple::Reason::Stop);
         else {
             if(inputs.disconnected) core_.disconnect();
             if(inputs.mode) core_.set_mode(inputs.new_mode);
-            if(inputs.source==Source::Manual) {
-                avoidance.cancel();
+            if(inputs.neutral) {
+                core_.manual(simple::Action::Neutral,0,now);
+                rejected=inputs.source!=Source::None;
+            } else if(inputs.source==Source::Manual) {
                 const auto before=core_.state();
-                rejected=!core_.manual(inputs.action,inputs.speed,now);
+                rejected = inputs.disconnected || inputs.mode ||
+                    (inputs.drive_generation && inputs.drive_generation != before.generation);
+                if (!rejected && inputs.avoid) {
+                    rejected = !have_tx || !core_.fpga_connected(now) || before.mode != simple::Mode::Manual ||
+                        !avoidance.renew(inputs.command_us, inputs.speed, inputs.action);
+                    if (rejected) core_.manual(simple::Action::Neutral,0,now);
+                } else if (!rejected) {
+                    avoidance.cancel();
+                    rejected = !core_.manual(inputs.action,inputs.speed,now);
+                }
                 if(!rejected) {
                     const bool changed=before.action!=inputs.action || before.speed!=inputs.speed;
                     if(changed || inputs.probe_token) armed_probe=inputs.probe_token;
@@ -171,18 +195,6 @@ void Runtime::control_loop() {
                 }
             } else if(inputs.source==Source::Ai) {
                 rejected=!core_.ai(inputs.ai,now);
-            } else if (inputs.source == Source::FrontAvoidance) {
-                rejected = inputs.disconnected || inputs.mode || !have_tx ||
-                    !core_.fpga_connected(now) || core_.state().mode != simple::Mode::Manual;
-                if (!rejected) {
-                    if (!inputs.speed) {
-                        avoidance.cancel();
-                        core_.manual(simple::Action::Neutral, 0, now);
-                    } else {
-                        rejected = !avoidance.renew(inputs.command_us, inputs.speed);
-                        if (rejected) core_.manual(simple::Action::Neutral, 0, now);
-                    }
-                }
             }
         }
         if (avoidance.active()) {
@@ -191,11 +203,22 @@ void Runtime::control_loop() {
                 core_.stop(simple::Reason::FpgaLost);
             } else {
                 const auto ranges = ultrasonic_ranges();
-                const auto action = avoidance.update(us(), ranges, avoidance_zero_ack);
-                core_.manual(action, avoidance.duty(), now);
+                SearchSensors search;
+                if (avoidance.phase() != FrontAvoidance::Phase::Forward) {
+                    const auto rear = laser_reading();
+                    const auto stillness = mpu_stillness();
+                    if (rear.status == 0 && rear.ack)
+                        search.rear = {rear.mm, uint64_t(rear.started_us)};
+                    search.gyro_at_us = stillness.sampled_us;
+                    search.prior_quiet_us = stillness.prior_quiet_us;
+                }
+                const auto action = avoidance.update(us(), ranges, avoidance_zero_ack, last_spi_ack_us, search, clearance_mm);
+                core_.manual(action, avoidance.duty(), now, avoidance.boost_allowed());
             }
         }
-        prioritize_front_ultrasonic(avoidance.phase() == FrontAvoidance::Phase::Forward);
+        prioritize_ultrasonic(avoidance.phase() == FrontAvoidance::Phase::Forward ? UltrasonicSchedule::Priority::Front :
+            avoidance.prioritizes_sides() ? UltrasonicSchedule::Priority::Sides : UltrasonicSchedule::Priority::Normal);
+        avoidance_receives_samples_.store(avoidance.active(), std::memory_order_relaxed);
         core_.tick(now);
         const auto state=core_.state();
         const bool enable=core_.driver_enabled();
@@ -203,13 +226,23 @@ void Runtime::control_loop() {
         const auto tx=simple::encode_spi_command({++seq,state.left,state.right});simple::SpiBytes rx{};
         spi_transaction_t transaction{};transaction.length=256;transaction.rxlength=256;
         transaction.tx_buffer=tx.data();transaction.rx_buffer=rx.data();
+        // Notifications may trigger another loop immediately after a transfer.
+        // Keep the slave's minimum CS-high interval before starting a new frame.
+        const uint64_t before_spi = us();
+        if (last_spi_end_us && before_spi - last_spi_end_us < 4)
+            esp_rom_delay_us(uint32_t(4 - (before_spi - last_spi_end_us)));
         const uint64_t started=us();
         const esp_err_t result=spi_device_polling_transmit(spi_,&transaction);
+        last_spi_end_us = us();
         simple::SpiStatus received{};
         const bool frame_valid=result==ESP_OK && simple::decode_spi_status(rx,received);
         const bool valid=frame_valid && have_tx && received.applied_seq==last_tx;
         const uint64_t ack_us=valid ? us() : 0;
-        if(valid) { fpga=received;core_.fpga(received,ack_us/1000); }
+        if (valid) {
+            last_spi_ack_us = ack_us;
+            fpga = received;
+            core_.fpga(received, ack_us / 1000);
+        }
         if(state.generation!=armed_generation || state.mode!=simple::Mode::Manual ||
            state.action==simple::Action::Neutral) armed_probe=0;
         const bool ack_probe=valid && last_probe && last_probe==armed_probe &&
@@ -227,6 +260,8 @@ void Runtime::control_loop() {
         snapshot_.maintenance=requested;snapshot_.driver_gpio=gpio_get_level(kDriver)!=0;
         snapshot_.startup=core_.startup_config();
         snapshot_.front_avoidance = avoidance.phase();
+        snapshot_.clearance_mm = clearance_mm;
+        snapshot_.blocked_ranges = avoidance.blocked_ranges();
         snapshot_.brain_connected=core_.brain_connected(now);
         if(!have_tx) ++snapshot_.spi_startup;
         else if(valid) {

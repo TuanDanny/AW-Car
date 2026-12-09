@@ -22,7 +22,8 @@ extern const char page_start[] asm("_binary_index_html_start");
 namespace motion {
 namespace {
 httpd_handle_t server{};
-int owner=-1; // Only the HTTP server task reads/writes this descriptor.
+int owner=-1; // Only the HTTP server task reads/writes the owner and its sensor-report time.
+int64_t next_sensor_report_us{};
 std::atomic<TaskHandle_t> probe_task{};
 uint32_t armed_web_probe{},armed_web_generation{};
 std::atomic<uint32_t> opened{},closed{},send_errors{},recv_errors{},status_requests{},status_replies{};
@@ -54,6 +55,8 @@ esp_err_t status(httpd_req_t* request) {
     cJSON_AddBoolToObject(r,"simulator",false);
     cJSON_AddBoolToObject(r,"maintenance",s.maintenance);
     cJSON_AddStringToObject(r, "front_avoidance", FrontAvoidance::phase_name(s.front_avoidance));
+    cJSON_AddNumberToObject(r,"clearance_cm",s.clearance_mm/10);
+    cJSON_AddNumberToObject(r,"blocked_ranges",s.blocked_ranges);
     auto* startup=cJSON_AddObjectToObject(r,"startup");
     cJSON_AddBoolToObject(startup,"enabled",s.startup.enabled);
     cJSON_AddNumberToObject(startup,"gain_percent",s.startup.gain_percent);
@@ -92,7 +95,11 @@ esp_err_t status(httpd_req_t* request) {
     cJSON_AddNumberToObject(d,"uptime_ms",double(esp_timer_get_time()/1000));
     cJSON_AddNumberToObject(d,"ws_opened",opened.load());cJSON_AddNumberToObject(d,"ws_closed",closed.load());
     cJSON_AddNumberToObject(d,"ws_send_errors",send_errors.load());cJSON_AddNumberToObject(d,"ws_receive_errors",recv_errors.load());
-    add_sensor_status(r);
+    const auto now = esp_timer_get_time();
+    if (now >= next_sensor_report_us) {
+        add_sensor_status(r);
+        next_sensor_report_us = now + 500000;
+    }
     const auto result=send_json(request,r);
     if(result==ESP_OK) ++status_replies;
     return result;
@@ -164,27 +171,42 @@ esp_err_t message(httpd_req_t* request,cJSON* json) {
         const auto* mode=string(json,"mode");if(!mode || (std::strcmp(mode,"manual") && std::strcmp(mode,"ai"))) return result(request,false,"invalid_mode");
         runtime.mode(std::strcmp(mode,"ai")==0?simple::Mode::Ai:simple::Mode::Manual);return result(request,true,"received");
     }
+    if(std::strcmp(type,"clearance")==0) {
+        int cm=0;
+        if(!integer(json,"cm",30,70,cm) || !valid_clearance_mm(uint32_t(cm)*10))
+            return result(request,false,"invalid_clearance");
+        if(runtime.snapshot().car.mode!=simple::Mode::Manual) return result(request,false,"clearance_manual_only");
+        armed_web_probe=0;
+        runtime.set_clearance(uint16_t(cm*10));
+        return result(request,true,"clearance_received");
+    }
     if(std::strcmp(type,"drive")==0) {
         const auto* name=string(json,"action");int speed=0;simple::Action action=simple::Action::Neutral;
         if(!name || !integer(json,"speed",0,100,speed)) return result(request,false,"invalid_drive");
-        if (std::strcmp(name, "avoid_front") == 0) {
-            const auto state = runtime.snapshot().car;
-            if (state.mode != simple::Mode::Manual || !state.fpga_link)
-                return result(request, false, "avoidance_unavailable");
-            runtime.avoid_front(uint8_t(speed));
-            return result(request, true, "received");
-        }
-        if(!simple::parse_action(name,action) || action==simple::Action::Neutral)
+        const bool legacy_avoid=std::strcmp(name,"avoid_front")==0;
+        if(legacy_avoid) action=simple::Action::Forward;
+        else if(!simple::parse_action(name,action) || action==simple::Action::Neutral)
             return result(request,false,"invalid_action");
+        const auto* flag=cJSON_GetObjectItemCaseSensitive(json,"avoid");
+        if(flag && !cJSON_IsBool(flag)) return result(request,false,"invalid_avoid");
+        const auto* generation=cJSON_GetObjectItemCaseSensitive(json,"generation");
+        if(generation && (!cJSON_IsNumber(generation) || !std::isfinite(generation->valuedouble) ||
+           generation->valuedouble<1 || generation->valuedouble>UINT32_MAX ||
+           std::floor(generation->valuedouble)!=generation->valuedouble))
+            return result(request,false,"invalid_generation");
         const auto s=runtime.snapshot();
         if(s.car.mode!=simple::Mode::Manual) return result(request,false,"manual_only");
         if(!s.car.fpga_link) return result(request,false,"fpga_unavailable");
+        if(generation && uint32_t(generation->valuedouble)!=s.car.generation)
+            return result(request,false,"stale_generation");
         int token=0;
         if(speed>0 && integer(json,"probe",1,INT32_MAX,token)) {
             armed_web_probe=uint32_t(token);
             armed_web_generation=s.car.generation;
         }
-        runtime.drive(action,uint8_t(speed),uint32_t(token));return result(request,true,"received");
+        runtime.drive(action,uint8_t(speed),uint32_t(token),generation ? uint32_t(generation->valuedouble) : s.car.generation,
+                      legacy_avoid || cJSON_IsTrue(flag));
+        return result(request,true,"received");
     }
     if(std::strcmp(type,"listen")==0) {
         const auto* enabled=cJSON_GetObjectItemCaseSensitive(json,"enabled");
@@ -223,6 +245,7 @@ esp_err_t pre_handshake(httpd_req_t* request) {
 }
 esp_err_t post_handshake(httpd_req_t* request) {
     const int fd=httpd_req_to_sockfd(request),previous=owner;owner=fd;
+    next_sensor_report_us=0;
     armed_web_probe=0;
     Runtime::get().stop(simple::Reason::Takeover);++opened;
     const int one=1;const auto rc=setsockopt(fd,IPPROTO_TCP,TCP_NODELAY,&one,sizeof(one));

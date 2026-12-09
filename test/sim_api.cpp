@@ -1,6 +1,7 @@
 #include "simple/control.hpp"
 #include "../esp/motion/main/front_avoidance.hpp"
 #include "../esp/motion/main/ultrasonic_schedule.hpp"
+#include "../esp/motion/main/laser_diag.hpp"
 #include <cstdio>
 
 #ifdef _WIN32
@@ -62,6 +63,8 @@ struct AvoidanceFixture {
     simple::Control control{1, {true, 140, 150}};
     int previous_left{}, previous_right{}, ack_left{}, ack_right{};
     bool zero_ack{};
+    uint64_t ack_at_us{};
+    uint16_t clearance_mm{motion::kDefaultClearanceMm};
 };
 }
 API void* avoid_create() { return new AvoidanceFixture; }
@@ -69,22 +72,35 @@ API void avoid_destroy(void* p) { delete static_cast<AvoidanceFixture*>(p); }
 API unsigned avoid_sensor(void* p) { return static_cast<AvoidanceFixture*>(p)->schedule.index(); }
 API void avoid_next_sensor(void* p) {
     auto& fixture = *static_cast<AvoidanceFixture*>(p);
-    fixture.schedule.advance(fixture.avoidance.phase() == motion::FrontAvoidance::Phase::Forward);
+    using Priority = motion::UltrasonicSchedule::Priority;
+    fixture.schedule.advance(fixture.avoidance.phase() == motion::FrontAvoidance::Phase::Forward ? Priority::Front :
+        fixture.avoidance.prioritizes_sides() ? Priority::Sides : Priority::Normal);
 }
 API void avoid_timing(unsigned* timing) {
     timing[0] = motion::UltrasonicSchedule::kSlotUs;
     timing[1] = motion::UltrasonicSchedule::kEchoTimeoutUs;
+    timing[2] = motion::kLaserPauseMs;
 }
 API void avoid_step(void* p, uint64_t now_us, int input, bool spi_ok, const uint32_t* distance,
-                    const uint64_t* stamped_us, int* output) {
+                    const uint64_t* stamped_us, uint64_t gyro_at_us, uint64_t prior_quiet_us,
+                    unsigned requested, bool avoid_enabled, unsigned clearance_mm, int* output) {
     auto& f = *static_cast<AvoidanceFixture*>(p);
     const auto now_ms = now_us / 1000;
+    if (motion::valid_clearance_mm(clearance_mm) && clearance_mm != f.clearance_mm) {
+        f.clearance_mm = uint16_t(clearance_mm);
+        input = 0;
+    }
+    const auto requested_action = simple::Action(requested);
     if (input == 0) {
         f.avoidance.cancel();
         f.control.stop();
-    } else if (input > 0 && f.control.fpga_connected(now_ms) &&
-               !f.avoidance.renew(now_us, uint8_t(input))) {
-        f.control.manual(simple::Action::Neutral, 0, now_ms);
+    } else if (input > 0) {
+        if (!avoid_enabled) {
+            f.avoidance.cancel();
+            f.control.manual(requested_action, uint8_t(input), now_ms);
+        } else if (f.control.fpga_connected(now_ms) && !f.avoidance.renew(now_us, uint8_t(input), requested_action)) {
+            f.control.manual(simple::Action::Neutral, 0, now_ms);
+        }
     }
     if (f.avoidance.active()) {
         if (!f.control.fpga_connected(now_ms)) {
@@ -93,13 +109,15 @@ API void avoid_step(void* p, uint64_t now_us, int input, bool spi_ok, const uint
         } else {
             motion::UltrasonicRanges ranges;
             for (size_t i = 0; i < ranges.size(); ++i) ranges[i] = {distance[i], stamped_us[i]};
-            const auto action = f.avoidance.update(now_us, ranges, f.zero_ack);
-            f.control.manual(action, f.avoidance.duty(), now_ms);
+            const motion::SearchSensors search{{distance[3], stamped_us[3]}, gyro_at_us, prior_quiet_us};
+            const auto action = f.avoidance.update(now_us, ranges, f.zero_ack, f.ack_at_us, search, f.clearance_mm);
+            f.control.manual(action, f.avoidance.duty(), now_ms, f.avoidance.boost_allowed());
         }
     }
     f.control.tick(now_ms);
     const auto state = f.control.state();
     if (spi_ok) {
+        f.ack_at_us = now_us;
         f.control.fpga({}, now_ms);
         f.ack_left = f.previous_left;
         f.ack_right = f.previous_right;

@@ -59,12 +59,19 @@ void describe_motion(char* out,size_t size) {
         }
         const auto ranges = ultrasonic_ranges();
         const uint64_t now = esp_timer_get_time();
-        const auto mm = [&](size_t i) { return FrontAvoidance::fresh(ranges[i], now) ? unsigned(ranges[i].mm) : 0U; };
-        char detail[128];
+        const auto mm = [&](size_t i) {
+            const auto& sample = ranges[i];
+            const bool recent = sample.at_us && sample.at_us <= now &&
+                now - sample.at_us <= uint64_t(kUltrasonicDisplayMaxAgeUs);
+            return recent ? unsigned(sample.mm) : 0U;
+        };
+        char detail[256];
         const int more = std::snprintf(detail, sizeof(detail),
-            ",\"avoid\":[\"%s\",\"%s\"],\"us_mm\":[%u,%u,%u],\"pwm_ack\":[%d,%d]}",
+            ",\"avoid\":[\"%s\",\"%s\"],\"us_mm\":[%u,%u,%u],\"pwm_ack\":[%d,%d],\"clearance_cm\":%u,\"blocked_ranges\":%u,\"spi_diag\":{\"ok\":%lu,\"io\":%lu,\"frame\":%lu,\"ack\":%lu}}",
             FrontAvoidance::phase_name(s.front_avoidance), simple::action_name(s.car.action),
-            mm(0), mm(1), mm(2), s.ack_left, s.ack_right);
+            mm(0), mm(1), mm(2), s.ack_left, s.ack_right, unsigned(s.clearance_mm / 10), unsigned(s.blocked_ranges),
+            static_cast<unsigned long>(s.spi_ok),static_cast<unsigned long>(s.spi_io_errors),
+            static_cast<unsigned long>(s.spi_frame_errors),static_cast<unsigned long>(s.spi_ack_errors));
         const size_t offset = size_t(length + web_length - 2);
         if (more > 0 && size_t(more) < sizeof(detail) && size_t(more) < size - offset)
             std::memcpy(out + offset, detail, size_t(more) + 1);

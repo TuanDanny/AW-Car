@@ -91,6 +91,11 @@ RX là snapshot đóng băng trong toàn giao dịch, phản ánh lệnh trướ
 TX chưa nhận đủ CRC. Motion kiểm CRC và applied_seq tiến triển, không coi buffer cũ
 là liên kết sống. Master reset được phép bắt đầu seq mới; không có ARM/session SPI.
 
+Khi có thông báo làm vòng điều khiển thức sớm, Motion chờ đến khi ít nhất 4 µs
+đã trôi qua từ lúc giao dịch trước hoàn tất rồi mới bắt đầu khung tiếp theo.
+Mốc này bảo vệ khoảng CS không hoạt động tối thiểu 2 µs mà RTL yêu cầu. Đây là
+bản thử, thời gian CS và tỷ lệ lỗi thực tế cần được đo lại trên xe sau OTA.
+
 ## WebSocket JSON (Motion)
 
 HTTP `/`, WS `/ws`, không PIN/cookie. AP AW-CAR/123456789, 192.168.4.1.
@@ -107,12 +112,23 @@ Web xóa phím khi blur, hidden hoặc đóng socket. Sau lỗi truyền, Web th
 nối lại. Khi tab khác tiếp quản, người dùng chọn Kết nối lại. Cả hai trường
 hợp đều cần thao tác lái mới.
 Status trả mode/action/speed/duty/generation, SPI/Brain/cloud, counts, reason/build ID.
-Trong Manual, `{"t":"drive","action":"avoid_front","speed":64}` yêu cầu lượt tiến
-và né khi giữ nút. Motion nhận lệnh lặp mỗi 50 ms. Nhả nút gửi `neutral`. STOP,
-đổi mode, ngắt socket hoặc hết 150 ms kể từ lần gia hạn cuối hủy lượt né.
-Motion chọn các động tác tiến và quay quanh một bên từ ba cảm biến siêu âm.
-STATUS báo pha trong `front_avoidance`. Action trên UART và SPI vẫn dùng
-động tác và duty kết quả theo contract hiện có.
+Trong Manual, dashboard gửi thêm `avoid` (boolean) và `generation` từ STATUS
+trong mỗi lệnh `drive`. Khi `avoid:true`, Tiến dùng tự né và lệnh rẽ tay kiểm
+các hướng liên quan, bao gồm chặn lùi bằng VL53L0X. Khi `avoid:false`,
+cả bốn hướng dùng đường lái tay thường.
+`avoid_front` còn được nhận để tương thích với dashboard thử trước.
+Nhả nút gửi `neutral`. STOP, đổi mode, ngắt socket hoặc hết 150 ms kể từ
+lần gia hạn cuối hủy lượt có bảo vệ cảm biến.
+
+Bản tin `{"t":"clearance","cm":50}` nhận số nguyên 30, 40, 50, 60 hoặc 70
+trong Manual, dùng chung cho bốn hướng. `clearance_received` xác nhận đã
+nhận yêu cầu. STATUS `clearance_cm` xác nhận đã áp dụng. Đổi ngưỡng đưa
+duty về 0 và đổi `generation`. Lệnh dashboard mang generation cũ bị từ
+chối. Motion giữ mức trong RAM và khởi động mặc định 50 cm.
+
+STATUS báo pha trong `front_avoidance` và `blocked_ranges`, với các bit
+từ thấp đến cao là trước, trái, phải và sau. Action trên UART và SPI
+vẫn dùng động tác và duty kết quả theo contract hiện có.
 `startup:{enabled,gain_percent,tau_ms}` chỉ báo cấu hình, không phải endpoint bật boost.
 `maintenance:true` khóa nút lái/mode và xóa thao tác đang giữ; STOP vẫn gửi được.
 Không có tốc độ/pin giả, ARM hay báo target/ACK thành số đo xe đã chạy.

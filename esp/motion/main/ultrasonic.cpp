@@ -15,7 +15,6 @@
 namespace motion {
 namespace {
 constexpr char kTag[] = "ultrasonic";
-constexpr int64_t kStaleUs = 750000;
 constexpr uint32_t kMinMm = 20;
 constexpr uint32_t kMaxMm = 4000;
 
@@ -35,11 +34,11 @@ Channel channels[] = {
 struct Reading {
     const char* status = "initializing";
     uint32_t mm{};
-    int64_t sampled_us{};
+    int64_t started_us{};
 };
 
 Reading readings[3]{};
-std::atomic<bool> prioritize_front{false};
+std::atomic<UltrasonicSchedule::Priority> priority{UltrasonicSchedule::Priority::Normal};
 portMUX_TYPE readings_mux = portMUX_INITIALIZER_UNLOCKED;
 
 void publish(size_t index, Reading sample) {
@@ -150,14 +149,15 @@ void ultrasonic_task(void*) {
         const auto index = schedule.index();
         const auto slot_end = esp_timer_get_time() + UltrasonicSchedule::kSlotUs;
         if (channels[index].capture) {
+            const auto started_us = esp_timer_get_time();
             auto sample = measure(channels[index], edges, resolution_hz);
-            sample.sampled_us = esp_timer_get_time();
+            sample.started_us = started_us;
             publish(index, sample);
         }
         const auto remaining = slot_end - esp_timer_get_time();
         if (remaining > 0) vTaskDelay(wait_ticks(remaining));
 
-        schedule.advance(prioritize_front.load(std::memory_order_relaxed));
+        schedule.advance(priority.load(std::memory_order_relaxed));
     }
 }
 } // namespace
@@ -168,15 +168,15 @@ void start_ultrasonic_telemetry() {
     }
 }
 
-void prioritize_front_ultrasonic(bool enabled) {
-    prioritize_front.store(enabled, std::memory_order_relaxed);
+void prioritize_ultrasonic(UltrasonicSchedule::Priority selected) {
+    priority.store(selected, std::memory_order_relaxed);
 }
 
 UltrasonicRanges ultrasonic_ranges() {
     UltrasonicRanges result{};
     portENTER_CRITICAL(&readings_mux);
     for (size_t i = 0; i < result.size(); ++i)
-        result[i] = {readings[i].mm, uint64_t(readings[i].sampled_us)};
+        result[i] = {readings[i].mm, uint64_t(readings[i].started_us)};
     portEXIT_CRITICAL(&readings_mux);
     return result;
 }
@@ -193,7 +193,7 @@ void add_ultrasonic_status(cJSON* sensors) {
         const auto& sample = snapshot[i];
         auto* channel = cJSON_AddObjectToObject(ultrasonic, channels[i].name);
         if (!channel) continue;
-        const bool stale = sample.sampled_us && now - sample.sampled_us > kStaleUs;
+        const bool stale = sample.started_us && now - sample.started_us > kUltrasonicDisplayMaxAgeUs;
         cJSON_AddStringToObject(channel, "status", stale ? "stale" : sample.status);
         if (!stale && sample.mm) cJSON_AddNumberToObject(channel, "mm", sample.mm);
     }

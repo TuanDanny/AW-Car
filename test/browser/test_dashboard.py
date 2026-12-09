@@ -59,6 +59,7 @@ class Probe:
     def __init__(self, page):
         self.page = page
         self.sent = []
+        self.sent_sockets = []
         self.statuses = []
         self.socket_count = 0
         self.errors = []
@@ -67,10 +68,11 @@ class Probe:
 
     def _socket(self, socket):
         self.socket_count += 1
-        socket.on("framesent", self._sent)
+        socket_id = self.socket_count
+        socket.on("framesent", lambda payload: self._sent(payload, socket_id))
         socket.on("framereceived", self._received)
 
-    def _sent(self, payload):
+    def _sent(self, payload, socket_id):
         try:
             value = json.loads(payload)
         except (ValueError, TypeError):
@@ -80,6 +82,7 @@ class Probe:
             value = {"t": "wifi", "ssid": value.get("ssid"),
                      "password_present": bool(value.get("password"))}
         self.sent.append((time.monotonic(), value))
+        self.sent_sockets.append(socket_id)
 
     def _received(self, payload):
         try:
@@ -315,6 +318,87 @@ class DashboardTests(unittest.TestCase):
         self.page.keyboard.up('w')
         self.assertTrue(self.page.locator('#cockpit').is_hidden())
 
+    def test_41_clearance_shared_between_layouts(self):
+        self.page.locator('#open-settings').click()
+        options = self.page.locator('#clearance-select option')
+        self.assertEqual(options.evaluate_all('(options) => options.map(o => o.value)'), ['30', '40', '50', '60', '70'])
+        self.assertEqual(self.page.locator('#clearance-select').input_value(), '50')
+        self.page.locator('#clearance-select').select_option('70')
+        self.page.locator('#settings-save').click()
+        self.page.wait_for_function("!document.querySelector('#drive-settings').open")
+        self.assertEqual(self.sim_state()['clearance_cm'], 70)
+        self.page.locator('#open-cockpit').click()
+        self.page.locator('#cockpit-settings').click()
+        self.assertEqual(self.page.locator('#clearance-select').input_value(), '70')
+        self.page.locator('#clearance-select').select_option('30')
+        self.page.locator('#settings-save').click()
+        self.page.wait_for_function("!document.querySelector('#drive-settings').open")
+        self.assertEqual(self.sim_state()['clearance_cm'], 30)
+        self.page.locator('#close-cockpit').click()
+        self.page.locator('#open-settings').click()
+        self.assertEqual(self.page.locator('#clearance-select').input_value(), '30')
+        self.page.locator('#settings-close').click()
+
+    def test_42_settings_cancels_held_input(self):
+        self.page.keyboard.down('w')
+        self.wait(lambda: self.sim_state()['left'] > 0)
+        self.page.locator('#open-settings').click()
+        self.wait(lambda: self.sim_state()['left'] == 0)
+        self.page.locator('#clearance-select').select_option('60')
+        self.page.locator('#settings-save').click()
+        self.page.wait_for_function("!document.querySelector('#drive-settings').open")
+        marker = len(self.probe.sent)
+        self.page.wait_for_timeout(250)
+        self.assertEqual(self.probe.commands('drive', marker), [])
+        self.assertEqual(self.sim_state()['clearance_cm'], 60)
+        self.page.keyboard.up('w')
+        self.page.locator('#open-settings').click()
+        marker = len(self.probe.sent)
+        self.page.locator('#settings-stop').click()
+        self.wait(lambda: bool(self.probe.commands('stop', marker)))
+        self.page.locator('#settings-close').click()
+
+    def test_43_clearance_rejects_invalid_value_and_old_drive(self):
+        result = self.page.evaluate("""async () => {
+            const ws = new WebSocket(location.origin.replace('http', 'ws') + '/ws');
+            const read = () => new Promise(resolve => ws.addEventListener(
+                'message', event => resolve(JSON.parse(event.data)), { once: true }));
+            const request = data => { const response = read(); ws.send(JSON.stringify(data)); return response; };
+            const initial = await read();
+            const bad = await request({ t: 'clearance', cm: 55 });
+            const applied = await request({ t: 'clearance', cm: 60 });
+            const stale = await request({
+                t: 'drive', action: 'backward', speed: 64, avoid: true, generation: initial.generation
+            });
+            const current = await request({ t: 'status' });
+            ws.close();
+            return { bad, applied, stale, current };
+        }""")
+        self.assertEqual(result['bad']['reason'], 'invalid_clearance')
+        self.assertTrue(result['applied']['ok'])
+        self.assertEqual(result['stale']['reason'], 'stale_generation')
+        self.assertEqual(result['current']['clearance_cm'], 60)
+        self.assertEqual((result['current']['left'], result['current']['right']), (0, 0))
+
+    def test_44_toggle_avoidance_neutral_and_all_manual_directions(self):
+        self.page.locator('#avoidance-toggle').click()
+        self.page.keyboard.down('s')
+        self.wait(lambda: any(c.get('avoid') and c['action'] == 'backward'
+                              for c in self.probe.commands('drive')))
+        marker = len(self.probe.sent)
+        self.page.locator('#avoidance-toggle').click()
+        self.wait(lambda: bool(self.probe.commands('neutral', marker)))
+        self.page.wait_for_timeout(160)
+        self.assertEqual(self.probe.commands('drive', marker), [])
+        self.page.keyboard.up('s')
+        for key, action in (('w', 'forward'), ('s', 'backward'), ('a', 'left'), ('d', 'right')):
+            marker = len(self.probe.sent)
+            self.page.keyboard.down(key)
+            self.wait(lambda: any(c.get('avoid') is False and c['action'] == action
+                                  for c in self.probe.commands('drive', marker)))
+            self.page.keyboard.up(key)
+            self.wait(lambda: self.sim_state()['left'] == self.sim_state()['right'] == 0)
+
     def test_37_cockpit_mode_and_status(self):
         self.page.set_viewport_size({'width': 844, 'height': 390})
         self.page.locator('#open-cockpit').click()
@@ -345,7 +429,8 @@ class DashboardTests(unittest.TestCase):
         self.assertLessEqual(len(frames), 10)
         intervals = [b[0] - a[0] for a, b in zip(frames, frames[1:])]
         self.assertTrue(all(.020 < interval < .130 for interval in intervals), "Held repeat must be near 20 Hz")
-        self.assertTrue(all(value == {"t": "drive", "action": "forward", "speed": 64} for _, value in frames))
+        self.assertTrue(all((value["action"], value["speed"], value["avoid"]) == ("forward", 64, False)
+                            for _, value in frames))
         self.page.mouse.move(2, 2)
         marker = len(self.probe.sent)
         self.page.mouse.up()
@@ -530,15 +615,97 @@ class DashboardTests(unittest.TestCase):
 
     def test_13_refresh_takes_over_zero_no_move_replay(self):
         self.page.keyboard.down("w")
-        self.page.wait_for_timeout(120)
+        self.wait(lambda: self.probe.latest.get("action") == "forward")
+        old_generation = self.probe.latest["generation"]
         marker = len(self.probe.sent)
         self.page.reload(wait_until="networkidle")
         self.page.wait_for_selector('#telemetry[data-fresh="true"]')
+        self.wait(lambda: self.probe.latest.get("generation") != old_generation)
         self.wait_mode("manual")
         self.wait_zero()
+        self.assertFalse(self.sim_state()['driver'])
+        # The old document can legally repeat the hold between marker and
+        # navigation. No drive may originate from the replacement socket.
+        new_socket = self.probe.socket_count
+        self.page.keyboard.down("w")  # browser repeat while physically held
+        self.page.evaluate("window.dispatchEvent(new KeyboardEvent('keydown', {code:'KeyW', bubbles:true}))")
+        self.page.evaluate("window.dispatchEvent(new KeyboardEvent('keydown', {code:'KeyA', bubbles:true}))")
+        self.page.wait_for_timeout(250)
+        self.assertFalse([value for index, (_, value) in enumerate(self.probe.sent)
+                          if index >= marker and self.probe.sent_sockets[index] == new_socket and value.get('t') == 'drive'])
+        self.assertFalse(self.sim_state()['driver'])
         self.page.keyboard.up("w")
-        self.assert_no_drive(marker)
         self.assertEqual(self.probe.socket_count, 2)
+        self.page.keyboard.down("w")
+        self.wait(lambda: self.probe.latest.get('action') == 'forward', 'Fresh press must still work')
+        self.page.keyboard.up("w")
+        self.wait_zero()
+
+    def test_45_refresh_with_two_held_keys_requires_both_releases(self):
+        self.page.keyboard.down('w')
+        self.page.keyboard.down('d')
+        self.wait(lambda: self.probe.latest.get('action') == 'forward_right')
+        old_generation = self.probe.latest['generation']
+        self.page.reload(wait_until='networkidle')
+        self.wait(lambda: self.probe.latest.get('generation') != old_generation)
+        self.wait_zero()
+        marker = len(self.probe.sent)
+        self.page.keyboard.up('w')
+        self.page.evaluate("window.dispatchEvent(new KeyboardEvent('keydown', {code:'KeyA', bubbles:true}))")
+        self.assert_no_drive(marker)
+        self.assertFalse(self.sim_state()['driver'])
+        self.page.keyboard.up('d')
+        self.page.keyboard.down('a')
+        self.wait(lambda: self.probe.latest.get('action') == 'left')
+        self.page.keyboard.up('a')
+        self.wait_zero()
+
+    def test_46_refresh_with_pointer_hold_never_replays(self):
+        self.pointer_down()
+        self.wait(lambda: self.probe.latest.get('action') == 'forward')
+        old_generation = self.probe.latest['generation']
+        self.page.reload(wait_until='networkidle')
+        self.wait(lambda: self.probe.latest.get('generation') != old_generation)
+        self.wait_zero()
+        marker = len(self.probe.sent)
+        self.page.mouse.up()
+        self.assert_no_drive(marker)
+        self.assertFalse(self.sim_state()['driver'])
+        self.pointer_down()
+        self.wait(lambda: self.probe.latest.get('action') == 'forward')
+        self.page.mouse.up()
+        self.wait_zero()
+
+    def test_47_refresh_varied_heartbeat_phases(self):
+        for delay_ms in (0, 10, 25, 49, 50, 75, 99, 125):
+            with self.subTest(delay_ms=delay_ms):
+                self.page.keyboard.down('w')
+                self.wait(lambda: self.probe.latest.get('action') == 'forward')
+                old_generation = self.probe.latest['generation']
+                self.page.wait_for_timeout(delay_ms)
+                self.page.reload(wait_until='networkidle')
+                self.wait(lambda: self.probe.latest.get('generation') != old_generation)
+                self.wait_zero()
+                marker = len(self.probe.sent)
+                self.page.keyboard.down('w')
+                self.page.evaluate("window.dispatchEvent(new KeyboardEvent('keydown', {code:'KeyW', bubbles:true}))")
+                self.assert_no_drive(marker, duration=100)
+                self.assertFalse(self.sim_state()['driver'])
+                self.page.keyboard.up('w')
+
+    def test_48_refresh_with_avoidance_enabled(self):
+        self.page.locator('#avoidance-toggle').click()
+        self.page.keyboard.down('w')
+        self.wait(lambda: any(command.get('avoid') for command in self.probe.commands('drive')))
+        old_generation = self.probe.latest['generation']
+        self.page.reload(wait_until='networkidle')
+        self.wait(lambda: self.probe.latest.get('generation') != old_generation)
+        self.wait_zero()
+        marker = len(self.probe.sent)
+        self.page.evaluate("window.dispatchEvent(new KeyboardEvent('keydown', {code:'KeyW', bubbles:true}))")
+        self.assert_no_drive(marker)
+        self.assertFalse(self.sim_state()['driver'])
+        self.page.keyboard.up('w')
 
     def test_14_speed_and_all_four_directions(self):
         self.page.locator("#speed").evaluate("el => { el.value = '47'; el.dispatchEvent(new Event('input', { bubbles: true })); }")
@@ -549,7 +716,8 @@ class DashboardTests(unittest.TestCase):
                 marker = len(self.probe.sent)
                 self.pointer_down(action)
                 self.wait(lambda: bool(self.probe.commands("drive", marker)))
-                self.assertEqual(self.probe.commands("drive", marker)[0], {"t": "drive", "action": action, "speed": 81})
+                first = self.probe.commands("drive", marker)[0]
+                self.assertEqual((first["action"], first["speed"], first["avoid"]), (action, 81, False))
                 self.wait(lambda: self.probe.latest.get("left", 0) * left_sign > 0 and self.probe.latest.get("right", 0) * right_sign > 0,
                           "Native C++ core reported wrong spin/drive polarity")
                 self.page.mouse.up()

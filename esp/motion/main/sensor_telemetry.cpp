@@ -1,5 +1,6 @@
 #include "sensor_telemetry.hpp"
 #include "laser_diag.hpp"
+#include "runtime.hpp"
 #include "ultrasonic.hpp"
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
@@ -25,6 +26,8 @@ struct MpuReading {
     int accel_mg[3]{};
     int gyro_dps10[3]{};
     int64_t sampled_us{};
+    int64_t prior_quiet_us{};
+    bool quiet{};
 };
 
 bool edge_ready = false; // Set before starting the Web server.
@@ -36,10 +39,14 @@ int64_t mpu_retry_us{};
 int mpu_identity = -1; // Only accessed by the I²C task.
 int mpu_address{};
 
-void publish_mpu(const MpuReading& sample) {
+void publish_mpu(MpuReading sample) {
     portENTER_CRITICAL(&mpu_mux);
+    if (sample.quiet && mpu_reading.quiet &&
+        sample.sampled_us > mpu_reading.sampled_us && sample.sampled_us - mpu_reading.sampled_us <= 150000)
+        sample.prior_quiet_us = mpu_reading.sampled_us;
     mpu_reading = sample;
     portEXIT_CRITICAL(&mpu_mux);
+    Runtime::get().sensor_updated();
 }
 
 const char* initialize_mpu(i2c_master_dev_handle_t device) {
@@ -106,9 +113,11 @@ void poll_mpu_telemetry() {
         return;
     }
     MpuReading sample{"ok", mpu_identity, mpu_address};
+    sample.quiet = true;
     for (int axis = 0; axis < 3; ++axis) {
         sample.accel_mg[axis] = signed_word(bytes + 2 * axis) * 1000 / 16384;
         sample.gyro_dps10[axis] = signed_word(bytes + 8 + 2 * axis) * 10 / 131;
+        if (sample.gyro_dps10[axis] < -50 || sample.gyro_dps10[axis] > 50) sample.quiet = false;
     }
     sample.sampled_us = esp_timer_get_time();
     publish_mpu(sample);
@@ -161,6 +170,13 @@ MpuDiagnostic mpu_diagnostic() {
     return {sample.who_am_i, fresh, sample.accel_mg[2], sample.address};
 }
 
+MpuStillness mpu_stillness() {
+    portENTER_CRITICAL(&mpu_mux);
+    const MpuStillness stillness{uint64_t(mpu_reading.sampled_us), uint64_t(mpu_reading.prior_quiet_us)};
+    portEXIT_CRITICAL(&mpu_mux);
+    return stillness;
+}
+
 void add_sensor_status(cJSON* status) {
     auto* sensors = cJSON_AddObjectToObject(status, "sensors");
     if (!sensors) return;
@@ -169,9 +185,8 @@ void add_sensor_status(cJSON* status) {
     const auto mpu = mpu_reading;
     portEXIT_CRITICAL(&mpu_mux);
     const auto now = esp_timer_get_time();
-    const int tof_status = tof.sampled_us && now - tof.sampled_us > 800000 ? -6 : tof.status;
-    cJSON_AddNumberToObject(sensors, "tof_status", tof_status);
-    if (tof_status == 0) cJSON_AddNumberToObject(sensors, "tof_mm", tof.mm);
+    cJSON_AddNumberToObject(sensors, "tof_status", tof.status);
+    if (tof.status == 0) cJSON_AddNumberToObject(sensors, "tof_mm", tof.mm);
     if (edge_ready) {
         const int levels[] = {gpio_get_level(kEdgeLeft), gpio_get_level(kEdgeRight)};
         cJSON_AddItemToObject(sensors, "edge_do", cJSON_CreateIntArray(levels, 2));

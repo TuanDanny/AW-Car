@@ -10,6 +10,10 @@ Không gửi UART/SPI, không truy cập board hoặc sửa firmware. Xem
 giả lập vào cùng mã C++ của Motion. Chạy từ root với
 `python utils/front_avoidance_sim.py --output build/front-avoidance`.
 Mỗi kịch bản xuất CSV cho mốc phát/nhận ECHO, pha né, GPIO driver, duty và ACK.
+Kịch bản tìm lối phát thêm dữ liệu laser và MPU giả lập để kiểm xoay từng bước,
+chờ mẫu từ hướng mới, mất ECHO, mất ACK, nhả nút và khóa khi hết 2 giây.
+Bộ kiểm ngưỡng so sánh dưới, đúng và trên mức ở cả bốn hướng. Mô hình laser
+lấy thời gian nghỉ từ firmware và giả định phép đo mất 33 ms.
 Tệp `summary.json` chứa kết quả quét thời điểm vật cản xuất hiện và các ví dụ
 quãng dừng với tốc độ, giảm tốc giả định. Phép đo trên xe cần kiểm chứng riêng.
 

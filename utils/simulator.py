@@ -48,6 +48,7 @@ class Native:
         self.wifi_result = 2
         self.spi_seq = 0
         self.sensors = None
+        self.clearance_cm = 50
 
     def now(self):
         return (time.monotonic_ns() - self.start) // 1_000_000
@@ -61,6 +62,7 @@ class Native:
         s = json.loads(buffer.value)
         return {
             **s, "t": "status", "build": "simplev1-host-" + self.source_hash[:12], "simulator": True,
+            "front_avoidance": "idle", "clearance_cm": self.clearance_cm, "blocked_ranges": 0,
             **({"sensors": self.sensors} if self.sensors is not None else {}),
             "fpga": {"connected": s["fpga_connected"], "applied_seq": self.spi_seq,
                      "ack_left": s["left"], "ack_right": s["right"],
@@ -107,7 +109,21 @@ class Native:
             ok = self.event(1, 0, 0)
         elif kind == "mode" and obj.get("mode") in ("manual", "ai"):
             ok = self.event(2, int(obj["mode"] == "ai"))
+        elif kind == "clearance":
+            cm = obj.get("cm")
+            if type(cm) is not int or cm not in (30, 40, 50, 60, 70):
+                return {"t": "result", "ok": False, "reason": "invalid_clearance"}
+            state = self.state()
+            if state["mode"] != "manual" or state["maintenance"]:
+                return {"t": "result", "ok": False, "reason": "clearance_manual_only"}
+            if cm != self.clearance_cm:
+                self.clearance_cm = cm
+                self.event(3, 2)
+                self.event(0)
+            return {"t": "result", "ok": True, "reason": "clearance_received"}
         elif kind == "drive" and obj.get("action") in ACTION and type(obj.get("speed")) is int and 0 <= obj["speed"] <= 100:
+            if "generation" in obj and obj["generation"] != self.state()["generation"]:
+                return {"t": "result", "ok": False, "reason": "stale_generation"}
             ok = self.event(1, ACTION[obj["action"]], obj["speed"])
         elif kind == "listen" and type(obj.get("enabled")) is bool and self.brain:
             self.flags = (self.flags | 4) if obj["enabled"] else (self.flags & ~4)
@@ -203,6 +219,7 @@ async def sim_event(request):
         native.flags = 3
         native.counts = [0, 0]
         native.sensors = None
+        native.clearance_cm = 50
     elif kind == "stop":
         native.event(3, 2)
     elif kind == "maintenance":

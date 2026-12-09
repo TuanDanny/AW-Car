@@ -44,6 +44,21 @@ khi giữ một bàn đạp, hai hướng rẽ chồng nhau ưu tiên hướng n
 quay tại chỗ, hai hướng đối nhau vẫn hủy lệnh.
 Không có hàng đợi MOVE hoặc khôi phục thao tác sau STOP/đổi mode.
 
+**Bật né tránh** có trên trang chính và màn hình ngang khi Motion hỗ trợ.
+Bật công tắc khi Manual đang kết nối, sau đó giữ Tiến hoặc phím W để Motion
+tự chọn hướng né. Lệnh tiến kết hợp Trái/Phải cũng dùng luồng tự né.
+Đổi công tắc hủy lần giữ hiện tại. Nhả ga hoặc bấm STOP để dừng. Trang đặt
+lại công tắc khi mất kết nối, đổi sang AI hoặc Motion vào bảo trì.
+Bản thử hiển thị pha xoay từng bước, chờ đo lại và hết thời gian tìm lối.
+Số đo cảm biến gửi mỗi 500 ms. Phản hồi trạng thái điều khiển vẫn mỗi 100 ms.
+Bản thử Motion `simplev1-9695e541ea89` đã OTA và xác nhận khởi động hợp lệ;
+xoay, tự né và tìm đường theo điều kiện mới còn cần kiểm tra trên xe.
+Nút **Cài đặt** ở cả hai giao diện mở cùng một hộp chọn **30 / 40 / 50 / 60 / 70 cm**.
+Mặc định 50 cm khi Motion khởi động. Đổi mức sẽ dừng lượt đang giữ và chỉ
+hiển thị đã áp dụng sau khi Motion trả STATUS với ngưỡng mới. **Tắt Né tránh**
+trả cả bốn hướng về lái tay. Khi bật, Motion chặn hướng theo cảm biến và có thể
+tự chọn hướng khi giữ Tiến.
+
 Socket bận ngắn thì bỏ lần lặp đó, giữ thao tác vật lý; không xếp thêm MOVE.
 Tắc liên tục150ms thì hủy giữ, gửi neutral và cần nhấn lại. STATUS cũng không
 xếp thêm vào socket đang bận. ACK lặp không ghi lại thông báo/DOM mỗi20Hz;
@@ -53,6 +68,11 @@ Pointer capture giữ được sự kiện nhả ngoài nút. Pointer cancel, m�
 blur, trang hidden, đóng trang và focus ô nhập đều xóa thao tác giữ. Phím repeat
 không tạo lượt giữ mới. WSAD và Space không điều khiển khi đang nhập liệu.
 Thay mode/generation từ STATUS cũng xóa giữ, không phát lại lệnh cũ.
+Các phím hướng còn giữ được ghi trong sessionStorage của tab; sau khi tải lại,
+đổi kết nối hoặc quay về tab, phải nhả hết các phím hướng đã giữ rồi mới lái
+bằng phím tiếp. Nếu nhả ngoài cửa sổ và trang không nhận sự kiện nhả, bấm rồi
+nhả lại từng phím đang giữ trước đó. Nếu trình duyệt chặn sessionStorage, Motion
+vẫn có cơ chế ngắt kết nối và deadline độc lập; không dựa vào lưu phím để dừng.
 
 Trang yêu cầu `{"t":"status"}` mỗi 100 ms. Sau 1000 ms không có STATUS hợp lệ,
 Web xóa giữ và gửi đúng một neutral nếu trạng thái cuối là Manual; không gửi
