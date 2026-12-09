@@ -1,5 +1,8 @@
 # Firmware Motion
 
+[README cảm biến V4](../sensors/README.md) ghi nhiệm vụ, thông số và cách đấu
+của siêu âm, VL53L0X, MPU và encoder trên xe.
+
 `runtime` owns Control/SPI/UART và mailbox. `web` HTTP/WS, snapshot/JSON ngoài
 đường deadline. `main` khởi tạo AP+STA; lái xe chỉ AP, không xóa NVS khi init lỗi.
 `network_activity.hpp` là predicate C++ thuần dùng chung với host test: intent

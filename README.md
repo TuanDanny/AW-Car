@@ -26,6 +26,9 @@ trước khi đi dây.
 
 ## Bảng kết nối toàn mạch
 
+[Xem README cảm biến V4](esp/motion/sensors/README.md) để tra nhiệm vụ, chân đấu,
+thông số và tình trạng thử trên xe.
+
 Bảng V4 dưới đây là bảng tham chiếu đã lập trước đó. [Project PCB ủi V4](schematic/pcb-in/ban-di-day-dang-do/README.md) đã được người dùng tự chế tạo và đang lắp linh kiện; xem [báo cáo tiến độ](docs/pcb-etch-status.md). Chưa xác nhận schematic và bảng chân đồng bộ đầy đủ với PCB lưu cuối. Số `Pxx` là số
 chân package FPGA của Tang Nano 9K, còn `GPIOxx` là GPIO ESP32-S3.
 
