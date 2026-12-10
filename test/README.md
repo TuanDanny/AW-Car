@@ -4,6 +4,12 @@
 `host_tests.cpp` dùng đúng source shared của firmware. Browser và RTL kiểm riêng.
 Giả lập không chứng minh Wi-Fi/audio/timing FreeRTOS hoặc motor thật.
 
+`host_tests.cpp` kiểm 10.240 tổ hợp bốn trạng thái của bốn cảm biến, tám động
+tác và năm ngưỡng, cùng 5.120 chuyển tiếp sang vật gần. Các ca bao gồm chính
+sách bỏ qua mẫu thiếu/lỗi/quá hạn theo yêu cầu; không khẳng định phía trước hoặc
+sau an toàn khi không có mẫu. `utils/front_avoidance_sim.py` dùng cùng chính sách
+và có 32 ca mất dữ liệu khi đang điều khiển.
+
 `test_motion_primitives_sim.py`: 20 kiểm thử offline; lưới 6.561 tổ hợp ga/rẽ,
 quỹ đạo đối chiếu giải tích, giảm bước tích phân, STOP không có đuôi mũ,
 refresh 20 Hz không kích đề-pa lại, và phản ví dụ ma sát/độ lệch hai bên.

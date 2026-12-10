@@ -753,7 +753,7 @@
       const level = (value) => value === 0 ? '0' : value === 1 ? '1' : '—';
       const sonarStates = {
         ok: 'Đang đo', initializing: 'Đang khởi tạo', no_echo: 'Không có phản hồi ECHO',
-        echo_busy: 'ECHO đang ở mức cao', out_of_range: 'Ngoài dải đo',
+        echo_busy: 'ECHO đang ở mức cao', echo_incomplete: 'Xung ECHO chưa kết thúc', out_of_range: 'Xung ECHO bất thường',
         stale: 'Mẫu quá hạn', driver_error: 'Lỗi bộ đọc',
       };
       function renderSensors(sensors) {

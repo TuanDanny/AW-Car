@@ -358,6 +358,130 @@ void directional_guards() {
     }
 }
 
+void rear_vl_failure_policy() {
+    using motion::FrontAvoidance;
+    using motion::SearchSensors;
+    using motion::UltrasonicRanges;
+    using simple::Action;
+    constexpr uint64_t now = 1000000;
+    const UltrasonicRanges clear{{{1000, now}, {1000, now}, {1000, now}}};
+    for (uint16_t threshold : {300, 400, 500, 600, 700}) {
+        for (int status : {-6, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 255}) {
+            for (Action action : {Action::Backward, Action::BackwardLeft, Action::BackwardRight}) {
+                FrontAvoidance guard;
+                CHECK(guard.renew(now, 45, action));
+                SearchSensors search{motion::guard_sample(0, now, status == 0, threshold, now), now, 0};
+                CHECK(guard.update(now, clear, true, now, search, threshold) == action);
+                // An actual close measurement immediately stops a moving command.
+                search.rear = motion::guard_sample(threshold, now + 1, true, threshold, now + 1);
+                CHECK(guard.update(now + 1, clear, false, now + 1, search, threshold) == Action::Neutral);
+                CHECK(guard.blocked_ranges() & motion::Rear);
+            }
+            FrontAvoidance stale;
+            CHECK(stale.renew(now, 45, Action::Backward));
+            SearchSensors old{motion::guard_sample(threshold, now - 250001, true, threshold, now), now, 0};
+            CHECK(stale.update(now, clear, true, now, old, threshold) == Action::Backward);
+            CHECK(motion::guard_sample(threshold, now, false, threshold, now).mm > threshold);
+            CHECK(motion::guard_sample(threshold, 0, true, threshold, now).mm > threshold);
+        }
+        CHECK(motion::guard_sample(threshold, now + 1, true, threshold, now).mm > threshold);
+    }
+}
+
+void sonar_no_echo_policy() {
+    using motion::FrontAvoidance;
+    using motion::SearchSensors;
+    using motion::UltrasonicRanges;
+    using simple::Action;
+    constexpr uint64_t now = 1000000;
+    CHECK(std::strcmp(motion::ultrasonic_timeout_status(false), "no_echo") == 0);
+    CHECK(std::strcmp(motion::ultrasonic_timeout_status(true), "out_of_range") == 0);
+    CHECK(motion::ultrasonic_distance_class(19) == motion::EchoDistance::TooClose);
+    CHECK(motion::ultrasonic_distance_class(20) == motion::EchoDistance::InRange);
+    CHECK(motion::ultrasonic_distance_class(4000) == motion::EchoDistance::InRange);
+    CHECK(motion::ultrasonic_distance_class(4001) == motion::EchoDistance::TooFar);
+    for (uint16_t threshold : {300, 400, 500, 600, 700}) {
+        const auto no_echo = motion::guard_sample(0, now, false, threshold, now);
+        CHECK(no_echo.mm >= threshold + FrontAvoidance::kResumeMarginMm);
+        CHECK(motion::guard_sample(0, 0, false, threshold, now).at_us == now);
+        CHECK(motion::guard_sample(0, now, true, threshold, now).mm > threshold);
+        CHECK(motion::guard_sample(threshold, now, true, threshold, now).mm == threshold);
+        const UltrasonicRanges clear{{no_echo, no_echo, no_echo}};
+        for (Action action : {Action::Forward, Action::Left, Action::Right,
+                              Action::ForwardLeft, Action::ForwardRight}) {
+            FrontAvoidance guard;
+            CHECK(guard.renew(now, 45, action));
+            CHECK(guard.update(now, clear, true, now, SearchSensors{}, threshold) == action);
+            auto blocked = clear;
+            blocked[action == Action::Forward || action == Action::ForwardLeft ||
+                    action == Action::ForwardRight ? 0 : 1] =
+                motion::guard_sample(threshold, now + 1, true, threshold, now + 1);
+            CHECK(guard.update(now + 1, blocked, false, now + 1, SearchSensors{}, threshold) == Action::Neutral);
+        }
+        FrontAvoidance stale;
+        CHECK(stale.renew(now, 45, Action::Forward));
+        auto old = clear;
+        old[0] = motion::guard_sample(threshold, now - 250001, true, threshold, now);
+        CHECK(stale.update(now, old, true, now, SearchSensors{}, threshold) == Action::Forward);
+    }
+}
+
+void sensor_action_matrix() {
+    using motion::FrontAvoidance;
+    using motion::SearchSensors;
+    using motion::UltrasonicRange;
+    using motion::UltrasonicRanges;
+    using simple::Action;
+    constexpr uint64_t now = 1000000;
+    constexpr Action actions[] = {Action::Forward, Action::Backward, Action::Left, Action::Right,
+        Action::ForwardLeft, Action::ForwardRight, Action::BackwardLeft, Action::BackwardRight};
+    // Each of front/left/right/rear has four states: missing, below, equal, above.
+    // 5 thresholds * 8 actions * 4^4 combinations = 10,240 initial cases.
+    unsigned cases = 0, transitions = 0;
+    for (uint16_t threshold : {300, 400, 500, 600, 700}) {
+        for (Action action : actions) {
+            for (unsigned encoded = 0; encoded < 256; ++encoded) {
+                UltrasonicRange samples[4];
+                unsigned encoded_states = encoded;
+                bool blocked = false;
+                for (unsigned i = 0; i < 4; ++i) {
+                    const unsigned state = encoded_states % 4;
+                    encoded_states /= 4;
+                    const bool valid = state != 0;
+                    const uint32_t distance = state == 1 ? threshold - 1 : state == 2 ? threshold : threshold + 100;
+                    samples[i] = motion::guard_sample(distance, now, valid, threshold, now);
+                    if ((motion::required_ranges(action) & (1U << i)) && valid && distance <= threshold)
+                        blocked = true;
+                }
+                UltrasonicRanges ranges{{samples[0], samples[1], samples[2]}};
+                SearchSensors search{samples[3], now, now - 100000};
+                FrontAvoidance guard;
+                CHECK(guard.renew(now, 45, action));
+                CHECK(guard.update(now, ranges, true, now, search, threshold) ==
+                      (blocked ? Action::Neutral : action));
+                ++cases;
+                if (!blocked) {
+                    for (unsigned i = 0; i < 4; ++i) {
+                        if (!(motion::required_ranges(action) & (1U << i))) continue;
+                        FrontAvoidance moving;
+                        CHECK(moving.renew(now, 45, action));
+                        CHECK(moving.update(now, ranges, true, now, search, threshold) == action);
+                        auto changed = ranges;
+                        auto changed_search = search;
+                        const auto close = motion::guard_sample(threshold, now + 1, true, threshold, now + 1);
+                        if (i < 3) changed[i] = close; else changed_search.rear = close;
+                        CHECK(moving.update(now + 1, changed, false, now + 1, changed_search, threshold) == Action::Neutral);
+                        ++transitions;
+                    }
+                }
+            }
+        }
+    }
+    CHECK(cases == 10240);
+    CHECK(transitions > 0);
+    std::printf("PASS sensor matrix: %u initial cases, %u near-obstacle transitions\n", cases, transitions);
+}
+
 void ultrasonic_schedule() {
     using S = motion::UltrasonicSchedule;
     S schedule;
@@ -387,4 +511,4 @@ void log_ring() {
     batch=ring.read(20,records,3);CHECK(batch.count==1 && std::strlen(records[0].text)==255);
 }
 }
-int main() { codec();control();primitive_codec();pid();ai_default_duration();maintenance();network_policy();front_avoidance();search_requires_fresh_acquisition();directional_guards();ultrasonic_schedule();log_ring();std::printf("PASS native assertions=%u seed=731 SPI_random=12000 UART_frames=1024 PID=disabled_on_firmware\n",assertions); }
+int main() { codec();control();primitive_codec();pid();ai_default_duration();maintenance();network_policy();front_avoidance();search_requires_fresh_acquisition();directional_guards();rear_vl_failure_policy();sonar_no_echo_policy();sensor_action_matrix();ultrasonic_schedule();log_ring();std::printf("PASS native assertions=%u seed=731 SPI_random=12000 UART_frames=1024 PID=disabled_on_firmware\n",assertions); }

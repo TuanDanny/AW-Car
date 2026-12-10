@@ -2,6 +2,7 @@
 #include "runtime.hpp"
 #include "ultrasonic_schedule.hpp"
 #include <atomic>
+#include <cstring>
 
 #include "driver/gpio.h"
 #include "driver/mcpwm_cap.h"
@@ -15,8 +16,6 @@
 namespace motion {
 namespace {
 constexpr char kTag[] = "ultrasonic";
-constexpr uint32_t kMinMm = 20;
-constexpr uint32_t kMaxMm = 4000;
 
 struct Channel {
     const char* name;
@@ -99,11 +98,13 @@ Reading read_echo(QueueHandle_t edges, uint32_t resolution_hz, int64_t deadline)
             // Round-trip sound at 343 m/s (about 20 °C), rounded to mm.
             const uint64_t scale = 2ULL * resolution_hz;
             const uint64_t mm = (uint64_t(ticks) * 343000 + scale / 2) / scale;
-            if (mm >= kMinMm && mm <= kMaxMm) return {"ok", uint32_t(mm)};
+            const auto distance_class = ultrasonic_distance_class(mm);
+            if (distance_class == EchoDistance::InRange) return {"ok", uint32_t(mm)};
+            if (distance_class == EchoDistance::TooFar) return {"no_echo"};
             invalid_pulse = true;
         }
     }
-    return {invalid_pulse ? "out_of_range" : "no_echo"};
+    return {ultrasonic_timeout_status(invalid_pulse)};
 }
 
 Reading measure(const Channel& channel, QueueHandle_t edges, uint32_t resolution_hz) {
@@ -177,6 +178,26 @@ UltrasonicRanges ultrasonic_ranges() {
     portENTER_CRITICAL(&readings_mux);
     for (size_t i = 0; i < result.size(); ++i)
         result[i] = {readings[i].mm, uint64_t(readings[i].started_us)};
+    portEXIT_CRITICAL(&readings_mux);
+    return result;
+}
+
+std::array<UltrasonicDiagnostic, 3> ultrasonic_diagnostics() {
+    std::array<UltrasonicDiagnostic, 3> result{};
+    portENTER_CRITICAL(&readings_mux);
+    for (size_t i = 0; i < result.size(); ++i)
+        result[i] = {{readings[i].mm, uint64_t(readings[i].started_us)}, readings[i].status};
+    portEXIT_CRITICAL(&readings_mux);
+    return result;
+}
+
+UltrasonicRanges ultrasonic_guard_ranges(uint16_t clearance) {
+    UltrasonicRanges result{};
+    portENTER_CRITICAL(&readings_mux);
+    const auto now = uint64_t(esp_timer_get_time());
+    for (size_t i = 0; i < result.size(); ++i)
+        result[i] = guard_sample(readings[i].mm, readings[i].started_us,
+                                 std::strcmp(readings[i].status, "ok") == 0, clearance, now);
     portEXIT_CRITICAL(&readings_mux);
     return result;
 }

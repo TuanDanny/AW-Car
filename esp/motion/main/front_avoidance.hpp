@@ -10,6 +10,17 @@ struct UltrasonicRange {
 };
 using UltrasonicRanges = std::array<UltrasonicRange, 3>; // U19, U20, U21.
 
+constexpr uint64_t kRangeFreshUs = 250000;
+// Explicit user policy: unavailable, failed and stale sensors are ignored.
+// The fallback is a control sentinel, not a measurement or proof of clearance.
+inline UltrasonicRange guard_sample(uint32_t mm, int64_t started_us, bool valid,
+                                    uint16_t clearance, uint64_t now) {
+    if (valid && mm && started_us > 0 && uint64_t(started_us) <= now &&
+        now - uint64_t(started_us) <= kRangeFreshUs)
+        return {mm, uint64_t(started_us)};
+    return {uint32_t(clearance) + 50, now};
+}
+
 constexpr uint16_t kDefaultClearanceMm = 500;
 constexpr bool valid_clearance_mm(uint32_t mm) {
     return mm >= 300 && mm <= 700 && mm % 100 == 0;
@@ -52,7 +63,7 @@ public:
     static constexpr uint64_t kAckTimeoutUs = 50000;
     // Tolerate a bounded missed 50 ms Web heartbeat; expiry still latches STOP.
     static constexpr uint64_t kLeaseUs = 250000;
-    static constexpr uint64_t kFreshUs = 250000;
+    static constexpr uint64_t kFreshUs = kRangeFreshUs;
     // On an action change, a nearly-expired reading is refreshed while stopped.
     static constexpr uint64_t kGuardReuseUs = 100000;
     static constexpr uint64_t kGuardAcquireUs = 300000;

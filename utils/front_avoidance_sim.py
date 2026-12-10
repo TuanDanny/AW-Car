@@ -209,8 +209,6 @@ def verified_cases(native):
         (Scenario("left_missing_choose_right", obstructed=(400, 0, 900)), "pivot_right"),
         (Scenario("both_blocked", obstructed=(500, 500, 450)), None),
         (Scenario("front_at_200", obstructed=(200, 900, 900)), None),
-        (Scenario("front_no_echo", obstructed=(0, 900, 850)), None),
-        (Scenario("front_stale", freeze_front=True), None),
         (Scenario("wait_for_fpga_ack", ack_gap=(500, 920)), "pivot_left"),
         (Scenario("obstacle_clears", recovery_at=1100), "pivot_left"),
         (Scenario("lease_lost_during_turn", disconnect_at=850), "pivot_left"),
@@ -261,9 +259,9 @@ def verified_search(native):
         (base, "search_timeout", 3),
         (replace(base, name="search_full_user_duty", duty=100), "search_timeout", 3),
         (replace(base, name="search_rest_then_open", recovery_at=spin_at + 10), "forward", 1),
-        (replace(base, name="search_no_echo_before_step", no_echo_after=spin_at - 100), "search_timeout", 0),
-        (replace(base, name="search_no_echo_after_step", no_echo_after=stopped_at + 10), "search_timeout", 1),
-        (replace(base, name="search_frozen_old_range", freeze_after=spin_at + 5), "search_timeout", 1),
+        (replace(base, name="search_no_echo_before_step", no_echo_after=spin_at - 100), "forward", 0),
+        (replace(base, name="search_no_echo_after_step", no_echo_after=stopped_at + 10), "forward", 1),
+        (replace(base, name="search_frozen_old_range", freeze_after=spin_at + 5), "forward", 1),
         (replace(base, name="search_missing_gyro", gyro_fails_at=spin_at + 25), "search_timeout", 1),
         (replace(base, name="search_no_rest", search_coast_ms=2200, recovery_at=spin_at + 10), "search_timeout", 1),
         (replace(base, name="search_release_mid_step", release_at=duty_at + 12), "idle", 1),
@@ -298,7 +296,7 @@ def verified_search(native):
         if case.release_at < search_at + 2300:
             cut = first_command(trace, lambda row: row[0] >= case.release_at)
             assert cut[0] == case.release_at and cut[3:6] == (0, 0, 0), (case, cut)
-        if final_phase == "forward":
+        if final_phase == "forward" and begins:
             resumed = first_command(trace, lambda row: row[0] > stopped_at and row[1] == "forward")
             assert resumed and resumed[0] >= stopped_at + 300, (case, resumed)
         results.append((case, events, trace, stopped_at if begins else None, begins[0] if begins else None))
@@ -327,8 +325,6 @@ def verified_clearance(native):
     reverse = Scenario("reverse", requested=2, rear_mm=900)
     for name, change, phase in (
         ("reverse_too_close", dict(rear_change_at=501, rear_changed_mm=500), "guard_blocked"),
-        ("reverse_invalid_sample", dict(rear_change_at=501), "guard_blocked"),
-        ("reverse_stale_sample", dict(rear_freeze_at=501), "guard_blocked"),
         ("reverse_link_timeout", dict(disconnect_at=501), "lease_expired"),
         ("reverse_ack_lost", dict(ack_gap=(501, 701)), "ack_lost"),
         ("reverse_release", dict(release_at=501), "idle"),
@@ -349,7 +345,7 @@ def verified_clearance(native):
         (4, (900, 900, 400), 900, False),
         (5, (500, 900, 900), 900, False),
         (6, (900, 900, 600), 900, True),
-        (7, (900, 900, 0), 900, False),
+        (7, (900, 900, 0), 900, True),
         (7, (0, 0, 900), 900, True),
         (8, (0, 900, 0), 900, True),
         (3, (0, 900, 900), 0, True),
@@ -366,7 +362,7 @@ def verified_clearance(native):
     # While held, each side is safety-relevant for both spin directions.
     for requested in (3, 4):
         for bad_side in (1, 2):
-            for value in (0, 500):
+            for value in (500,):
                 ranges = [900, 900, 900]
                 ranges[bad_side] = value
                 case = Scenario(f"spin_{requested}_side_{bad_side}_value_{value}", requested=requested,
@@ -384,13 +380,13 @@ def verified_clearance(native):
                             release_at=525)
             events, trace = simulate(native, case, 750)
             moving = [row for row in trace if row[2] == ACTIONS[requested] and (row[3] or row[4])]
-            assert bool(moving) == (not enabled), (case, trace)
+            assert moving, (case, trace)
             assert all(row[3:6] == (0, 0, 0) for row in trace if row[0] >= case.release_at), (case, trace)
             if moving:
                 assert max(max(abs(row[3]), abs(row[4])) for row in moving) > 608, (case, trace)
             results.append((case, events, trace, case.release_at, None))
     rear_sweeps = {}
-    for name, value in (("obstacle_at_limit", 500), ("invalid_sample", 0)):
+    for name, value in (("obstacle_at_limit", 500),):
         delays = []
         for at in range(500, 500 + native.rear_slot_ms):
             case = replace(reverse, rear_change_at=at, rear_changed_mm=value)
@@ -401,7 +397,7 @@ def verified_clearance(native):
         rear_sweeps[name] = dict(cases=len(delays), min_ms=min(delays), max_ms=max(delays))
     spin_sweeps = {}
     for side in (1, 2):
-        for name, value in (("at_limit", 500), ("no_echo", 0)):
+        for name, value in (("at_limit", 500),):
             delays = []
             for at in range(500, 500 + 3 * native.slot_ms):
                 ranges = [900, 900, 900]
@@ -416,8 +412,29 @@ def verified_clearance(native):
     return results, rear_sweeps, spin_sweeps
 
 
+def verified_missing_during_motion(native):
+    cases = 0
+    for action in range(1, 9):
+        for sensor in range(4):
+            ranges = [900, 900, 900]
+            changes = {}
+            if sensor < 3:
+                ranges[sensor] = 0
+            else:
+                changes = dict(rear_change_at=501, rear_changed_mm=0)
+            case = Scenario(f"missing_{action}_{sensor}", requested=action, press_at=250,
+                            change_at=501, obstructed=tuple(ranges), rear_mm=900, **changes)
+            _, trace = simulate(native, case, 1100)
+            assert first_command(trace, lambda row: row[0] < 501 and row[2] == ACTIONS[action] and row[5]), case
+            assert first_command(trace, lambda row: row[0] >= 800 and row[2] == ACTIONS[action] and row[5]), case
+            assert not first_command(trace, lambda row: row[0] >= 501 and row[1] == 'guard_blocked'), case
+            cases += 1
+    return cases
+
+
 def run(output):
     native = Native()
+    missing_cases = verified_missing_during_motion(native)
     verified_drive_and_lease(native)
     action_switch_sweeps = verified_action_switch(native)
     results = verified_cases(native)
@@ -426,7 +443,7 @@ def run(output):
     search_results, release_cases = verified_search(native)
     results.extend(search_results)
     delays = {}
-    for mode, obstacle in (("near_at_500mm", (500, 900, 400)), ("front_no_echo", (0, 900, 400))):
+    for mode, obstacle in (("near_at_500mm", (500, 900, 400)),):
         runs = []
         for at in range(400, 400 + 2 * native.slot_ms):
             _, trace = simulate(native, Scenario(mode, change_at=at, obstructed=obstacle), duration=730)
@@ -468,6 +485,7 @@ def run(output):
         "model": "Native FrontAvoidance, UltrasonicSchedule and Control driven by synthetic events",
         "nominal_slot_ms": native.slot_ms, "sweeps": delays,
         "search_cases": len(search_results), "search_release_phases": release_cases,
+        "missing_during_motion_cases": missing_cases,
         "clearance_cases": len(clearance_results), "rear_sweeps": rear_sweeps, "spin_sweeps": spin_sweeps,
         "action_switch_sweeps": action_switch_sweeps,
         "cases": [dict(asdict(case), stop_ms=stop, turn_ms=turn) for case, _, _, stop, turn in results],

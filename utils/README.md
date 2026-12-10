@@ -13,7 +13,9 @@ Mỗi kịch bản xuất CSV cho mốc phát/nhận ECHO, pha né, GPIO driver,
 Kịch bản tìm lối phát thêm dữ liệu laser và MPU giả lập để kiểm xoay từng bước,
 chờ mẫu từ hướng mới, mất ECHO, mất ACK, nhả nút và khóa khi hết 2 giây.
 Bộ kiểm ngưỡng so sánh dưới, đúng và trên mức ở cả bốn hướng. Mô hình laser
-lấy thời gian nghỉ từ firmware và giả định phép đo mất 33 ms.
+lấy thời gian nghỉ từ firmware và giả định phép đo mất 33 ms. Mẫu thiếu hoặc
+quá hạn được bỏ qua theo chính sách hiện hành; mô hình có 32 ca mất dữ liệu
+trong lúc chạy. Không coi thời gian mô phỏng là số đo độ trễ thực trên xe.
 Tệp `summary.json` chứa kết quả quét thời điểm vật cản xuất hiện và các ví dụ
 quãng dừng với tốc độ, giảm tốc giả định. Phép đo trên xe cần kiểm chứng riêng.
 

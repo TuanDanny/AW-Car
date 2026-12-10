@@ -108,8 +108,12 @@ API void avoid_step(void* p, uint64_t now_us, int input, bool spi_ok, const uint
             f.control.stop(simple::Reason::FpgaLost);
         } else {
             motion::UltrasonicRanges ranges;
-            for (size_t i = 0; i < ranges.size(); ++i) ranges[i] = {distance[i], stamped_us[i]};
-            const motion::SearchSensors search{{distance[3], stamped_us[3]}, gyro_at_us, prior_quiet_us};
+            for (size_t i = 0; i < ranges.size(); ++i)
+                ranges[i] = motion::guard_sample(distance[i], int64_t(stamped_us[i]), distance[i] != 0,
+                                                  f.clearance_mm, now_us);
+            const motion::SearchSensors search{
+                motion::guard_sample(distance[3], int64_t(stamped_us[3]), distance[3] != 0,
+                                     f.clearance_mm, now_us), gyro_at_us, prior_quiet_us};
             const auto action = f.avoidance.update(now_us, ranges, f.zero_ack, f.ack_at_us, search, f.clearance_mm);
             f.control.manual(action, f.avoidance.duty(), now_ms, f.avoidance.boost_allowed());
         }

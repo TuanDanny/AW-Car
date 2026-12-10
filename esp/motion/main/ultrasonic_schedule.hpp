@@ -4,6 +4,15 @@
 #include <cstdint>
 
 namespace motion {
+enum class EchoDistance { TooClose, InRange, TooFar };
+inline constexpr EchoDistance ultrasonic_distance_class(uint64_t mm) {
+    return mm < 20 ? EchoDistance::TooClose : mm > 4000 ? EchoDistance::TooFar : EchoDistance::InRange;
+}
+// Some HC-SR04 modules keep ECHO high beyond the receive window when no
+// target is in range. Only a completed invalid pulse remains an error.
+inline constexpr const char* ultrasonic_timeout_status(bool invalid_pulse) {
+    return invalid_pulse ? "out_of_range" : "no_echo";
+}
 class UltrasonicSchedule {
 public:
     enum class Priority : uint8_t { Normal, Front, Sides };

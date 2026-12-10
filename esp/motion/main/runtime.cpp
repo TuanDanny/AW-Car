@@ -202,13 +202,13 @@ void Runtime::control_loop() {
                 avoidance.cancel();
                 core_.stop(simple::Reason::FpgaLost);
             } else {
-                const auto ranges = ultrasonic_ranges();
+                const auto ranges = ultrasonic_guard_ranges(clearance_mm);
                 SearchSensors search;
                 if (avoidance.phase() != FrontAvoidance::Phase::Forward) {
                     const auto rear = laser_reading();
                     const auto stillness = mpu_stillness();
-                    if (rear.status == 0 && rear.ack)
-                        search.rear = {rear.mm, uint64_t(rear.started_us)};
+                    search.rear = guard_sample(rear.mm, rear.started_us, rear.ack && rear.status == 0,
+                                               clearance_mm, us());
                     search.gyro_at_us = stillness.sampled_us;
                     search.prior_quiet_us = stillness.prior_quiet_us;
                 }
