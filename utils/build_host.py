@@ -10,7 +10,9 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build/host"
-SOURCES = [ROOT / "esp/shared/src/protocol.cpp", ROOT / "esp/shared/src/control.cpp"]
+MOTION_REFLEX = ROOT / "esp/motion/main/reflex"
+SOURCES = [ROOT / "esp/shared/src/protocol.cpp", ROOT / "esp/shared/src/control.cpp",
+           MOTION_REFLEX / "front_avoidance.cpp", MOTION_REFLEX / "recovery.cpp"]
 
 def compiler() -> Path:
     candidate = os.environ.get("CXX") or shutil.which("clang++") or shutil.which("g++")
@@ -34,7 +36,7 @@ def build(run: bool = True) -> dict:
     digest = hashlib.sha256()
     digest.update(str((base,cxx.stat().st_mtime_ns)).encode())
     motion = ROOT / "esp/motion/main"
-    for source in [*SOURCES, ROOT / "test/sim_api.cpp", motion / "front_avoidance.hpp",
+    for source in [*SOURCES, ROOT / "test/sim_api.cpp", *sorted(MOTION_REFLEX.glob("*.hpp")),
                    motion / "ultrasonic_schedule.hpp", *sorted((ROOT / "esp/shared/include/simple").glob("*.hpp"))]:
         digest.update(source.read_bytes())
     suffix = digest.hexdigest()[:12]

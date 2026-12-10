@@ -2,6 +2,8 @@
 
 [README cảm biến V4](../sensors/README.md) ghi nhiệm vụ, thông số và cách đấu
 của siêu âm, VL53L0X, MPU và encoder trên xe.
+[Thư mục phản xạ](reflex/README.md) giải thích cách xem quy tắc hướng, thời hạn
+và các pha né, cùng cách đọc dữ liệu khi đo.
 
 `runtime` owns Control/SPI/UART và mailbox. `web` HTTP/WS, snapshot/JSON ngoài
 đường deadline. `main` khởi tạo AP+STA; lái xe chỉ AP, không xóa NVS khi init lỗi.
@@ -60,17 +62,10 @@ khoảng trống và không tạo số đo giả trên Web.
 Bật **Bật né tránh** trong Manual, rồi giữ **Tiến** hoặc phím **W**. Motion
 chọn hướng né trong lúc giữ. Nhả Tiến hoặc W để dừng.
 Khi tiến, lịch U19 → U20 → U19 → U21 đưa chu kỳ đo phía trước về khoảng
-130 ms. Khi dừng hoặc rẽ, trở về lịch đều ba kênh. U19 có mẫu hợp lệ ở ngưỡng
-đã chọn trở xuống thì cắt lệnh trong vòng điều khiển. Khi nhận ACK duty 0,
-Motion chờ đủ 250 ms tính từ lúc ra lệnh dừng và lấy mẫu mới. Mẫu hợp lệ
-trên ngưỡng hoặc mẫu không dùng được có thể được chọn; ưu tiên bên có giá trị
-điều khiển lớn hơn. Mẫu không dùng được không phải khoảng cách thật. Mỗi xung quay quanh một
-bên tối đa 180 ms. Khi bên đang rẽ có số đo hợp lệ bị chặn, Motion dừng
-và kiểm lại. Nếu U19 đo 200 mm trở xuống, Motion giữ dừng để chừa chỗ
-cho đầu xe. Sau khi đã dừng, U19 phải đo từ ngưỡng cộng 50 mm mới cho tiến lại;
-trạng thái không ECHO chỉ cho biết không có số đo, không chứng minh đường trống.
-Khoảng giữa hai mốc giữ xe dừng và không mở lượt rẽ. Sau ba lần thử né liên
-tiếp, Motion có thể tìm đường từng bước theo điều kiện bên dưới.
+130 ms. Khi tìm lối, trở về lịch đều ba kênh. Mẫu trước hợp lệ ở ngưỡng
+đã chọn trở xuống kích hoạt dừng và tìm lối. Motion đợi ACK PWM 0, gyro báo
+yên và mẫu mới trước mỗi bước. Nếu phía trước có mẫu mới đạt ngưỡng cộng
+50 mm, xe tiếp tục tiến. Xem [luồng tìm lối và điều kiện lùi](reflex/README.md).
 
 Nhả nút, STOP, mất kết nối hoặc quá 250 ms không nhận lệnh giữ sẽ hủy lượt
 né. Nếu đang tiến hoặc né mà 50 ms không có ACK SPI hợp lệ, Motion cắt lệnh
@@ -88,15 +83,12 @@ thoát xoay, lịch trở lại bình thường. Khi đổi động tác, mẫu 
 có thể khiến xe chờ mẫu mới; mẫu không dùng được sẽ được bỏ qua theo chính sách
 trên. STOP, nhả nút, mất lệnh và mất ACK FPGA vẫn có hiệu lực.
 
-Sau ba lần né quanh một bên bánh mà trước vẫn bị chặn, nếu hai cảm biến bên
-không có mẫu hợp lệ chạm ngưỡng và dữ liệu gyro cần thiết hợp lệ, bản thử có thể tìm đường bằng
-các xung xoay phải. Nếu một trong hai bên ở ngưỡng hoặc thấp hơn, giữ dừng.
-Trước/sau không chặn xung xoay tại chỗ theo lựa chọn của người dùng. Mỗi xung dùng
-duty theo thanh ga, bỏ đề-pa, đặt mốc cắt 75 ms. Giữa các xung, chờ ACK
-duty 0, 250 ms và hai mẫu gyro yên sau ACK rồi xét một bộ mẫu khoảng
-cách mới. Lượt tìm lối kết thúc sau tối đa 2 giây hoặc khi phát hiện và
-xác nhận được lối. Mất lệnh hoặc ACK đang tìm lối đều hủy lượt. Xem
-[điều kiện và giới hạn kiểm chứng](../sensors/README.md#bản-build-thử--xoay-từng-bước-để-tìm-lối).
+Motion ưu tiên xoay về bên có số đo xa nhất trên ngưỡng, rồi thử bên có
+mẫu mới báo không ECHO hoặc tín hiệu yếu. Nếu còn bí, Motion chỉ tự lùi một
+bước khi VL phía sau đo hợp lệ trên ngưỡng cộng 100 mm. Sau đó xe dừng và
+đo lại. Mỗi bước dùng duty thanh ga, bỏ đề-pa và có mốc cắt 75 ms. Lượt tìm
+lối có tối đa 3 giây, bao gồm thời gian chờ và đo. Trong lúc còn ngân sách,
+Motion đứng đo tiếp nếu chưa có hướng phù hợp.
 
 Thông tin quản trị `info motion` trả về `avoid` (pha và động tác), `us_mm`
 (U19/U20/U21, 0 là thiếu mẫu hợp lệ hoặc quá hạn), `us_status`, `us_age_ms`, `pwm_ack` (trái/phải),

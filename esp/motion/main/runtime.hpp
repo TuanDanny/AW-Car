@@ -1,6 +1,6 @@
 #pragma once
 #include "simple/control.hpp"
-#include "front_avoidance.hpp"
+#include "reflex/front_avoidance.hpp"
 #include <array>
 #include <atomic>
 #include "freertos/FreeRTOS.h"

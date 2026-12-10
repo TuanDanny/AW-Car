@@ -1,7 +1,7 @@
 #pragma once
 
 #include "cJSON.h"
-#include "front_avoidance.hpp"
+#include "reflex/ranges.hpp"
 #include "ultrasonic_schedule.hpp"
 
 namespace motion {
@@ -13,7 +13,6 @@ struct UltrasonicDiagnostic {
 void start_ultrasonic_telemetry();
 UltrasonicRanges ultrasonic_ranges();
 std::array<UltrasonicDiagnostic, 3> ultrasonic_diagnostics();
-UltrasonicRanges ultrasonic_guard_ranges(uint16_t clearance);
 void prioritize_ultrasonic(UltrasonicSchedule::Priority priority);
 void add_ultrasonic_status(cJSON* sensors);
 }

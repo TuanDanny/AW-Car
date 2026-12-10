@@ -202,17 +202,26 @@ void Runtime::control_loop() {
                 avoidance.cancel();
                 core_.stop(simple::Reason::FpgaLost);
             } else {
-                const auto ranges = ultrasonic_guard_ranges(clearance_mm);
                 SearchSensors search;
+                search.observations = ultrasonic_ranges();
                 if (avoidance.phase() != FrontAvoidance::Phase::Forward) {
                     const auto rear = laser_reading();
                     const auto stillness = mpu_stillness();
-                    search.rear = guard_sample(rear.mm, rear.started_us, rear.ack && rear.status == 0,
-                                               clearance_mm, us());
+                    if (rear.ack && rear.status == 0 && rear.started_us > 0)
+                        search.rear_observation = {rear.mm, uint64_t(rear.started_us)};
                     search.gyro_at_us = stillness.sampled_us;
                     search.prior_quiet_us = stillness.prior_quiet_us;
                 }
-                const auto action = avoidance.update(us(), ranges, avoidance_zero_ack, last_spi_ack_us, search, clearance_mm);
+                const auto sensor_now = us();
+                UltrasonicRanges ranges{};
+                for (size_t i = 0; i < ranges.size(); ++i) {
+                    const auto& sample = search.observations[i];
+                    ranges[i] = guard_sample(sample.mm, int64_t(sample.at_us), sample.quality == RangeQuality::Measured,
+                                             clearance_mm, sensor_now);
+                }
+                const auto& rear = search.rear_observation;
+                search.rear = guard_sample(rear.mm, int64_t(rear.at_us), rear.mm != 0, clearance_mm, sensor_now);
+                const auto action = avoidance.update(sensor_now, ranges, avoidance_zero_ack, last_spi_ack_us, search, clearance_mm);
                 core_.manual(action, avoidance.duty(), now, avoidance.boost_allowed());
             }
         }

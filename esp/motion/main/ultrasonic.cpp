@@ -176,8 +176,12 @@ void prioritize_ultrasonic(UltrasonicSchedule::Priority selected) {
 UltrasonicRanges ultrasonic_ranges() {
     UltrasonicRanges result{};
     portENTER_CRITICAL(&readings_mux);
-    for (size_t i = 0; i < result.size(); ++i)
-        result[i] = {readings[i].mm, uint64_t(readings[i].started_us)};
+    for (size_t i = 0; i < result.size(); ++i) {
+        const auto& sample = readings[i];
+        const auto quality = sample.mm ? RangeQuality::Measured :
+            std::strcmp(sample.status, "no_echo") == 0 ? RangeQuality::NoEcho : RangeQuality::Unavailable;
+        result[i] = {sample.mm, uint64_t(sample.started_us), quality};
+    }
     portEXIT_CRITICAL(&readings_mux);
     return result;
 }
@@ -187,17 +191,6 @@ std::array<UltrasonicDiagnostic, 3> ultrasonic_diagnostics() {
     portENTER_CRITICAL(&readings_mux);
     for (size_t i = 0; i < result.size(); ++i)
         result[i] = {{readings[i].mm, uint64_t(readings[i].started_us)}, readings[i].status};
-    portEXIT_CRITICAL(&readings_mux);
-    return result;
-}
-
-UltrasonicRanges ultrasonic_guard_ranges(uint16_t clearance) {
-    UltrasonicRanges result{};
-    portENTER_CRITICAL(&readings_mux);
-    const auto now = uint64_t(esp_timer_get_time());
-    for (size_t i = 0; i < result.size(); ++i)
-        result[i] = guard_sample(readings[i].mm, readings[i].started_us,
-                                 std::strcmp(readings[i].status, "ok") == 0, clearance, now);
     portEXIT_CRITICAL(&readings_mux);
     return result;
 }

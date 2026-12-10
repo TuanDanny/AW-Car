@@ -81,17 +81,10 @@ Các quy tắc dưới đây mô tả bản thử trên nhánh cảm biến.
 - Bật **Bật né tránh** trong Manual và giữ **Tiến** hoặc **W**. Khi tiến, Motion đo
   theo vòng **U19 → U20 → U19 → U21**. Mỗi lượt phát cách nhau ít nhất khoảng
   **65 ms** nên U19 được đọc lại khoảng **130 ms**.
-- Khi U19 có số đo hợp lệ bằng hoặc dưới ngưỡng đã chọn, Motion cắt lệnh motor. Sau khi có ACK duty 0
-  và đã chờ đủ 250 ms tính từ lệnh dừng, Motion xét mẫu mới của hai bên. Nếu
-  cả hai bên đủ khoảng cách, chọn bên rộng hơn. Khi U19 đo ≤ 20 cm, xe giữ
-  dừng để chừa khoảng hở cho đầu xe. Sau khi dừng, mẫu hợp lệ U19 phải đạt
-  ngưỡng đã chọn cộng 5 cm mới tiến lại; mẫu không dùng được bị bỏ qua.
-- Mỗi đoạn quay quanh một bên tối đa 180 ms, tối đa ba đoạn liên tiếp cho đến
-  khi phía trước thoáng. Nhả nút, STOP hoặc quá 250 ms kể từ lần gia hạn cuối
-  hủy lượt né. Khi đang tiến hoặc né, mất ACK SPI trong 50 ms làm Motion cắt
-  lệnh và yêu cầu nhấn lại. Pha tiến và rẽ dùng thanh ga đã quy đổi và đề-pa;
-  thời hạn 250 ms tăng khả năng chịu trễ nhưng cũng kéo dài thời gian dừng khi
-  gói nhả bị mất, cần kiểm tra thực tế.
+- Khi U19 đo hợp lệ bằng hoặc dưới ngưỡng, Motion cắt lệnh rồi vào pha tìm
+  lối. Mỗi lần chọn hướng đợi ACK PWM 0, chờ ít nhất 250 ms, xác nhận gyro
+  báo yên và lấy mẫu bắt đầu sau khi xe dừng. Nhả nút, STOP hoặc thiếu lệnh
+  giữ trong 250 ms hủy lượt né. Mất ACK SPI trong 50 ms cũng dừng lượt.
 - Ngày 10/12/2026 OTA Motion `simplev1-4587fb76984f`, xác nhận `valid`.
   Khi VM ngắt, siêu âm trái không ECHO vẫn cho quay trái và FPGA xác nhận PWM;
   khi trái báo 212 mm ở ngưỡng 500 mm, Motion chặn và ACK về 0. SPI I/O,
@@ -109,7 +102,7 @@ Các quy tắc dưới đây mô tả bản thử trên nhánh cảm biến.
   hoặc không trả ECHO. Cần kiểm thực tế vùng trước hai góc thân xe ở mốc 50 cm.
   Từ bản sửa này, không ECHO mới cho phép xe chạy theo lựa chọn người dùng.
 - ACK duty 0 xác nhận FPGA đã nhận lệnh. Cần đo thời gian xe đứng hẳn và
-  khoảng hở khi xoay trước khi chốt chờ 250 ms và xung né 180 ms.
+  khoảng hở thực tế trong khi xoay hoặc lùi từng xung 75 ms.
 - Cần đo nhịp lấy mẫu VL53L0X và quãng dừng lùi với hướng lắp thật.
 
 ## Ngưỡng chung và chặn lùi
@@ -123,11 +116,9 @@ Các quy tắc dưới đây mô tả bản thử trên nhánh cảm biến.
   mọi mẫu lỗi, không có hoặc quá hạn ở cả bốn hướng được bỏ qua khi điều khiển.
   Điều này bao gồm dây tuột và cảm biến mất nguồn; không chứng minh đường trống.
   Web vẫn hiển thị trạng thái lỗi, không bịa số đo.
-- Khi đang giữ **Tiến** và bật **Né tránh**, gặp vật cản phía trước thì dừng.
-  Nếu cần rẽ, chọn bên thoáng xa hơn trong các bên vượt ngưỡng. Nếu hai bên
-  đều thoáng và số đo bằng nhau, đứng yên đợi lượt đo mới. Lùi do người lái
-  yêu cầu và chịu ngưỡng chung qua VL53L0X khi bật Né tránh. Khi tắt, cả bốn hướng
-  dùng điều khiển tay bình thường.
+- Giữ **Tiến** và bật **Né tránh** để dùng luồng tìm lối bên dưới. Lệnh lùi
+  do người lái yêu cầu dùng ngưỡng chung và chính sách bỏ qua mẫu lỗi. Lùi
+  tự động để thoát vật cản cần mẫu VL phía sau còn mới và hợp lệ.
 - Khi bật Né tránh: xoay tại chỗ kiểm **cả hai bên**, không dùng trước/sau;
   tiến cong kiểm trước và bên rẽ; lùi cong kiểm sau và bên đuôi quét tới
   (đầu trái → đuôi phải, đầu phải → đuôi trái). Quay quanh một bánh theo tay
@@ -138,25 +129,16 @@ Các quy tắc dưới đây mô tả bản thử trên nhánh cảm biến.
 
 ## Bản build thử — xoay từng bước để tìm lối
 
-1. Giữ **Tiến/W** khi **Né tránh** đang bật. Sau ba lần né quanh một bên bánh
-   mà phía trước vẫn bị chặn, nếu hai bên không có mẫu hợp lệ ở ngưỡng hoặc
-   thấp hơn và có dữ liệu gyro cần thiết, Motion có thể bắt đầu lượt tìm lối.
-   Một trong hai bên có mẫu hợp lệ ở ngưỡng trở xuống thì xe dừng; mẫu không
-   dùng được được bỏ qua. Không dùng VL phía sau để chặn xung xoay.
-   Cần kiểm vùng cả thân xe quét qua và hướng lắp cảm biến trước khi chạy với VM.
-2. Quay tại chỗ sang phải với duty theo **thanh ga người lái chọn**, không
-   cộng đề-pa cho bước tìm lối. Motion yêu cầu cắt sau **75 ms**, chừa
-   một nhịp điều khiển danh định 5 ms. Có thể cắt sớm hơn khi mặt trước
-   thoáng hoặc khi mất ACK hay mẫu hợp lệ bên giảm dưới ngưỡng. Góc mỗi bước
-   phải đo trên xe.
-3. Đợi ACK duty 0, ít nhất **250 ms** kể từ ACK 0 và hai mẫu MPU sau
-   ACK cùng báo tốc độ góc nhỏ trên ba trục. Sau đó chỉ xét phép đo bắt
-   đầu ở hướng mới. Nếu phía trước đạt ngưỡng đã chọn cộng **5 cm**, cho tiến.
-   Nếu cần rẽ, xét bên thoáng xa hơn. Hai bên thoáng bằng nhau thì giữ
-   dừng chờ số đo tiếp. Không tự lùi.
-4. Nếu vẫn bí, có thể xoay thêm một bước trong ngân sách **2 giây cho
-   toàn lượt tìm lối**, kể cả thời gian đứng đo. Hết hạn thì giữ dừng
-   cho tới lần nhấn mới. Nhả nút, STOP, tắt né hoặc mất liên kết hủy lượt.
+Motion ưu tiên bên có số đo mới xa nhất trên ngưỡng và thử bên báo không
+ECHO hoặc tín hiệu yếu khi không còn bên đo được phù hợp. Xoay dùng mẫu
+trước hợp lệ và giữ khoảng hở tối thiểu thử nghiệm 200 mm trước và hai bên.
+Nếu vẫn bí, chỉ lùi một bước khi VL phía sau có mẫu mới, hợp lệ, lớn hơn
+ngưỡng cộng 100 mm. Xe dừng, lấy mẫu lại và có thể xét lại hai bên sau lùi.
+Nếu chưa có hướng phù hợp mà người lái vẫn giữ Tiến, Motion tiếp tục đo
+trong ngân sách 3 giây. Hết ngân sách thì dừng cho tới lượt nhấn mới.
+
+Xem cấu hình từng bước, điều kiện dừng và cách đo trong
+[README phản xạ](../main/reflex/README.md).
 
 Điều khiển dùng tuổi mẫu HC-SR04 và VL53L0X tối đa 250 ms. Tuổi mẫu MPU
 khi tìm lối tối đa 150 ms. Web gửi số đo mỗi **500 ms**. Motion nhận thông báo
@@ -170,22 +152,13 @@ Ba siêu âm có **2³ = 8 tổ hợp** có/không có dữ liệu. Native test 
 ca/động tác, và 8X = 10.240. Kiểm thêm
 **5.120 chuyển trạng thái** sang vật gần và 32 mô phỏng mất dữ liệu khi đang
 di chuyển. Mô phỏng dùng 0 cho mẫu thiếu; không phân biệt loại lỗi phần cứng.
-Không có mẫu không chứng minh không có vật cản. Các phép đo sau đây là kết quả
-lịch sử của chính sách trước, không áp dụng cho việc bỏ qua mất dữ liệu.
+Không có mẫu không chứng minh không có vật cản.
 
-Mô phỏng chạy đúng C++ của Motion. Đạt **16 kịch bản tìm lối** và quét
-**72 thời điểm nhả nút** trong lúc đang có PWM. Mất mẫu bên, mẫu bắt đầu đo
-trước thời điểm dừng, mẫu bị đứng, gyro mất hoặc còn báo xoay đều không
-cho chạy tiếp. Ở ca bí đường, mô hình chạy ba bước rồi khóa khi hết
-2 giây dù người lái vẫn giữ nút. Đạt thêm **94 kịch bản** kiểm cả năm ngưỡng
-ở bốn hướng, lùi cong, mẫu lỗi, mất mẫu, mất ACK và đổi ngưỡng. Quét 133 pha
-cho từng ca vật cản sau và lỗi laser. Cắt lệnh trong **33–165 ms** theo mô hình
-đo 33 ms và nghỉ 100 ms. Thời gian này chưa gồm quãng trôi thực tế.
-
-Khi xoay có bảo vệ, lịch chỉ phát hai cảm biến bên luân phiên; siêu âm trước
-không cập nhật trong lượt xoay. Trong mô hình, quét 198 pha cho mỗi bên cho thấy
-phát hiện vật tại ngưỡng và cắt lệnh trong 3–134 ms, mất ECHO trong 30–161 ms.
-Đó là thời gian mô phỏng đến lệnh 0, không phải thời gian dừng xe thực tế.
+Mô phỏng luồng phản xạ kiểm lựa chọn bên rộng hơn, thử phía không ECHO,
+điều kiện lùi với VL, một bên mở khi đang giữ Tiến, nhả nút, mất gyro và
+mất ACK. Kiểm thêm 71 mốc nhả trong một xung xoay. Các số liệu mô phỏng và
+trace từng pha nằm trong `build/front-avoidance/summary.json` sau khi chạy
+`python utils/front_avoidance_sim.py`.
 
 #### Đối chiếu trước khi bỏ xoay liên tục ở ga 80%
 
@@ -221,7 +194,7 @@ phát hiện vật tại ngưỡng và cắt lệnh trong 3–134 ms, mất ECHO
 Trước khi duyệt quay trên mặt sàn, cần đo góc mỗi bước, góc trôi,
 độ xê dịch và kiểm vùng khuất ở các mức pin và mặt sàn. Bắt đầu với thanh ga
 thấp nhất, thử với xe được giữ an toàn. Tốc độ xoay phụ thuộc thanh ga; ở mức
-cao, xung 75 ms có thể khiến xe xoay nhanh hơn và trôi xa hơn. Với ngân sách 2 giây, xe có thể chỉ quét
+cao, xung 75 ms có thể khiến xe xoay nhanh hơn và trôi xa hơn. Trong thời gian tìm lối, xe có thể chỉ quét
 được một phần xung quanh.
 
 Thông số đối chiếu từ [HC-SR04 ElecFreaks](https://cdn.sparkfun.com/datasheets/Sensors/Proximity/HCSR04.pdf)

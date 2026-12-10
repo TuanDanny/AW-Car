@@ -304,6 +304,54 @@ class DashboardTests(unittest.TestCase):
         cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
         self.wait_zero()
 
+    def test_48_cockpit_long_hold_survives_unrelated_cancel_and_throttle(self):
+        self.page.set_viewport_size({'width': 844, 'height': 390})
+        self.page.locator('#open-cockpit').click()
+        self.page.locator('#cockpit-avoidance').click()
+        cdp = self.context.new_cdp_session(self.page)
+        cdp.send('Emulation.setTouchEmulationEnabled', {'enabled': True, 'maxTouchPoints': 5})
+        forward = self.page.locator('#cockpit [data-action="forward"]')
+        box = forward.bounding_box()
+        point = {'x': box['x'] + box['width'] / 2, 'y': box['y'] + box['height'] / 2, 'id': 1}
+        cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [point]})
+        self.wait(lambda: self.probe.latest.get('action') == 'forward')
+        marker = len(self.probe.sent)
+        slider = self.page.locator('#cockpit-speed')
+        slider.focus()
+        slider.evaluate("el => { el.value = '37'; el.dispatchEvent(new Event('input', {bubbles:true})); }")
+        slider.dispatch_event('pointercancel', {'pointerId': 98, 'bubbles': True, 'pointerType': 'touch'})
+        self.page.wait_for_timeout(6000)
+        self.assertTrue(forward.evaluate("el => el.classList.contains('is-held')"))
+        self.assertFalse(self.probe.commands('neutral', marker))
+        heartbeats = self.probe.commands('drive', marker)
+        self.assertGreaterEqual(len(heartbeats), 80)
+        self.assertTrue(all(command.get('avoid') and command['action'] == 'forward' for command in heartbeats))
+        self.assertEqual(self.probe.latest.get('action'), 'forward')
+        cdp.send('Input.dispatchTouchEvent', {'type': 'touchCancel', 'touchPoints': []})
+        self.wait_zero()
+
+    def test_49_cockpit_reports_reflex_stop_and_requires_new_touch(self):
+        self.page.set_viewport_size({'width': 844, 'height': 390})
+        self.page.locator('#open-cockpit').click()
+        self.page.locator('#cockpit-avoidance').click()
+        cdp = self.context.new_cdp_session(self.page)
+        cdp.send('Emulation.setTouchEmulationEnabled', {'enabled': True, 'maxTouchPoints': 5})
+        forward = self.page.locator('#cockpit [data-action="forward"]')
+        box = forward.bounding_box()
+        point = {'x': box['x'] + box['width'] / 2, 'y': box['y'] + box['height'] / 2, 'id': 1}
+        for phase, notice in [('lease_expired', 'Lệnh giữ quá hạn'), ('ack_lost', 'Mất ACK')]:
+            with self.subTest(phase=phase):
+                marker = len(self.probe.sent)
+                cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [point]})
+                self.wait(lambda: self.probe.latest.get('action') == 'forward')
+                self.assertTrue(self.probe.commands('drive', marker)[0]['avoid'])
+                self.relays[-1].send(json.dumps(dict(self.probe.latest, front_avoidance=phase)))
+                self.wait(lambda: bool(self.probe.commands('neutral', marker)))
+                self.wait_zero()
+                self.assert_no_drive(len(self.probe.sent), duration=300)
+                self.assertIn(notice, self.page.locator('#cockpit-link').inner_text())
+                cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+
     def test_36_cockpit_throttle_and_exit(self):
         self.page.set_viewport_size({'width': 844, 'height': 390})
         self.page.locator('#open-cockpit').click()

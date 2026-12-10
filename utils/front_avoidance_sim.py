@@ -14,7 +14,8 @@ from build_host import build, compiler
 
 CHANNELS = ("U19", "U20", "U21")
 PHASES = ("idle", "forward", "waiting", "turning", "recheck", "lease_expired", "ack_lost",
-          "search_step", "search_settle", "search_timeout", "search_blocked", "guarded", "guard_blocked")
+          "search_step", "search_settle", "search_timeout", "search_blocked", "guarded", "guard_blocked",
+          "search_probe", "search_reverse")
 ACTIONS = dict(enumerate(("neutral", "forward", "backward", "left", "right", "forward_left",
                           "forward_right", "backward_left", "backward_right", "pivot_left", "pivot_right")))
 
@@ -46,6 +47,7 @@ class Scenario:
     name: str
     change_at: int = 475
     obstructed: tuple[int, int, int] = (400, 900, 350)
+    recovered_ranges: tuple[int, int, int] = (1200, 850, 750)
     recovery_at: int = 10000
     disconnect_at: int = 10000
     release_at: int = 10000
@@ -73,9 +75,11 @@ class Scenario:
     def range_mm(self, sensor, now):
         if sensor == 0 and now >= self.no_echo_after:
             return 0
-        if self.change_at <= now < self.recovery_at:
+        if now < self.change_at:
+            return (1200, 850, 750)[sensor]
+        if now < self.recovery_at:
             return self.obstructed[sensor]
-        return (1200, 850, 750)[sensor]
+        return self.recovered_ranges[sensor]
 
 
 def simulate(native, case, duration=2200):
@@ -102,8 +106,7 @@ def simulate(native, case, duration=2200):
                 started = now - 33
                 distances[3] = case.rear_changed_mm if started >= case.rear_change_at else case.rear_mm
                 timestamps[3] = started * 1000
-                if case.requested != 1:
-                    events.append((now, "sample", "VL53L0X", distances[3]))
+                events.append((now, "sample", "VL53L0X", distances[3]))
             if now % 100 == 0 and now < case.gyro_fails_at:
                 gyro_at = now
                 prior_quiet = last_quiet if now - last_spin > case.search_coast_ms else 0
@@ -128,14 +131,14 @@ def simulate(native, case, duration=2200):
                   not case.clearance_change_at <= now < case.clearance_change_at + 100 and
                   not case.heartbeat_gap[0] <= now < case.heartbeat_gap[1]):
                 input_duty = case.duty  # Web setting after mapping to PWM.
-            if published or (rear_published and case.requested != 1) or now == case.clearance_change_at or input_duty != -1 or last_tick is None or now - last_tick >= 5:
+            if published or rear_published or now % 100 == 0 or now == case.clearance_change_at or input_duty != -1 or last_tick is None or now - last_tick >= 5:
                 spi_ok = not case.ack_gap[0] <= now < case.ack_gap[1]
                 requested = case.requested_after_switch if now >= case.action_switch_at else case.requested
                 dll.avoid_step(fixture, now * 1000, input_duty, spi_ok, distances, timestamps,
                                gyro_at * 1000, prior_quiet * 1000, requested, case.avoid_enabled,
                                case.new_clearance_mm if now >= case.clearance_change_at else case.clearance_mm, outputs)
                 phase, action, left, right, driver, ack_left, ack_right = outputs
-                if ACTIONS[action] == "right" and (left or right):
+                if ACTIONS[action] in ("left", "right", "backward") and (left or right):
                     last_spin = now
                 state = (PHASES[phase], ACTIONS[action], left, right, driver, ack_left, ack_right)
                 if state != last_state:
@@ -201,111 +204,80 @@ def verified_action_switch(native):
     return result
 
 
-def verified_cases(native):
-    cases = [
-        (Scenario("left_open"), "pivot_left"),
-        (Scenario("right_open", obstructed=(400, 450, 900)), "pivot_right"),
-        (Scenario("both_choose_wider_right", obstructed=(400, 700, 950)), "pivot_right"),
-        (Scenario("left_missing_choose_right", obstructed=(400, 0, 900)), "pivot_right"),
-        (Scenario("both_blocked", obstructed=(500, 500, 450)), None),
-        (Scenario("front_at_200", obstructed=(200, 900, 900)), None),
-        (Scenario("wait_for_fpga_ack", ack_gap=(500, 920)), "pivot_left"),
-        (Scenario("obstacle_clears", recovery_at=1100), "pivot_left"),
-        (Scenario("lease_lost_during_turn", disconnect_at=850), "pivot_left"),
-        (Scenario("release_during_turn", release_at=856), "pivot_left"),
-    ]
-    results = []
-    for case, expected_turn in cases:
-        events, trace = simulate(native, case)
-        assert first_command(trace, lambda row: row[2] == "forward" and row[3] > 0), case
-        stop = first_command(trace, lambda row: row[0] >= case.change_at and row[1] == "waiting"
-                             and row[3:6] == (0, 0, 0))
-        assert stop, (case, trace)
-        turn = first_command(trace, lambda row: row[2].startswith("pivot"))
-        assert (turn[2] if turn else None) == expected_turn, (case, trace)
-        if turn:
-            assert turn[0] - stop[0] >= 250, (case, trace)
-            if case.ack_gap != (0, 0):
-                assert turn[0] >= case.ack_gap[1], (case, trace)
-            assert all(row[3] >= 0 and row[4] >= 0 for row in trace), (case, trace)
-        if case.recovery_at < 2200:
-            assert first_command(trace, lambda row: row[0] >= case.recovery_at and row[2] == "forward"), case
-        if case.release_at < 2200:
-            assert all(row[3:6] == (0, 0, 0) for row in trace if row[0] >= case.release_at), case
-        cutoff = math.ceil((case.disconnect_at + 249) / 5) * 5
-        if case.disconnect_at < 2200:
-            assert all(row[3:6] == (0, 0, 0) for row in trace if row[0] >= cutoff), case
-        starts = [row[0] for i, row in enumerate(trace) if row[1] == "turning"
-                  and (i == 0 or trace[i - 1][1] != "turning")]
-        if case.recovery_at >= 2200:
-            assert len(starts) <= 3, (case, starts)
-        for start in starts:
-            end = first_command(trace, lambda row: row[0] > start and row[1] != "turning")
-            assert end and end[0] - start <= 185, (case, start, end)
-        results.append((case, events, trace, stop[0], turn[0] if turn else None))
-    return results
-
-
 def verified_search(native):
-    # Three side-pivot attempts precede a scan; both sides must remain above
-    # the selected threshold for an in-place search spin.
-    base = Scenario("search_timeout", obstructed=(400, 700, 600), rear_mm=0)
-    _, baseline = simulate(native, base, 6500)
-    search_at = first_command(baseline, lambda row: row[1] == "search_settle")[0]
-    spin_at = first_command(baseline, lambda row: row[1] == "search_step")[0]
-    duty_at = first_command(baseline, lambda row: row[2] == "right" and row[5] and row[3])[0]
-    stopped_at = first_command(baseline, lambda row: row[0] > spin_at and row[1] == "search_settle")[0]
+    step_phases = {"search_step", "search_probe", "search_reverse"}
+    base = Scenario("largest_left_first", obstructed=(400, 900, 350))
+    _, reference = simulate(native, base, 4000)
+    entered = first_command(reference, lambda row: row[1] == "search_settle")[0]
+    spin = first_command(reference, lambda row: row[1] == "search_step")[0]
+    powered = first_command(reference, lambda row: row[1] == "search_step" and row[5] and row[3])[0]
+    stopped = first_command(reference, lambda row: row[0] > spin and row[1] == "search_settle")[0]
+    turn_left, turn_right = ("search_step", "left"), ("search_step", "right")
+    probe_left, probe_right = ("search_probe", "left"), ("search_probe", "right")
+    reverse = ("search_reverse", "backward")
     cases = [
-        (base, "search_timeout", 3),
-        (replace(base, name="search_full_user_duty", duty=100), "search_timeout", 3),
-        (replace(base, name="search_rest_then_open", recovery_at=spin_at + 10), "forward", 1),
-        (replace(base, name="search_no_echo_before_step", no_echo_after=spin_at - 100), "forward", 0),
-        (replace(base, name="search_no_echo_after_step", no_echo_after=stopped_at + 10), "forward", 1),
-        (replace(base, name="search_frozen_old_range", freeze_after=spin_at + 5), "forward", 1),
-        (replace(base, name="search_missing_gyro", gyro_fails_at=spin_at + 25), "search_timeout", 1),
-        (replace(base, name="search_no_rest", search_coast_ms=2200, recovery_at=spin_at + 10), "search_timeout", 1),
-        (replace(base, name="search_release_mid_step", release_at=duty_at + 12), "idle", 1),
-        (replace(base, name="search_release_mid_scan", release_at=stopped_at + 25), "idle", 1),
-        (replace(base, name="search_spi_loss", ack_gap=(duty_at + 8, stopped_at + 100)), "ack_lost", 1),
-        (replace(base, name="search_rear_too_close", rear_mm=20), "search_timeout", 3),
-        (replace(base, name="search_sides_blocked", obstructed=(400, 410, 420)), "waiting", 0),
-        (replace(base, name="search_one_side_at_threshold", obstructed=(400, 500, 600)), "recheck", 0),
-        (replace(base, name="search_30cm", clearance_mm=300, obstructed=(240, 450, 400)), "search_timeout", 3),
-        (replace(base, name="search_open_after_timeout", recovery_at=search_at + 2100), "search_timeout", 3),
+        (base, "search_timeout", [turn_left]),
+        (replace(base, name="largest_right_first", obstructed=(400, 700, 950)), "search_timeout", [turn_right, turn_left]),
+        (replace(base, name="equal_prefers_left_once", obstructed=(400, 900, 900)), "search_timeout", [turn_left, turn_right]),
+        (replace(base, name="measured_then_no_echo", obstructed=(400, 900, 0)), "search_timeout", [turn_left, probe_right]),
+        (replace(base, name="left_no_echo_then_probes", obstructed=(400, 0, 900)), "search_timeout", [turn_right, probe_left]),
+        (replace(base, name="no_echo_both_candidates", obstructed=(400, 0, 0)), "search_timeout", [probe_left, probe_right]),
+        (replace(base, name="no_echo_only_candidate", obstructed=(400, 0, 350)), "search_timeout", [probe_left]),
+        (replace(base, name="spin_then_probe_then_reverse", obstructed=(400, 900, 0), rear_mm=900),
+         "search_timeout", [turn_left, probe_right, reverse, turn_left, probe_right]),
+        (replace(base, name="side_opens_while_held", obstructed=(400, 350, 350), recovery_at=1550,
+                 recovered_ranges=(400, 900, 350)), "search_timeout", [turn_left]),
+        (replace(base, name="both_blocked_no_rear", obstructed=(400, 400, 400)), "search_timeout", []),
+        (replace(base, name="rear_at_limit", obstructed=(400, 400, 400), rear_mm=600), "search_timeout", []),
+        (replace(base, name="rear_just_above_limit", obstructed=(400, 400, 400), rear_mm=601), "search_timeout", [reverse]),
+        (replace(base, name="rear_stale", obstructed=(400, 400, 400), rear_mm=900, rear_freeze_at=501), "search_timeout", []),
+        (replace(base, name="rear_only_reverse_once", obstructed=(400, 400, 400), rear_mm=900), "search_timeout", [reverse]),
+        (replace(base, name="front_too_close_reverse_then_open", obstructed=(180, 900, 900), rear_mm=900, recovery_at=1200),
+         "forward", [reverse]),
+        (replace(base, name="too_close_opposite_corner", obstructed=(400, 900, 200), rear_mm=900), "search_timeout", [reverse]),
+        (replace(base, name="settle_then_open", recovery_at=spin + 10), "forward", [turn_left]),
+        (replace(base, name="no_echo_front_after_spin", no_echo_after=spin + 10), "search_timeout", [turn_left]),
+        (replace(base, name="gyro_stale_after_spin", gyro_fails_at=spin + 10), "search_timeout", [turn_left]),
+        (replace(base, name="never_settles_after_spin", search_coast_ms=3100), "search_timeout", [turn_left]),
+        (replace(base, name="release_during_step", release_at=powered + 12), "idle", [turn_left]),
+        (replace(base, name="lease_lost_during_recovery", disconnect_at=spin + 30), "lease_expired", [turn_left]),
+        (replace(base, name="spi_ack_lost_during_step", ack_gap=(powered + 8, stopped + 100)), "ack_lost", [turn_left]),
+        (replace(base, name="full_duty_without_boost", duty=100), "search_timeout", [turn_left]),
     ]
     results = []
     for case, final_phase, expected_steps in cases:
-        events, trace = simulate(native, case, search_at + 2300)
-        assert trace[-1][1] == final_phase, (case, trace)
-        begins = [row[0] for i, row in enumerate(trace) if row[1] == "search_step" and trace[i - 1][1] != "search_step"]
-        assert len(begins) == expected_steps, (case, begins)
+        events, trace = simulate(native, case, 4000)
+        phases = [row for i, row in enumerate(trace) if not i or row[1] != trace[i - 1][1]]
+        assert trace[-1][1] == final_phase, (case.name, phases)
+        steps = [row for row in phases if row[1] in step_phases]
+        assert [row[1:3] for row in steps] == expected_steps, (case.name, phases)
         target = math.floor(1350 * case.duty / 100 + 0.5)
-        for begin in begins:
-            end = first_command(trace, lambda row: row[0] > begin and row[1] != "search_step")
-            assert end and end[0] - begin <= 80 and end[3:6] == (0, 0, 0), (case, begin, end)
-            assert any(row[3:5] == (target, -target) for row in trace if begin <= row[0] < end[0]), case
-            assert all(row[3:5] in ((0, 0), (target, -target)) for row in trace if begin <= row[0] < end[0]), case
+        for step in steps:
+            at, phase, action = step[:3]
+            cut = first_command(phases, lambda row: row[0] > at)
+            assert cut and cut[0] - at <= 80 and cut[3:6] == (0, 0, 0), (case.name, step, cut)
+            expected_duty = {"left": (-target, target), "right": (target, -target),
+                             "backward": (-target, -target)}[action]
+            pwm = [row[3:5] for row in trace if at <= row[0] < cut[0]]
+            assert expected_duty in pwm and all(pair in ((0, 0), expected_duty) for pair in pwm), (case.name, phase, pwm)
         if final_phase == "search_timeout":
-            cutoff = first_command(trace, lambda row: row[1] == final_phase)
-            started = first_command(trace, lambda row: row[1] == "search_settle")
-            assert 2000 <= cutoff[0] - started[0] <= 2005, (case, started, cutoff)
-            assert all(row[3:6] == (0, 0, 0) for row in trace if row[0] >= cutoff[0]), case
-        if final_phase == "ack_lost":
-            cutoff = first_command(trace, lambda row: row[1] == final_phase)
-            assert 45 <= cutoff[0] - case.ack_gap[0] <= 55, (case, cutoff)
-        if case.release_at < search_at + 2300:
-            cut = first_command(trace, lambda row: row[0] >= case.release_at)
-            assert cut[0] == case.release_at and cut[3:6] == (0, 0, 0), (case, cut)
-        if final_phase == "forward" and begins:
-            resumed = first_command(trace, lambda row: row[0] > stopped_at and row[1] == "forward")
-            assert resumed and resumed[0] >= stopped_at + 300, (case, resumed)
-        results.append((case, events, trace, stopped_at if begins else None, begins[0] if begins else None))
+            started = first_command(phases, lambda row: row[1] == "search_settle")
+            assert 3000 <= phases[-1][0] - started[0] <= 3005, (case.name, phases)
+        if final_phase in ("search_timeout", "search_blocked", "ack_lost", "lease_expired", "idle"):
+            assert trace[-1][3:6] == (0, 0, 0), (case.name, phases)
+        if final_phase == "forward":
+            final_step = steps[-1][0]
+            end = first_command(phases, lambda row: row[0] > final_step)
+            assert phases[-1][0] - end[0] >= 250, (case.name, phases)
+        if case.name == "side_opens_while_held":
+            assert steps[0][0] >= case.recovery_at, (case.name, phases)
+        results.append((case, events, trace, entered, steps[0][0] if steps else None))
 
-    for release in range(duty_at + 1, stopped_at):
-        _, trace = simulate(native, replace(base, release_at=release), stopped_at + 100)
+    for release in range(powered + 1, stopped):
+        _, trace = simulate(native, replace(base, release_at=release), stopped + 600)
         cut = first_command(trace, lambda row: row[0] >= release)
         assert cut[0] == release and all(row[3:6] == (0, 0, 0) for row in trace if row[0] >= release), release
-    return results, stopped_at - duty_at - 1
+    return results, stopped - powered - 1
 
 
 def verified_clearance(native):
@@ -437,9 +409,8 @@ def run(output):
     missing_cases = verified_missing_during_motion(native)
     verified_drive_and_lease(native)
     action_switch_sweeps = verified_action_switch(native)
-    results = verified_cases(native)
     clearance_results, rear_sweeps, spin_sweeps = verified_clearance(native)
-    results.extend(clearance_results)
+    results = list(clearance_results)
     search_results, release_cases = verified_search(native)
     results.extend(search_results)
     delays = {}
@@ -447,7 +418,7 @@ def run(output):
         runs = []
         for at in range(400, 400 + 2 * native.slot_ms):
             _, trace = simulate(native, Scenario(mode, change_at=at, obstructed=obstacle), duration=730)
-            stopped = first_command(trace, lambda row: row[0] >= at and row[1] == "waiting"
+            stopped = first_command(trace, lambda row: row[0] >= at and row[1] == "search_settle"
                                     and row[3:6] == (0, 0, 0))
             assert stopped, (mode, at)
             runs.append(stopped[0] - at)

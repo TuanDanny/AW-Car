@@ -1,4 +1,4 @@
-#include "../esp/motion/main/front_avoidance.hpp"
+#include "../esp/motion/main/reflex/front_avoidance.hpp"
 #include "../esp/motion/main/ultrasonic_schedule.hpp"
 #include "simple/control.hpp"
 #include "simple/pid.hpp"
@@ -245,23 +245,10 @@ void front_avoidance() {
     CHECK(control.state().speed==100);
     CHECK(update(120, {range(500, 120), range(900, 110), {}}) == Action::Neutral);
     CHECK(!control.driver_enabled() && !control.state().left && !control.state().right);
-    CHECK(update(220, {range(500, 220), range(900, 110), {}}) == Action::Neutral);
-    CHECK(update(320, {range(500, 310), range(780, 302), range(450, 305)}) == Action::Neutral);
-    CHECK(update(370, {range(500, 360), range(780, 302), range(450, 305)}, false) == Action::Neutral);
-    CHECK(update(380, {range(500, 360), range(780, 302), range(450, 305)}) == Action::PivotLeft);
-    CHECK(update(400, {range(470, 393), range(490, 399), range(450, 305)}) == Action::Neutral);
-    CHECK(!control.driver_enabled());
-    CHECK(update(500, {range(460, 487), range(840, 495), range(920, 492)}) == Action::Neutral);
-    CHECK(update(600, {range(460, 587), range(840, 595), range(920, 592)}) == Action::Neutral);
-    CHECK(update(650, {range(460, 587), range(840, 595), range(920, 592)}) == Action::PivotRight);
-    CHECK(update(700, {motion::UltrasonicRange{}, range(840, 692), range(920, 690)}) == Action::Neutral);
-    CHECK(update(800, {motion::UltrasonicRange{}, range(840, 775), range(920, 793)}) == Action::Neutral);
-    CHECK(update(900, {range(485, 890), range(450, 892), range(490, 898)}) == Action::Neutral);
-    CHECK(update(950, {range(485, 935), range(450, 938), range(490, 941)}) == Action::Neutral);
-    CHECK(update(955, {range(525, 953), range(800, 953), range(800, 953)}) == Action::Neutral);
-    CHECK(update(970, {range(550, 963), {}, {}}) == Action::Forward);
-    CHECK(avoid.update(975000, {range(590, 974), {}, {}}, false, 925000) == Action::Neutral);
-    CHECK(avoid.phase() == FrontAvoidance::Phase::AckLost && !avoid.renew(980000, 45));
+    CHECK(avoid.phase() == FrontAvoidance::Phase::SearchSettle);
+    CHECK(update(220, {range(700, 220), {}, {}}) == Action::Neutral);
+    CHECK(avoid.update(270000, {range(700, 269), {}, {}}, false, 220000) == Action::Neutral);
+    CHECK(avoid.phase() == FrontAvoidance::Phase::AckLost && !avoid.renew(280000, 45));
     avoid.cancel();
     CHECK(update(1000, {range(590, 999), {}, {}}) == Action::Forward);
     CHECK(avoid.update(1250000, {range(590, 1240), {}, {}}, false, 1250000) == Action::Neutral);
@@ -282,33 +269,51 @@ void front_avoidance() {
 
 void search_requires_fresh_acquisition() {
     using motion::FrontAvoidance;
+    using motion::RangeQuality;
     using motion::SearchSensors;
     using motion::UltrasonicRange;
     using motion::UltrasonicRanges;
     using simple::Action;
     FrontAvoidance avoid;
     const auto range = [](uint32_t mm, uint64_t ms) { return UltrasonicRange{mm, ms * 1000}; };
-    const auto tick = [&](uint64_t ms, uint64_t started, uint32_t front = 400, uint32_t left = 700) {
+    const auto tick = [&](uint64_t ms, UltrasonicRanges ranges, UltrasonicRange rear = {}) {
         CHECK(avoid.renew(ms * 1000, 100));
-        return avoid.update(ms * 1000, UltrasonicRanges{range(front, started), range(left, ms), range(600, ms)},
-                            true, ms * 1000, SearchSensors{{}, ms * 1000, (ms - 100) * 1000});
+        return avoid.update(ms * 1000, ranges, true, ms * 1000,
+                            SearchSensors{{}, ms * 1000, (ms > 100 ? ms - 100 : 0) * 1000, ranges, rear});
     };
-    uint64_t ms = 100;
-    for (; ms < 4000 && avoid.phase() != FrontAvoidance::Phase::SearchSettle; ms += 10)
-        tick(ms, ms);
-    CHECK(avoid.phase() == FrontAvoidance::Phase::SearchSettle);
-    const uint64_t enter = ms - 10;
-    for (; ms <= enter + 250; ms += 10) CHECK(tick(ms, ms - 1) == Action::Neutral);
-    CHECK(tick(ms, enter + 240) == Action::Neutral); // front acquisition before the scan barrier
-    ms += 10;
-    CHECK(tick(ms, ms) == Action::Right);
-    ms += 10;
-    CHECK(tick(ms, ms, 0) == Action::Right); // front does not gate the spin
-    ms += 10;
-    CHECK(tick(ms, ms, 0, 0) == Action::Neutral && avoid.phase() == FrontAvoidance::Phase::SearchBlocked);
-    CHECK(!avoid.renew((ms + 1) * 1000, 100));
+    const auto scan = [&](uint64_t at) {
+        return UltrasonicRanges{range(350, at), range(750, at), range(850, at)};
+    };
+    CHECK(tick(100, scan(100)) == Action::Neutral);
+    CHECK(tick(110, scan(110)) == Action::Neutral);
+    CHECK(tick(210, scan(210)) == Action::Neutral);
+    CHECK(tick(360, scan(359)) == Action::Neutral);
+    CHECK(tick(370, scan(370)) == Action::Right);
+    CHECK(avoid.phase() == FrontAvoidance::Phase::SearchStep && !avoid.boost_allowed());
+    auto near_corner = scan(375);
+    near_corner[1] = range(200, 375);
+    CHECK(tick(375, near_corner) == Action::Neutral);
+    CHECK(tick(380, scan(380)) == Action::Neutral);
+    CHECK(tick(480, scan(480)) == Action::Neutral);
+    CHECK(tick(630, scan(629)) == Action::Neutral);
+    auto weak = scan(640);
+    weak[1] = {0, 640000, RangeQuality::WeakSignal};
+    CHECK(tick(640, weak) == Action::Left);
+    CHECK(avoid.phase() == FrontAvoidance::Phase::SearchProbe && !avoid.boost_allowed());
+
     avoid.cancel();
-    CHECK(tick(ms + 10, ms + 10, 900) == Action::Forward);
+    const auto tight = [&](uint64_t at) {
+        return UltrasonicRanges{range(150, at), range(300, at), range(300, at)};
+    };
+    CHECK(tick(100, tight(100), range(900, 100)) == Action::Neutral);
+    CHECK(tick(110, tight(110), range(900, 110)) == Action::Neutral);
+    CHECK(tick(210, tight(210), range(900, 210)) == Action::Neutral);
+    CHECK(tick(360, tight(360), range(900, 359)) == Action::Neutral); // Pre-scan rear sample.
+    CHECK(tick(365, tight(365), range(600, 365)) == Action::Neutral); // Exactly the reverse limit.
+    CHECK(tick(370, tight(370), range(900, 370)) == Action::Backward);
+    CHECK(avoid.phase() == FrontAvoidance::Phase::SearchReverse && !avoid.boost_allowed());
+    CHECK(tick(375, tight(375), {900, 375000, RangeQuality::WeakSignal}) == Action::Neutral);
+    CHECK(avoid.phase() == FrontAvoidance::Phase::SearchBlocked && avoid.blocked_ranges() == motion::Rear);
 }
 
 void directional_guards() {

@@ -157,6 +157,7 @@
     .pedals, .steering { display: flex; gap: 10px; align-items: end; }
     .pedals { flex-direction: column; }
     .cockpit .direction { width: clamp(64px, 12vw, 100px); height: clamp(64px, 21vh, 110px); background: #afdbf13d; border: 1px solid #b6e8ff88; color: white; border-radius: 20px; font-size: 13px; }
+    .cockpit .direction { -webkit-touch-callout: none; }
     .cockpit .direction span { font-size: 28px; line-height: 1; }
     .cockpit .direction.is-held { background: #49c7ef; color: #09263b; }
     .cockpit-center { align-self: center; justify-self: center; text-align: center; color: #bad3e4; font-size: 12px; }
@@ -417,7 +418,7 @@
       const settings = $('drive-settings');
       let lastStatusAt = 0, staleEpisode = false, awaitingMode = null;
       let reconnectTimer = null, reconnectDelay = 500, allowReconnect = true;
-      let held = null, heldTimer = null, avoidanceEnabled = false;
+      let held = null, heldTimer = null, avoidanceEnabled = false, avoidanceStopNote = "";
       const activeInputs = new Map();
       const keysDown = new Set();
       // Remember physically held direction keys across a same-tab navigation.
@@ -589,6 +590,10 @@
       }
       function press(owner, action, element) {
         if (!canDrive()) return;
+        if (avoidanceStopNote) {
+          avoidanceStopNote = "";
+          controls();
+        }
         const basic = ['forward', 'backward', 'left', 'right'];
         if (!basic.includes(action)) clearHeld(false);
         else if ([...activeInputs.values()].some(input => !basic.includes(input.action))) clearHeld(false);
@@ -627,6 +632,7 @@
         clearHeld(true);
         if (probe) cancelProbe();
         avoidanceEnabled = !avoidanceEnabled;
+        avoidanceStopNote = "";
         controls();
       }
       function openSettings() {
@@ -688,12 +694,19 @@
           lease_expired: 'Mất lệnh giữ Tiến. Nhấn lại để chạy.',
           ack_lost: 'FPGA chưa xác nhận lệnh. Nhấn lại để chạy.',
           search_step: 'Đang xoay một bước ngắn.',
+          search_probe: 'Đang thử một bước về phía thiếu phản hồi.',
+          search_reverse: 'Đang lùi một bước để tìm lối.',
           search_settle: 'Đang dừng để đo lại.',
           search_timeout: 'Hết thời gian tìm lối. Nhả nút rồi nhấn lại.',
           search_blocked: 'Thiếu khoảng hở hoặc mẫu hợp lệ. Nhả nút rồi nhấn lại.',
         })[status?.front_avoidance] || 'Giữ Tiến hoặc W để chạy. Nhả để dừng.'));
         directions.forEach((button) => { if (button.disabled !== !drive) button.disabled = !drive; });
+        const recoveryState = avoidanceEnabled ? avoidanceStopNote || ({
+          search_settle: 'Đang đo lại', search_step: 'Đang xoay', search_probe: 'Đang thử lối',
+          search_reverse: 'Đang lùi', search_timeout: 'Hết thời gian né', search_blocked: 'Đã dừng tìm lối',
+        })[status?.front_avoidance] : '';
         $('cockpit-link').textContent = fresh && guardMessage ? 'Chặn · ' + blocked.join(', ')
+          : fresh && recoveryState ? recoveryState
           : !fresh ? 'Chưa kết nối' : awaitingMode !== null ? 'Đang đổi chế độ' : status?.mode === 'ai' ? 'AI đang bật' : drive ? 'Manual · sẵn sàng' : 'Chưa sẵn sàng';
         const available = open() && fresh && received && !status?.maintenance;
         for (const id of ['manual-mode', 'ai-mode', 'cockpit-manual', 'cockpit-ai', 'listen-start', 'listen-stop', 'wifi-submit']) {
@@ -827,10 +840,14 @@
       function onStatus(data) {
         if (data.mode !== 'manual' && data.mode !== 'ai') return;
         if (received && (data.maintenance || data.mode !== status.mode || data.generation !== status.generation)) clearHeld(false);
-        if (data.mode !== 'manual' || data.maintenance || !data.front_avoidance) avoidanceEnabled = false;
+        if (data.mode !== 'manual' || data.maintenance || !data.front_avoidance) {
+          avoidanceEnabled = false;
+          avoidanceStopNote = "";
+        }
         if (held && avoidanceEnabled &&
             (data.front_avoidance === 'lease_expired' || data.front_avoidance === 'ack_lost')) {
           clearHeld(true);
+          avoidanceStopNote = data.front_avoidance === 'ack_lost' ? 'Mất ACK · nhấn lại' : 'Lệnh giữ quá hạn · nhấn lại';
           notify(data.front_avoidance === 'ack_lost' ? 'FPGA mất phản hồi. Đã dừng lượt né.' : 'Lệnh giữ đã quá hạn. Đã dừng lượt né.', true);
         }
         status = data; received = true; fresh = true; staleEpisode = false; lastStatusAt = performance.now();
@@ -971,7 +988,11 @@
         button.addEventListener('click', (event) => event.preventDefault());
       });
       window.addEventListener('pointerup', (event) => release('pointer:' + event.pointerId));
-      window.addEventListener('pointercancel', () => { clearHeld(true); if (probe) cancelProbe(); });
+      window.addEventListener('pointercancel', (event) => {
+        if (!activeInputs.has('pointer:' + event.pointerId)) return;
+        clearHeld(true);
+        if (probe) cancelProbe();
+      });
       $('primitives').addEventListener('toggle', () => {
         if (!$('primitives').open && [...activeInputs.values()].some(input => input.element.closest('#primitives'))) clearHeld(true);
       });
@@ -998,7 +1019,9 @@
         if (document.hidden) { clearHeld(true); suspendKeys(); if (probe) cancelProbe(); }
         else if (!fresh && !open()) scheduleReconnect(reconnectDelay);
       });
-      document.addEventListener('focusin', (event) => { if (editable(event.target)) clearHeld(true); });
+      document.addEventListener('focusin', (event) => {
+        if (editable(event.target) && event.target !== $('cockpit-speed')) clearHeld(true);
+      });
       window.addEventListener('pagehide', () => {
         allowReconnect = false;
         clearTimeout(reconnectTimer); reconnectTimer = null;
