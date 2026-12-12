@@ -22,3 +22,6 @@ Kiểm cả timeout/STOP/đổi chiều/wake/bảo trì khi envelope bật bằn
 `test_ota_image.py` kiểm role/chip/project/hash trước upload. Ca lỗi receiver/reset
 và rollback phải thử board thật bằng utils/test_ota_receiver.py và bản test health;
 không đánh dấu đạt từ cấu hình bootloader hoặc mô phỏng.
+
+[Phòng thử xe ảo 2D](vehicle_sim/README.md) cho phép điều khiển dashboard,
+đặt vật cản, giả lập lỗi và tải log trên localhost.

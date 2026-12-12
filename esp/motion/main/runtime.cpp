@@ -77,7 +77,10 @@ void Runtime::drive(simple::Action action,uint8_t speed,uint32_t probe_token,uin
     }
     const bool retain=!probe_token && pending_.probe_token && pending_.source==Source::Manual &&
         pending_.action==action && pending_.speed==speed && pending_.avoid==avoid && pending_.drive_generation==generation;
-    if(!retain) { pending_.probe_token=probe_token;pending_.command_us=us(); }
+    // Heartbeat freshness and latency-probe origin are different clocks in
+    // the mailbox: retaining a probe must never retain an old lease timestamp.
+    pending_.command_us=us();
+    if(!retain) { pending_.probe_token=probe_token;pending_.probe_us=pending_.command_us; }
     pending_.source=Source::Manual;pending_.action=action;pending_.speed=speed;
     pending_.avoid=avoid;pending_.drive_generation=generation;
     portEXIT_CRITICAL(&mux_);wake();
@@ -190,7 +193,7 @@ void Runtime::control_loop() {
                     if(changed) intent_us=inputs.command_us;
                     if(inputs.probe_token) {
                         armed_generation=core_.state().generation;
-                        probe_received_us=inputs.command_us;
+                        probe_received_us=inputs.probe_us;
                     }
                 }
             } else if(inputs.source==Source::Ai) {

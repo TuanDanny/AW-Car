@@ -16,6 +16,15 @@ bool may_probe(const UltrasonicRange& sample, uint64_t now, uint64_t since) {
            now - sample.at_us <= kRangeFreshUs;
 }
 
+// Trial policy: a NEW explicit no-echo/weak observation can release the
+// forward guard after a stopped survey. It is not proof of clearance.
+// Generic errors, absent and stale samples cannot release a recovery.
+bool front_released(const UltrasonicRange& sample, uint64_t now, uint64_t since,
+                    uint16_t clearance) {
+    return (measured(sample, now, since) && sample.mm >= clearance + kResumeMarginMm) ||
+           may_probe(sample, now, since);
+}
+
 bool can_spin(const UltrasonicRanges& observations, uint64_t now) {
     if (!measured(observations[0], now)) return false;
     for (const auto& sample : observations) {
@@ -81,7 +90,7 @@ simple::Action FrontAvoidance::update_search(uint64_t now, bool zero_ack, uint64
         const auto& side = observations[turn_ == Action::Left ? 1 : 2];
         const bool side_allowed = measured(side, now) ? side.mm > clearance :
             phase_ == Phase::SearchProbe && may_probe(side, now, scan_since_us_);
-        const bool front_opened = measured(front, now, step_since_us_) && front.mm >= clearance + kResumeMarginMm;
+        const bool front_opened = front_released(front, now, step_since_us_, clearance);
         if (gyro_fresh && can_spin(observations, now) && side_allowed && !front_opened &&
             now - step_since_us_ < kSearchStepUs) return turn_;
         begin_scan();
@@ -103,7 +112,7 @@ simple::Action FrontAvoidance::update_search(uint64_t now, bool zero_ack, uint64
     const bool scan_expired = now - scan_since_us_ >= kScanAcquireUs;
     if (!scan_expired && !sampled_since(observations, scan_since_us_, now)) return Action::Neutral;
 
-    if (measured(front, now, scan_since_us_) && front.mm >= clearance + kResumeMarginMm) {
+    if (front_released(front, now, scan_since_us_, clearance)) {
         phase_ = Phase::Forward;
         return Action::Forward;
     }

@@ -236,7 +236,7 @@ def verified_search(native):
          "forward", [reverse]),
         (replace(base, name="too_close_opposite_corner", obstructed=(400, 900, 200), rear_mm=900), "search_timeout", [reverse]),
         (replace(base, name="settle_then_open", recovery_at=spin + 10), "forward", [turn_left]),
-        (replace(base, name="no_echo_front_after_spin", no_echo_after=spin + 10), "search_timeout", [turn_left]),
+        (replace(base, name="no_echo_front_after_spin", no_echo_after=spin + 10), "forward", [turn_left]),
         (replace(base, name="gyro_stale_after_spin", gyro_fails_at=spin + 10), "search_timeout", [turn_left]),
         (replace(base, name="never_settles_after_spin", search_coast_ms=3100), "search_timeout", [turn_left]),
         (replace(base, name="release_during_step", release_at=powered + 12), "idle", [turn_left]),

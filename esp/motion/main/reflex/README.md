@@ -17,7 +17,11 @@ vùng ngoài hai hướng nhìn này khi quay tại chỗ.
 Khi giữ Tiến với Né tránh, vật trước ở ngưỡng hoặc gần hơn kích hoạt một lượt
 tìm lối. Motion chờ ACK PWM 0, ít nhất 250 ms và hai mẫu gyro báo yên. Mẫu dùng
 để chọn hướng phải bắt đầu sau khi chờ xong. Xe tiếp tục tiến nếu mẫu trước hợp
-lệ đạt ngưỡng cộng 50 mm.
+lệ đạt ngưỡng cộng 50 mm, hoặc mẫu trước mới báo không ECHO/tín hiệu yếu theo
+chính sách thử nghiệm. Nếu đang xoay mà nhận mẫu trước như vậy, cắt bước xoay,
+chờ ACK 0/gyro yên và đo lại trước khi tiến. Mẫu lỗi chung, mất mẫu hoặc quá hạn
+không được dùng để thoát lượt tìm lối đã bắt đầu. Không ECHO không chứng minh
+đường trống; xe có thể va chạm nếu vật không phản hồi.
 
 1. Xét bên chưa thử có số đo hợp lệ xa nhất trên ngưỡng. Nếu hai số bằng nhau,
    thử trái trước. Mỗi bên được thử một lần trước khi xét lùi.
@@ -36,6 +40,12 @@ Ngân sách 3 giây tính từ lúc bắt đầu dừng tìm lối và bao gồm
 Khi chưa có bước phù hợp, xe đứng đo tiếp trong ngân sách còn lại. Hết thời
 gian, xe giữ dừng cho tới khi nhả lệnh.
 STOP, nhả nút, mất lệnh hoặc mất ACK đều xóa quyền tiếp tục di chuyển.
+
+Mailbox giữ timestamp nhận heartbeat mới nhất độc lập với timestamp của probe
+latency, để gói lặp không giữ nhầm thời hạn cũ khi probe đang chờ. Lease 250 ms
+và watchdog ACK 50 ms không đổi. Xem [phòng thử](../../../../test/vehicle_sim/README.md)
+để tái hiện riêng mất lệnh giữ trong khi SPI vẫn ACK; chưa xác định nguyên nhân
+của log trên xe thật.
 
 Mô phỏng dùng cùng nguồn C++ chạy trên Motion. Từ thư mục gốc chạy
 `python utils/front_avoidance_sim.py`. Báo cáo thời gian và dấu vết từng pha

@@ -1,0 +1,178 @@
+"""Opt-in browser + actual C++ vehicle lab regression. No hardware access."""
+import argparse
+import csv
+import io
+import json
+from pathlib import Path
+import time
+from urllib.request import Request, urlopen
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[2]
+CLEAR = []
+ASYMMETRIC = [[1.4,1.45,.1,.1],[1.6,2.1,.15,.15],[1.5,.9,.1,.2]]
+BLOCKED = [[1.35,.9,.1,1.2]]
+FAULTS = dict(front=False,left=False,right=False,rear=False,spi=False,hold=False)
+
+def run(url, output):
+    output.mkdir(parents=True,exist_ok=True)
+    def get(path):
+        with urlopen(url+path,timeout=3) as response:
+            return response.read()
+    def settings(**kwargs):
+        req = Request(url+'/api/settings',data=json.dumps(kwargs).encode(),
+                      headers={'Content-Type':'application/json'},method='POST')
+        with urlopen(req,timeout=3) as response:
+            assert json.load(response)['ok']
+    def state():
+        return json.loads(get('/api/state'))
+    def rows():
+        return list(csv.DictReader(io.StringIO(get('/api/log.csv').decode())))
+    def wait(predicate, label, timeout=5):
+        deadline=time.monotonic()+timeout
+        while time.monotonic()<deadline:
+            if predicate(): return
+            time.sleep(.015)
+        raise AssertionError(f'{label}: {state()}')
+    def stopped():
+        s=state()
+        return s['pwm']==[0,0] and not s['driver']
+    def phase(name):
+        return state()['phase']==name
+    def seen(name):
+        return any(r['phase']==name for r in rows())
+    passed=[]
+    def save(name):
+        (output/(name+'.csv')).write_bytes(get('/api/log.csv'))
+        passed.append(name)
+        print('PASS',name,flush=True)
+
+    with sync_playwright() as p:
+        browser=p.chromium.launch(headless=True)
+        page=browser.new_page(viewport={'width':1200,'height':900})
+        try:
+            page.goto(url+'/dashboard')
+            page.locator('#forward').wait_for()
+            page.wait_for_function("!document.querySelector('#forward').disabled")
+            def reset(obstacles=CLEAR, faults=None, avoid=True):
+                page.keyboard.up('w')
+                page.keyboard.up('a')
+                page.keyboard.up('s')
+                page.keyboard.up('d')
+                settings(reset=True,obstacles=obstacles,faults={**FAULTS,**(faults or {})})
+                page.wait_for_timeout(650)
+                toggle=page.locator('#avoidance-toggle')
+                if (toggle.get_attribute('aria-pressed')=='true')!=avoid:
+                    toggle.click()
+                page.locator('#speed').evaluate("el => {el.value='30';el.dispatchEvent(new Event('input',{bubbles:true}));el.blur()}")
+                page.locator('#forward').focus()
+            def press(keys):
+                for key in keys: page.keyboard.down(key)
+            def release(keys):
+                for key in reversed(keys): page.keyboard.up(key)
+                wait(stopped,'release stops')
+            reset()
+            press('w')
+            wait(lambda:state()['action']=='forward' and state()['pwm'][0]>0,'long hold begins')
+            page.wait_for_timeout(6000)
+            s=state()
+            assert s['action']=='forward' and s['pwm'][0]>0 and not seen('lease_expired'), s
+            assert s['max_drive_gap_us']<250000 and not s['collision_seen'],s
+            release('w')
+            save('long_hold_6s')
+            reset(ASYMMETRIC)
+            s=state()
+            assert s['sensors'][1]>s['sensors'][2]>500 and s['sensors'][0]<=500,s
+            press('w')
+            wait(lambda:phase('search_settle'),'asymmetric stop')
+            wait(lambda:phase('search_step') and state()['action']=='left','farther left first')
+            release('w')
+            save('farther_left_release_during_step')
+            # Mirror around y=1.5 to verify right selection, not screen labels.
+            reset([[x,3-y-h,w,h] for x,y,w,h in ASYMMETRIC])
+            press('w')
+            wait(lambda:phase('search_step') and state()['action']=='right','farther right first')
+            page.keyboard.press('Space')
+            wait(stopped,'STOP during search')
+            page.keyboard.up('w')
+            save('farther_right_stop_during_step')
+            reset(BLOCKED,{'rear':True})
+            press('w')
+            wait(lambda:phase('search_settle'),'blocked search')
+            settings(faults={'front':True})
+            wait(lambda:state()['action']=='forward' and state()['sensor_status']['ultrasonic']['front']['status']=='no_echo','fresh no echo resume')
+            release('w')
+            save('front_no_echo_after_stop')
+            reset(BLOCKED,{'rear':True})
+            press('w')
+            wait(lambda:phase('search_timeout'),'three-second timeout',5)
+            assert stopped() and not seen('search_reverse')
+            release('w')
+            save('bounded_search_timeout_no_rear')
+            reset(BLOCKED)
+            press('w')
+            wait(lambda:phase('search_reverse'),'fresh valid rear permits reverse',4)
+            settings(faults={'rear':True})
+            # Acquisition may finish after this 75 ms step; require no repeat
+            # reverse once the invalid sample arrives, not an impossible instant stop.
+            wait(lambda:state()['sensor_status']['tof_status']!=0,'rear fault sampled')
+            wait(lambda:state()['action']!='backward' and stopped(),'rear fault blocks automatic reverse')
+            page.wait_for_timeout(500)
+            log=rows()
+            invalid=next(i for i,row in enumerate(log) if row['rear_status']!='ok' and
+                         any(x['phase']=='search_reverse' for x in log[:i]))
+            assert not any(row['phase']=='search_reverse' and int(row['left'])<0 for row in log[invalid:]),log[invalid:]
+            release('w')
+            save('automatic_reverse_with_rear_fault')
+            reset()
+            press('w')
+            wait(lambda:state()['pwm'][0]>0,'ack case starts')
+            settings(faults={'spi':True})
+            wait(lambda:seen('ack_lost'),'ACK loss recorded')
+            wait(stopped,'ACK loss cuts duty')
+            settings(faults={'spi':False})
+            page.wait_for_timeout(350)
+            assert stopped()
+            page.keyboard.up('w')
+            save('ack_loss_no_replay')
+            reset()
+            press('w')
+            wait(lambda:state()['pwm'][0]>0,'lease case starts')
+            errors=state()['spi_errors']
+            settings(faults={'hold':True})
+            wait(lambda:seen('lease_expired'),'lease expiry recorded')
+            wait(stopped,'lease expiry cuts duty')
+            s=state()
+            assert s['spi_errors']==errors and s['dropped_holds']>0,s
+            settings(faults={'hold':False})
+            page.wait_for_timeout(350)
+            assert stopped()
+            page.keyboard.up('w')
+            save('hold_loss_with_healthy_spi')
+            for avoid in (False,True):
+                reset(avoid=avoid)
+                for keys,action in [('w','forward'),('s','backward'),('a','left'),('d','right'),
+                                    ('wa','forward_left'),('wd','forward_right'),
+                                    ('sa','backward_left'),('sd','backward_right')]:
+                    press(keys)
+                    wait(lambda:state()['action']==action and any(state()['pwm']),action)
+                    release(keys)
+                save('all_directions_'+('avoid_on' if avoid else 'avoid_off'))
+            reset()
+            press('w')
+            wait(lambda:state()['pwm'][0]>0,'disconnect case starts')
+            page.close()
+            wait(stopped,'WS disconnect stops')
+            save('websocket_disconnect')
+        finally:
+            browser.close()
+            settings(faults=FAULTS,reset=True)
+    (output/'summary.json').write_text(json.dumps({'passed':passed},indent=2),encoding='utf-8')
+    print(f'PASS {len(passed)} browser vehicle scenes')
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--url',default='http://127.0.0.1:8788')
+    parser.add_argument('--output',type=Path,default=ROOT/'build/vehicle-sim-test')
+    args=parser.parse_args()
+    run(args.url,args.output)

@@ -314,6 +314,25 @@ void search_requires_fresh_acquisition() {
     CHECK(avoid.phase() == FrontAvoidance::Phase::SearchReverse && !avoid.boost_allowed());
     CHECK(tick(375, tight(375), {900, 375000, RangeQuality::WeakSignal}) == Action::Neutral);
     CHECK(avoid.phase() == FrontAvoidance::Phase::SearchBlocked && avoid.blocked_ranges() == motion::Rear);
+
+    // A fresh explicit no-echo/weak front observation is accepted only after
+    // zero/gyro settling and a new survey. Generic unavailable and old samples
+    // stay stopped, even with a held command.
+    for (auto quality : {RangeQuality::NoEcho, RangeQuality::WeakSignal, RangeQuality::Unavailable}) {
+        avoid.cancel();
+        CHECK(tick(100, tight(100)) == Action::Neutral);
+        auto missing = tight(110);
+        missing[0] = {0, 110000, quality};
+        CHECK(tick(110, missing) == Action::Neutral);
+        CHECK(tick(210, missing) == Action::Neutral);
+        CHECK(tick(360, missing) == Action::Neutral);
+        missing = tight(370);
+        missing[0] = {0, 359000, quality};
+        CHECK(tick(370, missing) == Action::Neutral); // acquired before scan
+        missing[0].at_us = 375000;
+        CHECK(tick(375, missing) ==
+              (quality == RangeQuality::Unavailable ? Action::Neutral : Action::Forward));
+    }
 }
 
 void directional_guards() {

@@ -59,7 +59,7 @@ private:
         uint8_t speed{};
         simple::AiMove ai{};
         simple::BrainState brain_state{};
-        uint64_t brain_at{},command_us{},stop_us{};
+        uint64_t brain_at{},command_us{},probe_us{},stop_us{};
         uint32_t probe_token{},drive_generation{};
     };
     void accept(const simple::Frame& frame);
