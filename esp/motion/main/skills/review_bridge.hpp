@@ -4,7 +4,7 @@
 namespace motion::skills {
 // V1.4 hardware review: calibration remains deliberately invalid.
 // No motor owner, command API or automatic enable in this build.
-// A single unsigned encoder cannot establish signed dual-wheel odometry.
+// One OUT per side gives unsigned counts, not signed dual-wheel odometry.
 struct ReviewStatus {
     bool calibration_ready{};
     bool ack_fresh{};
@@ -12,7 +12,7 @@ struct ReviewStatus {
     bool self_test_ok{};
     std::array<bool,4> range_valid{};
     std::array<double,4> range_m{};
-    std::array<double,3> axis_deg{{0,40,-40}};
+    std::array<double,3> axis_deg=kUltrasonicAxisDeg;
     Status status{Status::Idle};
     Reason reason{Reason::Calibration};
 };

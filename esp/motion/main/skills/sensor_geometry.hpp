@@ -6,13 +6,14 @@
 namespace motion::skills {
 constexpr double sensor_pi = 3.14159265358979323846;
 constexpr double radians(double deg) { return deg * sensor_pi / 180.0; }
+constexpr std::array<double,3> kUltrasonicAxisDeg{{0,45,-45}};
 // Body frame: +x forward, +y left. A yaw is the beam axis, NOT its width.
 struct SensorPose { double x_m{}, y_m{}, yaw_rad{}, beam_rad{}; };
 struct SensorGeometry {
-    // Confirmed by owner: U19 0°, U20 +40°, U21 -40°.
+    // Confirmed by owner: U19 0°, U20 +45°, U21 -45°.
     // Rear axis and nominal beam widths remain assumptions to verify.
-    std::array<SensorPose,4> pose{{{0,0,0,radians(15)},
-        {0,0,radians(40),radians(15)}, {0,0,radians(-40),radians(15)},
+    std::array<SensorPose,4> pose{{{0,0,radians(kUltrasonicAxisDeg[0]),radians(15)},
+        {0,0,radians(kUltrasonicAxisDeg[1]),radians(15)}, {0,0,radians(kUltrasonicAxisDeg[2]),radians(15)},
         {0,0,sensor_pi,radians(25)}}};
     // Zero offsets and footprint are NOT measurements. Never enable skills until
     // measured layout and independent swept-volume qualification are available.

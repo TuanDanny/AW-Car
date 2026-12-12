@@ -63,6 +63,11 @@ public:
             clear();previous_seq_=x.sent_seq;return times_;
         }
         const bool valid=x.transfer_ok&&x.response_valid&&previous_valid_&&x.applied_seq==previous_seq_;
+        // Record every observed link discontinuity, even if a later exchange
+        // recovers before SkillManager ticks. A valid first response without
+        // a preceding successful transfer cannot acknowledge a known command.
+        if(!x.transfer_ok||!x.response_valid||(previous_valid_&&x.applied_seq!=previous_seq_))
+            clear();
         if(valid) times_.ack_us=x.finished_us;
         const bool zero=!x.sent.left&&!x.sent.right;
         // A previous zero command and current zero output must both be present.
