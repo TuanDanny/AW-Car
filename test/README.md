@@ -14,6 +14,9 @@ Ma trận 1.400 ca chất lượng/tuổi mẫu riêng kiểm cả pivot, biên
 đường. `test_vehicle_telemetry.py` kiểm biên hiển thị 750/800 ms độc lập với
 điều khiển và giữ mã lỗi VL. Browser gửi payload từ cùng helper telemetry
 với timestamp xác định để kiểm nội dung dashboard ngay trước/đúng/sau ba mốc.
+Ma trận recovery riêng kiểm cả hai bên tại năm ngưỡng, mẫu mất/không ECHO/yếu/
+lỗi/quá hạn, biên dưới/bằng/trên ngưỡng trước và trong xoay, cả hai mất mẫu,
+biên trước 200 mm và tự lùi với VL lỗi rồi có mẫu gần.
 
 `test_motion_primitives_sim.py`: 20 kiểm thử offline; lưới 6.561 tổ hợp ga/rẽ,
 quỹ đạo đối chiếu giải tích, giảm bước tích phân, STOP không có đuôi mũ,

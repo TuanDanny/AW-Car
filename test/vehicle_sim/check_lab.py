@@ -98,6 +98,26 @@ def run(url, output):
             wait(stopped,'STOP during search')
             page.keyboard.up('w')
             save('farther_right_stop_during_step')
+            # A missing side must not waive a valid obstacle on the other side.
+            for side, other in [('left','right'),('right','left')]:
+                reset(TIGHT, {side:True})
+                wait(lambda:state()['sensor_status']['ultrasonic'][side]['status']=='no_echo', 'side no echo')
+                s=state()
+                assert 200<s['sensors'][0]<=500 and 200<s['sensors'][2 if other=='right' else 1]<=500,s
+                press('w')
+                wait(lambda:seen('search_reverse'),'opposite near: reverse, not spin')
+                wait(lambda:phase('search_timeout'),'opposite near: bounded timeout',5)
+                assert stopped() and not seen('search_step') and not seen('search_probe')
+                release('w')
+                save('missing_'+side+'_opposite_near_blocks_spin')
+                reset(ASYMMETRIC, {side:True})
+                wait(lambda:state()['sensor_status']['ultrasonic'][side]['status']=='no_echo', 'side no echo')
+                assert state()['sensors'][2 if other=='right' else 1]>500
+                press('w')
+                wait(lambda:seen('search_step'),'opposite clear permits spin')
+                assert next(row['action'] for row in rows() if row['phase']=='search_step')==other
+                release('w')
+                save('missing_'+side+'_opposite_clear_turn')
             reset(BLOCKED,{'rear':True})
             press('w')
             wait(lambda:phase('search_settle'),'blocked search')

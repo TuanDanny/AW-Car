@@ -26,12 +26,15 @@ trước lần quét không cấp phép bước mới. Mẫu quá hạn (>250 ms
 không ECHO có thể do ngoài tầm, mất nguồn hoặc tuột dây; xe có thể va chạm.
 
 1. Xét bên chưa thử có số đo hợp lệ xa nhất trên ngưỡng. Nếu hai số bằng nhau,
-   thử trái trước. Mỗi bên được thử một lần trước khi xét lùi.
+   thử trái trước. Mỗi bên đủ điều kiện được thử tối đa một lần trước khi xét lùi.
 2. Nếu hết bên có số đo phù hợp, xét bên chưa thử không có số đo dùng được.
    HC-SR04 hiện có trạng thái không ECHO; tín hiệu yếu là chất lượng dành cho
-   nguồn mẫu có thể phân loại riêng. Vật đo được hợp lệ ở 200 mm trở xuống
-   trước hoặc ở hai bên vẫn chặn xoay; bên đang xoay có mẫu hợp lệ phải trên
-   ngưỡng. Mất mẫu bên đang xoay không tự cắt bước.
+   nguồn mẫu có thể phân loại riêng. Trước và trong mỗi bước xoay, cả U20 và
+   U21 được kiểm theo ngưỡng chung 300–700 mm: bất kỳ bên nào có số đo hợp lệ
+   bằng hoặc dưới ngưỡng đều chặn/cắt bước, kể cả bên đối diện hướng xoay.
+   Mẫu không dùng được ở một hoặc cả hai bên bị bỏ qua, không miễn kiểm bên
+   còn lại. Riêng U19 phía trước vẫn có giới hạn tối thiểu: mẫu hợp lệ <=200 mm
+   chặn/cắt xoay; điều kiện tiếp tục tiến ở trên không thay đổi.
 3. Nếu hết đường xoay, xét lùi một bước khi VL53L0X không có số đo dùng được
    hoặc mẫu mới hợp lệ lớn hơn ngưỡng đã chọn cộng 100 mm. Motion kiểm lại VL
    trong lúc lùi và cắt/chốt dừng nếu số đo hợp lệ không còn đủ khoảng cách;

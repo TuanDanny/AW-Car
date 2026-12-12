@@ -18,6 +18,6 @@ constexpr uint64_t kScanAcquireUs = 250000;
 constexpr uint64_t kSearchStepUs = 75000;
 constexpr uint64_t kReverseStepUs = 75000;
 constexpr uint64_t kGyroFreshUs = 150000;
-constexpr uint32_t kMinSpinClearanceMm = 200; // Trial clearance around the swept body.
+constexpr uint32_t kMinSpinClearanceMm = 200; // Front-only minimum; both sides use selected clearance.
 constexpr uint32_t kReverseMarginMm = 100; // Added to the selected clearance.
 } // namespace motion::reflex_timing

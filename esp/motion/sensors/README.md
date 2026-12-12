@@ -118,8 +118,10 @@ Các quy tắc dưới đây mô tả bản thử trên nhánh cảm biến.
   Web vẫn hiển thị trạng thái lỗi, không bịa số đo.
 - Giữ **Tiến** và bật **Né tránh** để dùng luồng tìm lối bên dưới. Lệnh lùi
   do người lái yêu cầu dùng ngưỡng chung và chính sách bỏ qua mẫu lỗi. Lùi
-  tự động để thoát vật cản cần mẫu VL phía sau còn mới và hợp lệ.
-- Khi bật Né tránh: xoay tại chỗ kiểm **cả hai bên**, không dùng trước/sau;
+  tự động để thoát vật cản cho phép VL không có mẫu dùng được; nếu có mẫu hợp
+  lệ thì cần mẫu mới trên ngưỡng cộng 100 mm. Trong bước lùi, mẫu hợp lệ bằng
+  hoặc dưới biên này cắt/chốt dừng; mất mẫu không tự cắt bước.
+- Khi bật Né tránh: xoay tại chỗ do người lái yêu cầu kiểm **cả hai bên**, không dùng trước/sau;
   tiến cong kiểm trước và bên rẽ; lùi cong kiểm sau và bên đuôi quét tới
   (đầu trái → đuôi phải, đầu phải → đuôi trái). Quay quanh một bánh theo tay
   dùng trước và bên rẽ. Mẫu hợp lệ ở ngưỡng hoặc thấp hơn sẽ chặn và yêu cầu
@@ -129,11 +131,15 @@ Các quy tắc dưới đây mô tả bản thử trên nhánh cảm biến.
 
 ## Bản build thử — xoay từng bước để tìm lối
 
-Motion ưu tiên bên có số đo mới xa nhất trên ngưỡng và thử bên báo không
-ECHO hoặc tín hiệu yếu khi không còn bên đo được phù hợp. Xoay dùng mẫu
-trước hợp lệ và giữ khoảng hở tối thiểu thử nghiệm 200 mm trước và hai bên.
-Nếu vẫn bí, chỉ lùi một bước khi VL phía sau có mẫu mới, hợp lệ, lớn hơn
-ngưỡng cộng 100 mm. Xe dừng, lấy mẫu lại và có thể xét lại hai bên sau lùi.
+Motion ưu tiên bên có số đo mới xa nhất trên ngưỡng, rồi xét bên không có
+mẫu dùng được. Cả khi chọn trái/phải và trong bước xoay, bất kỳ mẫu hợp lệ
+nào của U20 hoặc U21 bằng hoặc dưới ngưỡng chung 300–700 mm đều chặn/cắt xoay.
+Một bên mất mẫu không miễn kiểm bên còn lại; cả hai mất mẫu thì vẫn xét
+xoay theo các điều kiện khác. Riêng U19 hợp lệ <=200 mm chặn/cắt xoay;
+tiếp tục tiến sau dừng dùng mẫu mới >= ngưỡng +50 mm hoặc trước không có mẫu
+dùng được. Nếu vẫn bí, xét lùi một bước khi VL không có mẫu dùng được hoặc
+có mẫu mới hợp lệ > ngưỡng +100 mm. Xe dừng, đo lại và có thể xét lại hai bên.
+Đây là fail-open thử nghiệm, không chứng minh có đủ khoảng hở thực tế.
 Nếu chưa có hướng phù hợp mà người lái vẫn giữ Tiến, Motion tiếp tục đo
 trong ngân sách 3 giây. Hết ngân sách thì dừng cho tới lượt nhấn mới.
 
@@ -184,9 +190,9 @@ trace từng pha nằm trong `build/front-avoidance/summary.json` sau khi chạy
 
 | Tình huống cần thử | Điều kiện đạt |
 | --- | --- |
-| Lối chỉ xuất hiện giữa hai lần đo hoặc nằm ở góc khuất | Giữ dừng nếu chưa xác nhận đủ khoảng hở cho cả thân xe quét qua. Không suy ra lối trống từ các vùng cảm biến chưa nhìn thấy. |
+| Lối chỉ xuất hiện giữa hai lần đo hoặc nằm ở góc khuất | Khi thử xe thật, người thử phải xác nhận đủ khoảng hở cho cả thân xe quét qua. Firmware fail-open không chứng minh lối trống ở vùng chưa nhìn thấy. |
 | Mất ECHO, ECHO kẹt, laser lỗi hoặc đọc nhầm sang đầu siêu âm khác | Chính sách hiện tại bỏ qua mẫu lỗi và quá hạn; phải kiểm thực tế vì không thể chứng minh đường trống từ các mẫu này. |
-| Mẫu xa đến đúng lúc dừng quay | Cắt lệnh quay ngay khi có dấu hiệu thấy lối. Chỉ quyết định đi từ mẫu **bắt đầu đo sau khi xe đã đứng hẳn**, ở hướng mới. Timestamp công bố mẫu sau lúc dừng chưa chứng minh phép đo bắt đầu sau lúc dừng. |
+| Mẫu xa đến đúng lúc dừng quay | Cắt lệnh quay khi phía trước mở theo chính sách; sau settle, mẫu hợp lệ dùng để cho tiến phải **bắt đầu đo sau khi xe đã đứng hẳn**. Mẫu không dùng được vẫn bị bỏ qua sau lượt đo có giới hạn. Timestamp công bố sau lúc dừng chưa chứng minh phép đo bắt đầu sau lúc dừng. |
 | Thấy lối rồi lối bị che, số đo dao động quanh ngưỡng hoặc hai bên bằng nhau | Giữ dừng nếu lượt đo lại không xác nhận được hướng đi. |
 | Driver đã tắt nhưng xe còn xoay, lệch tâm hoặc kẹt một bên bánh | Đo dư góc và độ xê dịch thực tế sau khi cắt PWM. ACK duty 0 chỉ là xác nhận điện tử. |
 | STOP, nhả nút, mất Wi‑Fi/SPI, reset, sụt nguồn hoặc đổi ngưỡng giữa lượt | Hủy lượt trong giới hạn đã thử. Gói cũ hoặc kết nối lại không tự kích hoạt quay. Hết thời gian mà chưa có lối thì giữ dừng. |

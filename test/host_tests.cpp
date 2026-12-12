@@ -343,7 +343,10 @@ void search_requires_fresh_acquisition() {
                 else rear = fault;
                 // Front must first trigger a stopped recovery; for a side
                 // probe, leave enough valid front clearance to spin.
-                if (sensor == 1 || sensor == 2) readings[0] = range(350, at);
+                if (sensor == 1 || sensor == 2) {
+                    readings[0] = range(350, at);
+                    readings[3-sensor] = range(900, at);
+                }
                 return tick(at, readings, rear);
             };
             CHECK(tick(100, tight(100), range(600, 100)) == Action::Neutral);
@@ -355,7 +358,7 @@ void search_requires_fresh_acquisition() {
                 } else CHECK(poll(360) == Action::Backward);
             } else {
                 for (auto at : {360, 460, 560}) CHECK(poll(at) == Action::Neutral);
-                CHECK(poll(610) == (sensor == 0 ? Action::Forward : sensor == 1 ? Action::Left : Action::Right));
+                CHECK(poll(610) == (sensor == 0 ? Action::Forward : sensor == 1 ? Action::Right : Action::Left));
             }
         }
     }
@@ -369,13 +372,14 @@ void search_requires_fresh_acquisition() {
                 if (sensor < 3) {
                     readings[0] = range(350, at);
                     readings[sensor] = {150, at*1000, quality};
+                    readings[3-sensor] = range(900, at);
                 } else rear = {150, at*1000, quality};
                 return tick(at, readings, rear);
             };
             CHECK(tick(100, tight(100), range(600, 100)) == Action::Neutral);
             CHECK(poll(110) == Action::Neutral);
             CHECK(poll(210) == Action::Neutral);
-            const auto expected = sensor == 1 ? Action::Left : sensor == 2 ? Action::Right : Action::Backward;
+            const auto expected = sensor == 1 ? Action::Right : sensor == 2 ? Action::Left : Action::Backward;
             CHECK(poll(360) == expected);
             CHECK(poll(365) == expected);
             auto near = tight(370);
@@ -393,6 +397,7 @@ void search_requires_fresh_acquisition() {
                 auto readings = tight(at);
                 readings[0] = range(350, at);
                 readings[side] = range(900, at);
+                readings[3-side] = range(800, at);
                 return readings;
             };
             for (auto at : {100, 110, 210}) CHECK(tick(at, clear_side(at), range(600, at)) == Action::Neutral);
@@ -401,10 +406,123 @@ void search_requires_fresh_acquisition() {
             auto failed_side = clear_side(365);
             failed_side[side] = {150, 365000, quality};
             CHECK(tick(365, failed_side, range(600, 365)) == turn);
-            failed_side[3-side] = range(200, 370);
+            failed_side[3-side] = range(500, 370);
             CHECK(tick(370, failed_side, range(600, 370)) == Action::Neutral);
         }
     }
+}
+
+void recovery_both_side_thresholds() {
+    using motion::FrontAvoidance;
+    using motion::RangeQuality;
+    using motion::SearchSensors;
+    using motion::UltrasonicRange;
+    using motion::UltrasonicRanges;
+    using simple::Action;
+    using Phase = FrontAvoidance::Phase;
+    constexpr uint64_t start = 1000000, survey = start + 260000, decision = survey + 250000;
+    unsigned cases = 0;
+    for (uint16_t limit : {300, 400, 500, 600, 700}) {
+        const auto good = [](uint32_t mm, uint64_t now) { return UltrasonicRange{mm, now}; };
+        const auto bad = [&](unsigned kind, uint64_t now) -> UltrasonicRange {
+            if (kind == 0) return {};
+            if (kind == 4) return good(20, now - 250001);
+            return {20, now, static_cast<RangeQuality>(kind)};
+        };
+        const auto clear = [&](uint64_t now) -> UltrasonicRanges {
+            return {good(limit, now), good(limit+100, now), good(limit+100, now)};
+        };
+        const auto tick = [&](FrontAvoidance& a, uint64_t now, UltrasonicRanges r, UltrasonicRange rear) {
+            CHECK(a.renew(now, 64));
+            return a.update(now, r, true, now, SearchSensors{rear, now, now-100000, r, rear}, limit);
+        };
+        const auto begin = [&](FrontAvoidance& a) {
+            for (auto now : {start, start+10000, start+110000, survey, survey+100000, survey+200000}) {
+                auto r = clear(now);
+                // Keep acquisitions pre-survey so selection waits for the deadline.
+                r[0].at_us = survey > now ? now : survey-1;
+                CHECK(tick(a, now, r, good(limit+100, now)) == Action::Neutral);
+            }
+        };
+        for (unsigned side : {1U, 2U}) for (unsigned kind = 0; kind < 5; ++kind) {
+            const unsigned other = 3-side;
+            const Action turn = side == 1 ? Action::Left : Action::Right;
+            const Action opposite = side == 1 ? Action::Right : Action::Left;
+            for (int offset : {-1, 0, 1}) {
+                const uint32_t mm = uint32_t(int(limit)+offset);
+                // Initial choice: one side unusable, other measured at the boundary.
+                FrontAvoidance a; begin(a);
+                auto r = clear(decision); r[side] = bad(kind, decision); r[other] = good(mm, decision);
+                CHECK(tick(a, decision, r, good(limit+100, decision)) == (offset > 0 ? opposite : Action::Neutral));
+                CHECK(a.phase() == (offset > 0 ? Phase::SearchStep : Phase::SearchSettle));
+                ++cases;
+                // Active measured step, then the TURN side fails and opposite changes.
+                FrontAvoidance b; begin(b);
+                r = clear(decision); r[side] = good(limit+200, decision);
+                CHECK(tick(b, decision, r, good(limit+100, decision)) == turn);
+                r = clear(decision+5000); r[side] = bad(kind, decision+5000); r[other] = good(mm, decision+5000);
+                CHECK(tick(b, decision+5000, r, good(limit+100, decision+5000)) == (offset > 0 ? turn : Action::Neutral));
+                ++cases;
+                // Active measured step, opposite fails and the TURN side changes.
+                FrontAvoidance c; begin(c);
+                r = clear(decision); r[side] = good(limit+200, decision);
+                CHECK(tick(c, decision, r, good(limit+100, decision)) == turn);
+                r = clear(decision+5000); r[other] = bad(kind, decision+5000); r[side] = good(mm, decision+5000);
+                CHECK(tick(c, decision+5000, r, good(limit+100, decision+5000)) == (offset > 0 ? turn : Action::Neutral));
+                ++cases;
+            }
+            // Both sides unusable; probe left first and keep probing until the
+            // step deadline or a usable obstacle appears on either side.
+            FrontAvoidance a; begin(a);
+            auto r = clear(decision); r[1] = bad(kind, decision); r[2] = bad(kind, decision);
+            CHECK(tick(a, decision, r, good(limit+100, decision)) == Action::Left);
+            CHECK(a.phase() == Phase::SearchProbe);
+            r = clear(decision+1000); r[1] = bad(kind, decision+1000); r[2] = bad(kind, decision+1000);
+            CHECK(tick(a, decision+1000, r, good(limit+100, decision+1000)) == Action::Left);
+            // A valid near sample on either side (including opposite) cuts a probe.
+            r = clear(decision+5000); r[other] = bad(kind, decision+5000); r[side] = good(limit, decision+5000);
+            CHECK(tick(a, decision+5000, r, good(limit+100, decision+5000)) == Action::Neutral);
+            ++cases;
+            // Blocked spin may still reverse if VL is unusable; valid rear limit cuts it.
+            FrontAvoidance b; begin(b);
+            r = clear(decision); r[side] = bad(kind, decision); r[other] = good(limit, decision);
+            CHECK(tick(b, decision, r, bad(kind, decision)) == Action::Backward);
+            r = clear(decision+5000); r[other] = good(limit, decision+5000);
+            CHECK(tick(b, decision+5000, r, good(limit+100, decision+5000)) == Action::Neutral);
+            CHECK(b.phase() == Phase::SearchBlocked);
+            ++cases;
+        }
+        // A right probe is reachable after the left probe and a new stopped
+        // survey; check the same guard in that phase with the turn side absent.
+        for (unsigned kind = 0; kind < 5; ++kind) {
+            FrontAvoidance a; begin(a);
+            const auto poll = [&](uint64_t now) {
+                auto r = clear(now); r[1] = bad(kind, now); r[2] = bad(kind, now);
+                if (now >= decision+330000 && now < decision+580000)
+                    r[0].at_us = decision+329999; // wait for a new survey
+                return tick(a, now, r, good(limit+100, now));
+            };
+            CHECK(poll(decision) == Action::Left);
+            CHECK(poll(decision+75000) == Action::Neutral);
+            for (auto delta : {80000U, 180000U, 330000U, 430000U, 530000U})
+                CHECK(poll(decision+delta) == Action::Neutral);
+            const auto right = decision+580000;
+            CHECK(poll(right) == Action::Right);
+            CHECK(a.phase() == Phase::SearchProbe);
+            CHECK(poll(right+1000) == Action::Right);
+            auto r = clear(right+5000); r[2] = bad(kind, right+5000); r[1] = good(limit, right+5000);
+            CHECK(tick(a, right+5000, r, good(limit+100, right+5000)) == Action::Neutral);
+            ++cases;
+        }
+        // Front-only minimum is inclusive, independent of the side threshold.
+        for (uint32_t front : {199U, 200U, 201U}) {
+            FrontAvoidance a; begin(a);
+            auto r = clear(decision); r[0] = good(front, decision);
+            CHECK(tick(a, decision, r, good(limit+100, decision)) == (front > 200 ? Action::Left : Action::Neutral));
+            ++cases;
+        }
+    }
+    std::printf("PASS recovery both-side threshold matrix: %u cases\n", cases);
 }
 
 void directional_guards() {
@@ -639,4 +757,4 @@ void log_ring() {
     batch=ring.read(20,records,3);CHECK(batch.count==1 && std::strlen(records[0].text)==255);
 }
 }
-int main() { codec();control();primitive_codec();pid();ai_default_duration();maintenance();network_policy();front_avoidance();search_requires_fresh_acquisition();directional_guards();rear_vl_failure_policy();sonar_no_echo_policy();sensor_action_matrix();ultrasonic_schedule();log_ring();std::printf("PASS native assertions=%u seed=731 SPI_random=12000 UART_frames=1024 PID=disabled_on_firmware\n",assertions); }
+int main() { codec();control();primitive_codec();pid();ai_default_duration();maintenance();network_policy();front_avoidance();search_requires_fresh_acquisition();recovery_both_side_thresholds();directional_guards();rear_vl_failure_policy();sonar_no_echo_policy();sensor_action_matrix();ultrasonic_schedule();log_ring();std::printf("PASS native assertions=%u seed=731 SPI_random=12000 UART_frames=1024 PID=disabled_on_firmware\n",assertions); }

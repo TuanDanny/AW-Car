@@ -18,9 +18,14 @@ bool front_released(const UltrasonicRange& sample, uint64_t now, uint64_t since,
            !measured(sample, now);
 }
 
-bool can_spin(const UltrasonicRanges& observations, uint64_t now) {
-    for (const auto& sample : observations) {
-        if (measured(sample, now) && sample.mm <= kMinSpinClearanceMm) return false;
+bool can_spin(const UltrasonicRanges& observations, uint64_t now, uint16_t clearance) {
+    // The front has a separate minimum; BOTH sides use the selected clearance
+    // regardless of which side is being tried or whether the other is usable.
+    const auto& front = observations[0];
+    if (measured(front, now) && front.mm <= kMinSpinClearanceMm) return false;
+    for (unsigned side = 1; side <= 2; ++side) {
+        const auto& sample = observations[side];
+        if (measured(sample, now) && sample.mm <= clearance) return false;
     }
     return true;
 }
@@ -79,10 +84,8 @@ simple::Action FrontAvoidance::update_search(uint64_t now, bool zero_ack, uint64
         return Action::Neutral;
     }
     if (phase_ == Phase::SearchStep || phase_ == Phase::SearchProbe) {
-        const auto& side = observations[turn_ == Action::Left ? 1 : 2];
-        const bool side_allowed = !measured(side, now) || side.mm > clearance;
         const bool front_opened = front_released(front, now, step_since_us_, clearance);
-        if (gyro_fresh && can_spin(observations, now) && side_allowed && !front_opened &&
+        if (gyro_fresh && can_spin(observations, now, clearance) && !front_opened &&
             now - step_since_us_ < kSearchStepUs) return turn_;
         begin_scan();
         return Action::Neutral;
@@ -108,7 +111,7 @@ simple::Action FrontAvoidance::update_search(uint64_t now, bool zero_ack, uint64
         return Action::Forward;
     }
 
-    if (can_spin(observations, now)) {
+    if (can_spin(observations, now, clearance)) {
         const auto choice = choose_turn(observations, tried_sides_, now, scan_since_us_, clearance);
         if (choice.side && kSearchUs - elapsed >= kSearchStepUs) {
             tried_sides_ |= uint8_t(1U << choice.side);

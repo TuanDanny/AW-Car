@@ -49,8 +49,11 @@ giả lập chất lượng, driver HC-SR04 thật chưa đo cường độ tín
 Xem [reflex README](../../esp/motion/main/reflex/README.md). Khi bật Né tránh:
 Tiến bị chặn ở ngưỡng, dừng chờ ACK 0/gyro yên >=250 ms, thu mẫu mới rồi chọn
 bên hợp lệ xa nhất trên ngưỡng, tiếp đến bên không có số đo dùng được nếu cần.
+Trước và trong bước xoay, bất kỳ mẫu hợp lệ ở một trong hai bên <= ngưỡng
+chung đều chặn/cắt xoay, dù bên kia mất mẫu; riêng trước hợp lệ <=200 mm
+cũng chặn/cắt xoay. Mẫu không dùng được bị bỏ qua theo chính sách thử nghiệm.
 Mỗi bước xoay <=75 ms theo yêu cầu phần mềm, bỏ đề-pa, đánh giá lại sau dừng.
-Mỗi bên thử một lần trước khi xét tự lùi; tổng lượt tìm đường <=3 s.
+Mỗi bên đủ điều kiện thử tối đa một lần trước khi xét tự lùi; tổng lượt tìm đường <=3 s.
 Sau settle và thu mẫu có giới hạn, cho phép Tiến nếu trước không có số đo
 dùng được hoặc mẫu mới hợp lệ >= ngưỡng +50 mm. Tự lùi nếu VL không dùng được
 hoặc mẫu mới hợp lệ > ngưỡng +100 mm; mẫu hợp lệ <= biên này vẫn cắt bước.
@@ -78,6 +81,7 @@ Chỉ chạy vào phòng thử riêng, không cùng dashboard người khác: sc
 xe/vật cản và chiếm WebSocket. Dùng `--port 8798` cho server và URL tương ứng
 nếu 8788 đang chạy. Script tạo các cảnh trống, trước có vật và hai bên xa
 khác nhau (cả trái/phải), trước chuyển no_echo, hai bên chặn/hết thời gian,
+mất mẫu từng bên khi bên còn lại gần hoặc xa ngưỡng,
 tự lùi với VL mất mẫu hoặc chuyển lỗi, ma trận lỗi bốn kênh, mất ACK, mất heartbeat,
 nhả nút/STOP giữa bước, mất WS,
 và tám hướng lái với Né tránh bật/tắt. Điều khiển qua dashboard thật, lấy

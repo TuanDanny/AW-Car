@@ -65,7 +65,8 @@ Khi tiến, lịch U19 → U20 → U19 → U21 đưa chu kỳ đo phía trước
 130 ms. Khi tìm lối, trở về lịch đều ba kênh. Mẫu trước hợp lệ ở ngưỡng
 đã chọn trở xuống kích hoạt dừng và tìm lối. Motion đợi ACK PWM 0, gyro báo
 yên và mẫu mới trước mỗi bước. Nếu phía trước có mẫu mới đạt ngưỡng cộng
-50 mm, xe tiếp tục tiến. Xem [luồng tìm lối và điều kiện lùi](reflex/README.md).
+50 mm hoặc không có mẫu trước dùng được, xe tiếp tục tiến sau lượt đo có
+giới hạn. Xem [luồng tìm lối và điều kiện lùi](reflex/README.md).
 
 Nhả nút, STOP, mất kết nối hoặc quá 250 ms không nhận lệnh giữ sẽ hủy lượt
 né. Nếu đang tiến hoặc né mà 50 ms không có ACK SPI hợp lệ, Motion cắt lệnh
@@ -77,15 +78,18 @@ mất kết nối hoặc quá hạn được bỏ qua theo lựa chọn người
 rằng phía sau trống. Lùi có bảo vệ dùng ga và đề-pa như lái tay. Khi tắt Né tránh,
 Manual giữ ga và đề-pa bình thường cho cả bốn hướng.
 
-Trong xoay tại chỗ có bảo vệ, lịch siêu âm luân phiên trái/phải với khoảng
+Trong xoay tại chỗ do người lái yêu cầu có bảo vệ, lịch siêu âm luân phiên trái/phải với khoảng
 65 ms mỗi lượt; siêu âm trước không được cập nhật trong suốt lượt xoay. Khi
 thoát xoay, lịch trở lại bình thường. Khi đổi động tác, mẫu hợp lệ hơn 100 ms
 có thể khiến xe chờ mẫu mới; mẫu không dùng được sẽ được bỏ qua theo chính sách
 trên. STOP, nhả nút, mất lệnh và mất ACK FPGA vẫn có hiệu lực.
 
-Motion ưu tiên xoay về bên có số đo xa nhất trên ngưỡng, rồi thử bên có
-mẫu mới báo không ECHO hoặc tín hiệu yếu. Nếu còn bí, Motion chỉ tự lùi một
-bước khi VL phía sau đo hợp lệ trên ngưỡng cộng 100 mm. Sau đó xe dừng và
+Motion ưu tiên xoay về bên có số đo mới xa nhất trên ngưỡng, rồi thử bên
+không có mẫu dùng được. Cả hai bên phải không có mẫu hợp lệ <= ngưỡng chung
+trước và trong bước xoay, kể cả bên đối diện; mẫu trước hợp lệ <=200 mm cũng
+chặn/cắt xoay. Nếu còn bí, Motion xét tự lùi một bước khi VL không có mẫu dùng
+được hoặc mẫu mới hợp lệ trên ngưỡng cộng 100 mm. Trong bước lùi, mẫu hợp lệ
+<= biên này cắt/chốt dừng. Sau đó xe dừng và
 đo lại. Mỗi bước dùng duty thanh ga, bỏ đề-pa và có mốc cắt 75 ms. Lượt tìm
 lối có tối đa 3 giây, bao gồm thời gian chờ và đo. Trong lúc còn ngân sách,
 Motion đứng đo tiếp nếu chưa có hướng phù hợp.

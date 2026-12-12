@@ -207,7 +207,7 @@ def verified_action_switch(native):
 def verified_search(native):
     step_phases = {"search_step", "search_probe", "search_reverse"}
     # Use an actual rear obstacle for the cases that isolate turn selection.
-    base = Scenario("largest_left_first", obstructed=(400, 900, 350), rear_mm=600)
+    base = Scenario("largest_left_first", obstructed=(400, 900, 700), rear_mm=600)
     _, reference = simulate(native, base, 4000)
     entered = first_command(reference, lambda row: row[1] == "search_settle")[0]
     spin = first_command(reference, lambda row: row[1] == "search_step")[0]
@@ -217,17 +217,19 @@ def verified_search(native):
     probe_left, probe_right = ("search_probe", "left"), ("search_probe", "right")
     reverse = ("search_reverse", "backward")
     cases = [
-        (base, "search_timeout", [turn_left]),
+        (base, "search_timeout", [turn_left, turn_right]),
         (replace(base, name="largest_right_first", obstructed=(400, 700, 950)), "search_timeout", [turn_right, turn_left]),
         (replace(base, name="equal_prefers_left_once", obstructed=(400, 900, 900)), "search_timeout", [turn_left, turn_right]),
         (replace(base, name="measured_then_no_echo", obstructed=(400, 900, 0)), "search_timeout", [turn_left, probe_right]),
         (replace(base, name="left_no_echo_then_probes", obstructed=(400, 0, 900)), "search_timeout", [turn_right, probe_left]),
         (replace(base, name="no_echo_both_candidates", obstructed=(400, 0, 0)), "search_timeout", [probe_left, probe_right]),
-        (replace(base, name="no_echo_only_candidate", obstructed=(400, 0, 350)), "search_timeout", [probe_left]),
+        (replace(base, name="no_echo_left_opposite_near", obstructed=(400, 0, 499)), "search_timeout", []),
+        (replace(base, name="no_echo_right_opposite_equal", obstructed=(400, 500, 0)), "search_timeout", []),
+        (replace(base, name="measured_opposite_equal", obstructed=(400, 900, 500)), "search_timeout", []),
         (replace(base, name="spin_then_probe_then_reverse", obstructed=(400, 900, 0), rear_mm=900),
          "search_timeout", [turn_left, probe_right, reverse, turn_left, probe_right]),
         (replace(base, name="side_opens_while_held", obstructed=(400, 350, 350), recovery_at=1550,
-                 recovered_ranges=(400, 900, 350)), "search_timeout", [turn_left]),
+                 recovered_ranges=(400, 900, 700)), "search_timeout", [turn_left, turn_right]),
         (replace(base, name="both_blocked_no_rear", obstructed=(400, 400, 400), rear_mm=0), "search_timeout", [reverse]),
         (replace(base, name="rear_at_limit", obstructed=(400, 400, 400), rear_mm=600), "search_timeout", []),
         (replace(base, name="rear_just_above_limit", obstructed=(400, 400, 400), rear_mm=601), "search_timeout", [reverse]),
@@ -244,7 +246,7 @@ def verified_search(native):
         (replace(base, name="release_during_step", release_at=powered + 12), "idle", [turn_left]),
         (replace(base, name="lease_lost_during_recovery", disconnect_at=spin + 30), "lease_expired", [turn_left]),
         (replace(base, name="spi_ack_lost_during_step", ack_gap=(powered + 8, stopped + 100)), "ack_lost", [turn_left]),
-        (replace(base, name="full_duty_without_boost", duty=100), "search_timeout", [turn_left]),
+        (replace(base, name="full_duty_without_boost", duty=100), "search_timeout", [turn_left, turn_right]),
     ]
     results = []
     for case, final_phase, expected_steps in cases:
