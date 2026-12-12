@@ -34,8 +34,11 @@ quãng đường khi host bị treo. Không dùng kết quả làm số đo kho�
 
 Siêu âm lấy lịch ưu tiên C++ (đều 3 kênh, ưu tiên trước khi tiến, ưu tiên hai
 bên khi quay), slot khoảng 66 ms, thời gian bay theo 343 m/s hoặc timeout 30 ms.
-Timestamp là lúc bắt đầu đo; công bố khi ECHO kết thúc. ToF có lịch riêng, giả
-định 33 ms đo + 100 ms nghỉ, giới hạn tia 1,2 m; gyro giả lập mỗi 100 ms và
+Timestamp bắt đầu đo dùng cho điều khiển (<=250 ms cho cả sonar/VL).
+Sonar hiển thị đến 750 ms từ lúc bắt đầu đo; VL hiển thị đến 800 ms từ lúc
+công bố mẫu (sampled_us, thời điểm tick thực sự publish). Các mốc đều bao gồm
+đúng giới hạn; VL lỗi giữ mã lỗi, chỉ mẫu status 0 chuyển stale. ToF có lịch
+riêng, giả định 33 ms đo + 100 ms nghỉ, giới hạn tia 1,2 m; gyro giả lập mỗi 100 ms và
 hai mẫu yaw-rate yên liên tiếp. Host timer có jitter, không phải lịch ESP32.
 Tia ngoài tầm không trả khoảng cách cực đại giả. Mất ECHO HC-SR04 khác VL lỗi;
 stale/lỗi không có số đo hợp lệ trên dashboard. Trường WeakSignal chỉ là
@@ -45,14 +48,17 @@ giả lập chất lượng, driver HC-SR04 thật chưa đo cường độ tín
 
 Xem [reflex README](../../esp/motion/main/reflex/README.md). Khi bật Né tránh:
 Tiến bị chặn ở ngưỡng, dừng chờ ACK 0/gyro yên >=250 ms, thu mẫu mới rồi chọn
-bên hợp lệ xa nhất trên ngưỡng, tiếp đến bên báo no_echo/weak mới nếu cần.
+bên hợp lệ xa nhất trên ngưỡng, tiếp đến bên không có số đo dùng được nếu cần.
 Mỗi bước xoay <=75 ms theo yêu cầu phần mềm, bỏ đề-pa, đánh giá lại sau dừng.
 Mỗi bên thử một lần trước khi xét tự lùi; tổng lượt tìm đường <=3 s.
-Khi phía trước báo no_echo/weak **mới sau dừng**, cho phép Tiến theo chính sách
-thử nghiệm; không suy rằng đường trống. Lỗi chung/stale/mất mẫu không giải
-phóng lượt tìm đường. Tự lùi chỉ khi VL mới hợp lệ > ngưỡng +100 mm, kiểm lại
-trong bước lùi. Lùi/tiến/rẽ do người lái yêu cầu vẫn dùng guard_sample hiện
-hành: bỏ qua mẫu lỗi/thiếu/quá hạn, chặn mẫu hợp lệ <= ngưỡng theo hướng liên quan.
+Sau settle và thu mẫu có giới hạn, cho phép Tiến nếu trước không có số đo
+dùng được hoặc mẫu mới hợp lệ >= ngưỡng +50 mm. Tự lùi nếu VL không dùng được
+hoặc mẫu mới hợp lệ > ngưỡng +100 mm; mẫu hợp lệ <= biên này vẫn cắt bước.
+Lùi/tiến/rẽ do người lái yêu cầu vẫn dùng guard_sample hiện hành: bỏ qua mẫu
+lỗi/thiếu/yếu/không ECHO/quá hạn, chặn mẫu hợp lệ <= ngưỡng theo hướng liên quan.
+Không ECHO có thể là mất nguồn hoặc tuột dây. Xe có thể va chạm; không coi
+fail-open là bảo vệ va chạm. Mô phỏng có ca phản chứng giữ nguyên vật và làm
+mất mẫu trước: ghi collision_seen như nguy cơ dự kiến, không tính vào PASS né vật.
 Tắt Né tránh không thay đổi Manual. STOP/nhả/mất kết nối/lease/ACK vẫn ưu tiên.
 
 AI và sáu Motion Skills không thay đổi trong lượt này. Khi Manual được chấp
@@ -72,7 +78,8 @@ Chỉ chạy vào phòng thử riêng, không cùng dashboard người khác: sc
 xe/vật cản và chiếm WebSocket. Dùng `--port 8798` cho server và URL tương ứng
 nếu 8788 đang chạy. Script tạo các cảnh trống, trước có vật và hai bên xa
 khác nhau (cả trái/phải), trước chuyển no_echo, hai bên chặn/hết thời gian,
-tự lùi rồi VL lỗi, mất ACK, mất heartbeat, nhả nút/STOP giữa bước, mất WS,
+tự lùi với VL mất mẫu hoặc chuyển lỗi, ma trận lỗi bốn kênh, mất ACK, mất heartbeat,
+nhả nút/STOP giữa bước, mất WS,
 và tám hướng lái với Né tránh bật/tắt. Điều khiển qua dashboard thật, lấy
 log qua HTTP, không điều khiển board. CSV/summary trong `build/vehicle-sim-test/`.
 Hồi quy thời gian xác định riêng: `python utils/front_avoidance_sim.py`;
@@ -81,7 +88,9 @@ dashboard chuẩn: `python utils/simulator.py --port 8783` rồi
 
 API thử nghiệm: POST /api/settings với `{"faults":{"front":true}}` cho no_echo;
 các kênh sonar nhận "weak", "unavailable", "stale" để phân biệt lỗi. "stale"
-giữ mẫu cũ không công bố mẫu mới. "rear":true là VL invalid, "spi":true mất
+giữ mẫu cũ không công bố mẫu mới. VL true mô phỏng không ACK (-3), weak mã 2,
+unavailable mô phỏng lỗi đọc (-5); tia ngoài tầm dùng mã invalid đại diện 255,
+không mô phỏng nguyên nhân vật lý hoặc thời gian retry I2C 1 s. "spi":true mất
 ACK, "hold":true bỏ drive ở điểm sau parse WebSocket/trước mailbox. Tắt lỗi
 bằng false. Hold drop không mô phỏng TCP/Wi-Fi thật. Reply thử nghiệm chỉ
 xác nhận đã nhận ở host; không phải PWM ACK.
@@ -90,6 +99,10 @@ Log CSV mỗi khoảng 50 ms và khi có input/đổi pha, tối đa 12.000 dòn
 command_event/serial, input, receive_us, max_drive_gap_us, timestamp và
 quality từng range, pha, PWM, driver, ACK PWM/seq/age, số lỗi SPI, pose và
 collision_seen. Mốc host monotonic; có thể gộp nhiều sự kiện cùng tick.
+`*_mm` là giá trị hiển thị (rỗng khi không hợp lệ), `*_raw_mm` là mẫu lưu thô,
+`*_at_us` bắt đầu, `*_sampled_us` công bố, `*_control_valid` cho điều khiển;
+`rear_status_code` là mã dashboard. Test thời hạn chính xác đến microsecond
+kiểm logic telemetry; browser/host có jitter, không chứng minh nhịp ESP32.
 Trong lượt thử 12/12/2026 trên localhost, giữ 6 s đạt, gap lớn nhất 126 ms.
 Chặn heartbeat tái hiện lease_expired sau 252 ms, SPI errors không tăng.
 Mất ACK cho ack_lost với tuổi ACK 61 ms ở tick host; không đo được thời gian

@@ -206,7 +206,8 @@ def verified_action_switch(native):
 
 def verified_search(native):
     step_phases = {"search_step", "search_probe", "search_reverse"}
-    base = Scenario("largest_left_first", obstructed=(400, 900, 350))
+    # Use an actual rear obstacle for the cases that isolate turn selection.
+    base = Scenario("largest_left_first", obstructed=(400, 900, 350), rear_mm=600)
     _, reference = simulate(native, base, 4000)
     entered = first_command(reference, lambda row: row[1] == "search_settle")[0]
     spin = first_command(reference, lambda row: row[1] == "search_step")[0]
@@ -227,16 +228,17 @@ def verified_search(native):
          "search_timeout", [turn_left, probe_right, reverse, turn_left, probe_right]),
         (replace(base, name="side_opens_while_held", obstructed=(400, 350, 350), recovery_at=1550,
                  recovered_ranges=(400, 900, 350)), "search_timeout", [turn_left]),
-        (replace(base, name="both_blocked_no_rear", obstructed=(400, 400, 400)), "search_timeout", []),
+        (replace(base, name="both_blocked_no_rear", obstructed=(400, 400, 400), rear_mm=0), "search_timeout", [reverse]),
         (replace(base, name="rear_at_limit", obstructed=(400, 400, 400), rear_mm=600), "search_timeout", []),
         (replace(base, name="rear_just_above_limit", obstructed=(400, 400, 400), rear_mm=601), "search_timeout", [reverse]),
-        (replace(base, name="rear_stale", obstructed=(400, 400, 400), rear_mm=900, rear_freeze_at=501), "search_timeout", []),
+        (replace(base, name="rear_stale", obstructed=(400, 400, 400), rear_mm=900, rear_freeze_at=501), "search_timeout", [reverse]),
         (replace(base, name="rear_only_reverse_once", obstructed=(400, 400, 400), rear_mm=900), "search_timeout", [reverse]),
         (replace(base, name="front_too_close_reverse_then_open", obstructed=(180, 900, 900), rear_mm=900, recovery_at=1200),
          "forward", [reverse]),
         (replace(base, name="too_close_opposite_corner", obstructed=(400, 900, 200), rear_mm=900), "search_timeout", [reverse]),
         (replace(base, name="settle_then_open", recovery_at=spin + 10), "forward", [turn_left]),
         (replace(base, name="no_echo_front_after_spin", no_echo_after=spin + 10), "forward", [turn_left]),
+        (replace(base, name="stale_front_after_spin", freeze_after=spin + 10), "forward", [turn_left]),
         (replace(base, name="gyro_stale_after_spin", gyro_fails_at=spin + 10), "search_timeout", [turn_left]),
         (replace(base, name="never_settles_after_spin", search_coast_ms=3100), "search_timeout", [turn_left]),
         (replace(base, name="release_during_step", release_at=powered + 12), "idle", [turn_left]),

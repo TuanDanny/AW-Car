@@ -10,23 +10,15 @@ bool measured(const UltrasonicRange& sample, uint64_t now, uint64_t since = 0) {
            FrontAvoidance::fresh(sample, now);
 }
 
-bool may_probe(const UltrasonicRange& sample, uint64_t now, uint64_t since) {
-    return (sample.quality == RangeQuality::NoEcho || sample.quality == RangeQuality::WeakSignal) &&
-           sample.at_us && sample.at_us >= since && sample.at_us <= now &&
-           now - sample.at_us <= kRangeFreshUs;
-}
-
-// Trial policy: a NEW explicit no-echo/weak observation can release the
-// forward guard after a stopped survey. It is not proof of clearance.
-// Generic errors, absent and stale samples cannot release a recovery.
+// Trial policy: all unusable observations are ignored, not measured clearance.
+// A usable pre-survey sample still cannot authorize a new recovery step.
 bool front_released(const UltrasonicRange& sample, uint64_t now, uint64_t since,
                     uint16_t clearance) {
     return (measured(sample, now, since) && sample.mm >= clearance + kResumeMarginMm) ||
-           may_probe(sample, now, since);
+           !measured(sample, now);
 }
 
 bool can_spin(const UltrasonicRanges& observations, uint64_t now) {
-    if (!measured(observations[0], now)) return false;
     for (const auto& sample : observations) {
         if (measured(sample, now) && sample.mm <= kMinSpinClearanceMm) return false;
     }
@@ -46,7 +38,7 @@ TurnChoice choose_turn(const UltrasonicRanges& observations, uint8_t tried,
         const auto& sample = observations[side];
         if (measured(sample, now, since) && sample.mm > clearance) {
             if (!measured_side || sample.mm > observations[measured_side].mm) measured_side = side;
-        } else if (!probe_side && may_probe(sample, now, since)) {
+        } else if (!probe_side && !measured(sample, now)) {
             probe_side = side;
         }
     }
@@ -77,7 +69,7 @@ simple::Action FrontAvoidance::update_search(uint64_t now, bool zero_ack, uint64
     const uint32_t reverse_clearance = clearance + kReverseMarginMm;
 
     if (phase_ == Phase::SearchReverse) {
-        if (!measured(rear, now) || rear.mm <= reverse_clearance) {
+        if (measured(rear, now) && rear.mm <= reverse_clearance) {
             blocked_ranges_ = Rear;
             phase_ = Phase::SearchBlocked;
             return Action::Neutral;
@@ -88,8 +80,7 @@ simple::Action FrontAvoidance::update_search(uint64_t now, bool zero_ack, uint64
     }
     if (phase_ == Phase::SearchStep || phase_ == Phase::SearchProbe) {
         const auto& side = observations[turn_ == Action::Left ? 1 : 2];
-        const bool side_allowed = measured(side, now) ? side.mm > clearance :
-            phase_ == Phase::SearchProbe && may_probe(side, now, scan_since_us_);
+        const bool side_allowed = !measured(side, now) || side.mm > clearance;
         const bool front_opened = front_released(front, now, step_since_us_, clearance);
         if (gyro_fresh && can_spin(observations, now) && side_allowed && !front_opened &&
             now - step_since_us_ < kSearchStepUs) return turn_;
@@ -128,7 +119,7 @@ simple::Action FrontAvoidance::update_search(uint64_t now, bool zero_ack, uint64
         }
     }
     if (!reversed_ && kSearchUs - elapsed >= kReverseStepUs) {
-        if (measured(rear, now, scan_since_us_) && rear.mm > reverse_clearance) {
+        if (!measured(rear, now) || (measured(rear, now, scan_since_us_) && rear.mm > reverse_clearance)) {
             reversed_ = true;
             tried_sides_ = 0;
             step_since_us_ = now;

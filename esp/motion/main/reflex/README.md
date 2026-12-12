@@ -17,23 +17,25 @@ vùng ngoài hai hướng nhìn này khi quay tại chỗ.
 Khi giữ Tiến với Né tránh, vật trước ở ngưỡng hoặc gần hơn kích hoạt một lượt
 tìm lối. Motion chờ ACK PWM 0, ít nhất 250 ms và hai mẫu gyro báo yên. Mẫu dùng
 để chọn hướng phải bắt đầu sau khi chờ xong. Xe tiếp tục tiến nếu mẫu trước hợp
-lệ đạt ngưỡng cộng 50 mm, hoặc mẫu trước mới báo không ECHO/tín hiệu yếu theo
-chính sách thử nghiệm. Nếu đang xoay mà nhận mẫu trước như vậy, cắt bước xoay,
-chờ ACK 0/gyro yên và đo lại trước khi tiến. Mẫu lỗi chung, mất mẫu hoặc quá hạn
-không được dùng để thoát lượt tìm lối đã bắt đầu. Không ECHO không chứng minh
-đường trống; xe có thể va chạm nếu vật không phản hồi.
+lệ đạt ngưỡng cộng 50 mm, hoặc không có số đo trước dùng được. Nếu đang xoay
+mà hướng trước mở theo chính sách này, cắt bước xoay, chờ ACK 0/gyro yên và
+đo lại trước khi tiến. Chờ thu mẫu mới tối đa 250 ms sau settle; mẫu hợp lệ
+trước lần quét không cấp phép bước mới. Mẫu quá hạn (>250 ms từ lúc bắt đầu
+đo), mất mẫu, không ECHO, tín hiệu yếu và lỗi đều được bỏ qua khi xét hướng.
+Đây là chính sách fail-open thử nghiệm, không phải chứng nhận đường trống:
+không ECHO có thể do ngoài tầm, mất nguồn hoặc tuột dây; xe có thể va chạm.
 
 1. Xét bên chưa thử có số đo hợp lệ xa nhất trên ngưỡng. Nếu hai số bằng nhau,
    thử trái trước. Mỗi bên được thử một lần trước khi xét lùi.
-2. Nếu hết bên có số đo phù hợp, xét bên chưa thử có mẫu mới báo không ECHO
-   hoặc tín hiệu yếu. HC-SR04 hiện có trạng thái không ECHO. Trạng thái tín
-   hiệu yếu trong module dành cho nguồn mẫu có thể phân loại riêng. Xoay cần
-   mẫu trước hợp lệ. Vật đo được ở 200 mm trở xuống trước hoặc ở hai bên chặn
-   bước xoay.
-3. Nếu hết đường xoay, chỉ lùi một bước khi VL53L0X có mẫu mới, hợp lệ, lớn
-   hơn ngưỡng đã chọn cộng 100 mm. Motion kiểm lại VL trong lúc lùi và cắt
-   nếu thiếu mẫu hợp lệ hoặc không còn đủ khoảng cách. Sau lùi, dừng đo lại và
-   cho phép xét lại hai bên.
+2. Nếu hết bên có số đo phù hợp, xét bên chưa thử không có số đo dùng được.
+   HC-SR04 hiện có trạng thái không ECHO; tín hiệu yếu là chất lượng dành cho
+   nguồn mẫu có thể phân loại riêng. Vật đo được hợp lệ ở 200 mm trở xuống
+   trước hoặc ở hai bên vẫn chặn xoay; bên đang xoay có mẫu hợp lệ phải trên
+   ngưỡng. Mất mẫu bên đang xoay không tự cắt bước.
+3. Nếu hết đường xoay, xét lùi một bước khi VL53L0X không có số đo dùng được
+   hoặc mẫu mới hợp lệ lớn hơn ngưỡng đã chọn cộng 100 mm. Motion kiểm lại VL
+   trong lúc lùi và cắt/chốt dừng nếu số đo hợp lệ không còn đủ khoảng cách;
+   lỗi/mất mẫu không tự cắt bước. Sau lùi, dừng đo lại và xét lại hai bên.
 
 Mỗi bước dùng duty từ thanh ga, bỏ đề-pa và yêu cầu cắt sau tối đa 75 ms.
 Ngân sách 3 giây tính từ lúc bắt đầu dừng tìm lối và bao gồm thời gian đo lại.

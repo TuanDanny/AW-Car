@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CLEAR = []
 ASYMMETRIC = [[1.4,1.45,.1,.1],[1.6,2.1,.15,.15],[1.5,.9,.1,.2]]
 BLOCKED = [[1.35,.9,.1,1.2]]
+TIGHT = [[1.25,.9,.1,1.2]]
 FAULTS = dict(front=False,left=False,right=False,rear=False,spi=False,hold=False)
 
 def run(url, output):
@@ -42,6 +43,7 @@ def run(url, output):
     def seen(name):
         return any(r['phase']==name for r in rows())
     passed=[]
+    hazards=[]
     def save(name):
         (output/(name+'.csv')).write_bytes(get('/api/log.csv'))
         passed.append(name)
@@ -103,27 +105,61 @@ def run(url, output):
             wait(lambda:state()['action']=='forward' and state()['sensor_status']['ultrasonic']['front']['status']=='no_echo','fresh no echo resume')
             release('w')
             save('front_no_echo_after_stop')
-            reset(BLOCKED,{'rear':True})
+            reset(TIGHT,{'rear':True})
             press('w')
+            wait(lambda:seen('search_reverse'),'unavailable rear permits a bounded reverse')
             wait(lambda:phase('search_timeout'),'three-second timeout',5)
-            assert stopped() and not seen('search_reverse')
+            log=rows()
+            assert stopped() and sum(row['phase']=='search_reverse' and (i==0 or log[i-1]['phase']!='search_reverse')
+                                     for i,row in enumerate(log))==1
             release('w')
             save('bounded_search_timeout_no_rear')
-            reset(BLOCKED)
+            reset(TIGHT)
             press('w')
             wait(lambda:phase('search_reverse'),'fresh valid rear permits reverse',4)
             settings(faults={'rear':True})
-            # Acquisition may finish after this 75 ms step; require no repeat
-            # reverse once the invalid sample arrives, not an impossible instant stop.
+            # Fault publication may finish after the bounded 75 ms step. The
+            # native test checks a fault actually arriving during the step.
             wait(lambda:state()['sensor_status']['tof_status']!=0,'rear fault sampled')
-            wait(lambda:state()['action']!='backward' and stopped(),'rear fault blocks automatic reverse')
-            page.wait_for_timeout(500)
-            log=rows()
-            invalid=next(i for i,row in enumerate(log) if row['rear_status']!='ok' and
-                         any(x['phase']=='search_reverse' for x in log[:i]))
-            assert not any(row['phase']=='search_reverse' and int(row['left'])<0 for row in log[invalid:]),log[invalid:]
+            wait(lambda:phase('search_timeout'),'bounded recovery despite rear fault',5)
+            assert stopped() and not seen('search_blocked')
             release('w')
             save('automatic_reverse_with_rear_fault')
+            # Each simulated quality remains distinct in the real dashboard,
+            # but all unusable measurements permit the related manual action.
+            for sensor,key,action in [('front','w','forward'),('left','a','left'),
+                                      ('right','d','right'),('rear','s','backward')]:
+                for fault,quality,code in [(True,'no_echo',-3),('weak','weak_signal',2),
+                                           ('unavailable','unavailable',-5),('stale','stale',-6)]:
+                    reset()
+                    settings(faults={sensor:fault})
+                    if sensor=='rear':
+                        wait(lambda:state()['sensor_status']['tof_status']==code,'VL quality '+str(fault))
+                        wait(lambda:page.locator('#sensor-range').inner_text()=='—','VL hides invalid mm')
+                        label={-3:'Chưa thấy cảm biến',2:'Tín hiệu yếu',-5:'Lỗi đọc',-6:'Dữ liệu quá hạn'}[code]
+                        wait(lambda:page.locator('#sensor-range-state').inner_text()==label,'VL diagnostic '+label)
+                    else:
+                        wait(lambda:state()['sensor_status']['ultrasonic'][sensor]['status']==quality,'sonar quality '+quality)
+                        wait(lambda:page.locator('#sonar-'+sensor).inner_text()=='—','sonar hides invalid mm')
+                        label={'no_echo':'Không có phản hồi ECHO','weak_signal':'Tín hiệu yếu',
+                               'unavailable':'Không có mẫu hợp lệ','stale':'Mẫu quá hạn'}[quality]
+                        wait(lambda:page.locator('#sonar-'+sensor+'-state').inner_text()==label,'sonar diagnostic '+label)
+                    press(key)
+                    wait(lambda:state()['action']==action and any(state()['pwm']),sensor+' fault permits '+action)
+                    release(key)
+                    save('manual_'+sensor+'_'+quality)
+            # Physical obstacle remains in place: fail-open is NOT collision protection.
+            reset(BLOCKED)
+            press('w')
+            wait(lambda:phase('search_settle'),'hazard case stopped first')
+            settings(faults={'front':'unavailable'})
+            wait(lambda:state()['action']=='forward' and any(state()['pwm']),'unavailable front resumes')
+            wait(lambda:state()['collision_seen'],'expected fail-open collision',8)
+            release('w')
+            hazard='expected_hazard_front_fault_collision'
+            (output/(hazard+'.csv')).write_bytes(get('/api/log.csv'))
+            hazards.append(hazard)
+            print('EXPECTED HAZARD',hazard,flush=True)
             reset()
             press('w')
             wait(lambda:state()['pwm'][0]>0,'ack case starts')
@@ -167,8 +203,8 @@ def run(url, output):
         finally:
             browser.close()
             settings(faults=FAULTS,reset=True)
-    (output/'summary.json').write_text(json.dumps({'passed':passed},indent=2),encoding='utf-8')
-    print(f'PASS {len(passed)} browser vehicle scenes')
+    (output/'summary.json').write_text(json.dumps({'passed':passed,'expected_hazards':hazards},indent=2),encoding='utf-8')
+    print(f'PASS {len(passed)} browser vehicle scenes; {len(hazards)} expected hazards reproduced')
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)

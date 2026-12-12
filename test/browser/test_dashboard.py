@@ -11,6 +11,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import sys
 import time
 import unittest
 from urllib.request import urlopen
@@ -436,8 +437,15 @@ class DashboardTests(unittest.TestCase):
         marker = len(self.probe.sent)
         self.page.locator('#avoidance-toggle').click()
         self.wait(lambda: bool(self.probe.commands('neutral', marker)))
-        self.page.wait_for_timeout(160)
-        self.assertEqual(self.probe.commands('drive', marker), [])
+        # Playwright may wait for actionability while the old hold is still
+        # active. Only repeats BEFORE the terminal neutral are legitimate.
+        terminal = self.after_command('neutral', marker)
+        self.assertTrue(all(c['action'] == 'backward' and c.get('avoid') is True
+                            for _, c in self.probe.sent[marker:terminal] if c.get('t') == 'drive'))
+        self.assertEqual(self.page.locator('#avoidance-toggle').get_attribute('aria-pressed'), 'false')
+        self.wait_zero()
+        self.assert_no_drive(terminal, duration=250)
+        self.assertEqual((self.sim_state()['left'], self.sim_state()['right']), (0, 0))
         self.page.keyboard.up('s')
         for key, action in (('w', 'forward'), ('s', 'backward'), ('a', 'left'), ('d', 'right')):
             marker = len(self.probe.sent)
@@ -1074,6 +1082,35 @@ class DashboardTests(unittest.TestCase):
         self.page.mouse.up()
         self.wait_zero()
         self.assertLessEqual(self.page.evaluate('document.documentElement.scrollWidth'), 390)
+
+    def test_31_sensor_display_age_boundaries(self):
+        # Send the actual vehicle-lab telemetry payload through the native
+        # simulator's WebSocket, using exact synthetic timestamps (no jitter).
+        sys.path.insert(0, str(ROOT / 'test'))
+        try:
+            from vehicle_sim.telemetry import range_telemetry
+        finally:
+            sys.path.pop(0)
+        started = [1000000]*4
+        sampled = [1010000]*3 + [1033000]
+        distances = [100, 200, 300, 400]
+        for base, limit in ((started[0], 250000), (started[0], 750000), (sampled[3], 800000)):
+            for offset in (-1, 0, 1):
+                now = base + limit + offset
+                with self.subTest(limit=limit, offset=offset):
+                    sensors, _, _, control = range_telemetry(distances, [0]*4, started, sampled, now, 0)
+                    self.assertEqual(control, [now-started[0] <= 250000]*4)
+                    self.sim_event({'event': 'sensors', 'sensors': sensors})
+                    sonar_fresh = now-started[0] <= 750000
+                    rear_fresh = now-sampled[3] <= 800000
+                    for side, mm in zip(('front', 'left', 'right'), distances):
+                        expected = f'{mm} mm' if sonar_fresh else '—'
+                        self.wait(lambda: self.page.locator('#sonar-'+side).inner_text() == expected)
+                        self.assertEqual(self.page.locator('#sonar-'+side+'-state').inner_text(),
+                                         'Đang đo' if sonar_fresh else 'Mẫu quá hạn')
+                    self.wait(lambda: self.page.locator('#sensor-range').inner_text() == ('400 mm' if rear_fresh else '—'))
+                    self.assertEqual(self.page.locator('#sensor-range-state').inner_text(),
+                                     'Mẫu hợp lệ' if rear_fresh else 'Dữ liệu quá hạn')
 
     def test_32_latency_hash_uses_the_open_status_connection(self):
         requests = []

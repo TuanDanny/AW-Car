@@ -18,10 +18,9 @@ from aiohttp import web
 import simulator
 from front_avoidance_sim import Native as ReflexNative, PHASES, ACTIONS
 from collections import deque
+from telemetry import NAMES, QUALITY, range_telemetry
 
-NAMES = ('front', 'left', 'right', 'rear')
 ANGLES = (0, math.pi/4, -math.pi/4, math.pi)
-QUALITY = ('ok', 'no_echo', 'weak_signal', 'unavailable')
 
 class Lab(simulator.Native):
     def __init__(self):
@@ -41,6 +40,8 @@ class Lab(simulator.Native):
         self.pointer = dll.avoid_control(self.fixture)
         self.distance = (ct.c_uint32 * 4)()
         self.stamps = (ct.c_uint64 * 4)()
+        self.sampled = [0]*4
+        self.rear_code = -1
         self.quality = (ct.c_uint8 * 4)(3,3,3,3)
         self.output = (ct.c_int * 7)()
         self.pose = [1.0, 1.5, 0.0]
@@ -95,6 +96,8 @@ class Lab(simulator.Native):
         self.last_input = 0
         self.distance = (ct.c_uint32 * 4)()
         self.stamps = (ct.c_uint64 * 4)()
+        self.sampled = [0]*4
+        self.rear_code = -1
         self.quality = (ct.c_uint8 * 4)(3,3,3,3)
         self.pending_echo = self.pending_rear = None
         self.advance_sensor = False
@@ -196,26 +199,29 @@ class Lab(simulator.Native):
         return s
 
     def observe(self, index):
-        """Return range/quality at acquisition start; no fabricated max-range echo."""
+        """Return range/quality/VL diagnostic code at acquisition start."""
         fault = self.faults[NAMES[index]]
         if fault == 'stale':
-            return 0, 4  # fixture-only: do not publish this acquisition
-        if fault == 'weak' and index != 3:
-            return 0, 2
+            return 0, 4, None  # fixture-only: do not publish this acquisition
+        if fault == 'weak':
+            return 0, 2, 2
         if fault == 'unavailable':
-            return 0, 3
+            return 0, 3, -5
         if fault:
-            return 0, (3 if index == 3 else 1)
+            return 0, (3 if index == 3 else 1), -3
         distance = self.ray(ANGLES[index], 1.2 if index == 3 else 4)
         if distance is None:
-            return 0, (3 if index == 3 else 1)
+            return 0, (3 if index == 3 else 1), 255
         mm = round(distance*1000)
-        return (mm, 0) if mm >= 20 else (0, 3)
+        return (mm, 0, 0) if mm >= 20 else (0, 3, 255)
 
-    def publish(self, sample):
-        _, i, mm, quality, at = sample
+    def publish(self, sample, now_us):
+        _, i, mm, quality, at, code = sample
         if quality != 4:
             self.distance[i], self.quality[i], self.stamps[i] = mm, quality, at
+            self.sampled[i] = now_us
+            if i == 3:
+                self.rear_code = code
 
     async def ticker(self):
         while True:
@@ -236,23 +242,23 @@ class Lab(simulator.Native):
             self.event(5, self.flags)
             # Real C++ ultrasonic slot priority; publish at echo completion.
             if self.pending_echo and now >= self.pending_echo[0]:
-                self.publish(self.pending_echo)
+                self.publish(self.pending_echo, us)
                 self.pending_echo = None
             if now >= self.next_sensor:
                 if self.advance_sensor:
                     self.reflex.dll.avoid_next_sensor(self.fixture)
                 i = self.reflex.dll.avoid_sensor(self.fixture)
-                mm, quality = self.observe(i)
+                mm, quality, code = self.observe(i)
                 flight = min(self.reflex.echo_timeout_ms, math.ceil(2*mm/343)) if quality == 0 else self.reflex.echo_timeout_ms
-                self.pending_echo = (now+flight/1000, i, mm, quality, us)
+                self.pending_echo = (now+flight/1000, i, mm, quality, us, code)
                 self.next_sensor = now + self.reflex.slot_ms/1000
                 self.advance_sensor = True
             if self.pending_rear and now >= self.pending_rear[0]:
-                self.publish(self.pending_rear)
+                self.publish(self.pending_rear, us)
                 self.pending_rear = None
             if now >= self.next_rear:
-                mm, quality = self.observe(3)
-                self.pending_rear = (now+.033, 3, mm, quality, us)
+                mm, quality, code = self.observe(3)
+                self.pending_rear = (now+.033, 3, mm, quality, us, code)
                 self.next_rear = now + self.reflex.rear_slot_ms/1000
             if now >= self.next_gyro:
                 quiet = abs((self.wheels[1]-self.wheels[0])/.13) <= math.radians(5)
@@ -282,17 +288,18 @@ class Lab(simulator.Native):
                 self.wheels = [0.0, 0.0]
             else:
                 self.pose = [nx, ny, nh]
-            valid = [self.quality[i]==0 and self.stamps[i] and us-self.stamps[i]<=250000 for i in range(4)]
-            statuses = ['stale' if self.stamps[i] and us-self.stamps[i]>250000 else QUALITY[self.quality[i]] for i in range(4)]
-            self.sensors = {'ultrasonic': {name: {'status': statuses[i], 'mm': self.distance[i] if valid[i] else None}
-                                             for i, name in enumerate(NAMES[:3])},
-                            'tof_status': 0 if valid[3] else -6 if statuses[3]=='stale' else 2,
-                            'tof_mm': self.distance[3] if valid[3] else None}
+            self.sensors, statuses, shown, control_valid = range_telemetry(
+                self.distance, self.quality, self.stamps, self.sampled, us, self.rear_code)
             if not self.log or inp != -1 or self.log[-1]['command_serial'] != self.command_serial or self.log[-1]['phase'] != PHASES[self.output[0]] or now-self.log[-1]['time'] >= .05:
                 self.log.append({'time':now, 'elapsed_ms':self.now(), 'phase':PHASES[self.output[0]],
                     'action':ACTIONS[self.output[1]], 'left':self.output[2], 'right':self.output[3],
-                    'ack_left':self.output[5], 'ack_right':self.output[6], 'front_mm':self.distance[0],
-                    'left_mm':self.distance[1], 'right_mm':self.distance[2], 'rear_mm':self.distance[3],
+                    'ack_left':self.output[5], 'ack_right':self.output[6],
+                    **{name+'_mm': shown[i] for i, name in enumerate(NAMES)},
+                    **{name+'_raw_mm': self.distance[i] for i, name in enumerate(NAMES)},
+                    **{name+'_quality': QUALITY[self.quality[i]] for i, name in enumerate(NAMES)},
+                    **{name+'_control_valid': control_valid[i] for i, name in enumerate(NAMES)},
+                    **{name+'_sampled_us': self.sampled[i] for i, name in enumerate(NAMES)},
+                    'rear_status_code': self.sensors['tof_status'],
                     'front_status':statuses[0], 'left_status':statuses[1], 'right_status':statuses[2], 'rear_status':statuses[3],
                     'front_at_us':self.stamps[0], 'left_at_us':self.stamps[1], 'right_at_us':self.stamps[2], 'rear_at_us':self.stamps[3],
                     'input':inp, 'intent':self.intent or '', 'receive_us':self.received_us,

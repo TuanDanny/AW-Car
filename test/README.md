@@ -9,6 +9,11 @@ tác và năm ngưỡng, cùng 5.120 chuyển tiếp sang vật gần. Các ca b
 sách bỏ qua mẫu thiếu/lỗi/quá hạn theo yêu cầu; không khẳng định phía trước hoặc
 sau an toàn khi không có mẫu. `utils/front_avoidance_sim.py` dùng cùng chính sách
 và có 32 ca mất dữ liệu khi đang điều khiển.
+Ma trận 1.400 ca chất lượng/tuổi mẫu riêng kiểm cả pivot, biên
+249999/250000/250001 us, và các test recovery kiểm chuyển trạng thái khi tìm
+đường. `test_vehicle_telemetry.py` kiểm biên hiển thị 750/800 ms độc lập với
+điều khiển và giữ mã lỗi VL. Browser gửi payload từ cùng helper telemetry
+với timestamp xác định để kiểm nội dung dashboard ngay trước/đúng/sau ba mốc.
 
 `test_motion_primitives_sim.py`: 20 kiểm thử offline; lưới 6.561 tổ hợp ga/rẽ,
 quỹ đạo đối chiếu giải tích, giảm bước tích phân, STOP không có đuôi mũ,

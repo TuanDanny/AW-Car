@@ -312,12 +312,11 @@ void search_requires_fresh_acquisition() {
     CHECK(tick(365, tight(365), range(600, 365)) == Action::Neutral); // Exactly the reverse limit.
     CHECK(tick(370, tight(370), range(900, 370)) == Action::Backward);
     CHECK(avoid.phase() == FrontAvoidance::Phase::SearchReverse && !avoid.boost_allowed());
-    CHECK(tick(375, tight(375), {900, 375000, RangeQuality::WeakSignal}) == Action::Neutral);
+    CHECK(tick(375, tight(375), {900, 375000, RangeQuality::WeakSignal}) == Action::Backward);
+    CHECK(tick(380, tight(380), range(600, 380)) == Action::Neutral);
     CHECK(avoid.phase() == FrontAvoidance::Phase::SearchBlocked && avoid.blocked_ranges() == motion::Rear);
 
-    // A fresh explicit no-echo/weak front observation is accepted only after
-    // zero/gyro settling and a new survey. Generic unavailable and old samples
-    // stay stopped, even with a held command.
+    // All unusable front observations permit travel after the stopped survey.
     for (auto quality : {RangeQuality::NoEcho, RangeQuality::WeakSignal, RangeQuality::Unavailable}) {
         avoid.cancel();
         CHECK(tick(100, tight(100)) == Action::Neutral);
@@ -330,8 +329,81 @@ void search_requires_fresh_acquisition() {
         missing[0] = {0, 359000, quality};
         CHECK(tick(370, missing) == Action::Neutral); // acquired before scan
         missing[0].at_us = 375000;
-        CHECK(tick(375, missing) ==
-              (quality == RangeQuality::Unavailable ? Action::Neutral : Action::Forward));
+        CHECK(tick(375, missing) == Action::Forward);
+    }
+
+    // Missing/stale publication waits for the bounded survey, not forever.
+    for (auto fault : {UltrasonicRange{}, range(150, 110)}) {
+        for (unsigned sensor = 0; sensor < 4; ++sensor) {
+            avoid.cancel();
+            const auto poll = [&](uint64_t at) {
+                auto readings = tight(at);
+                auto rear = range(600, at);
+                if (sensor < 3) readings[sensor] = fault;
+                else rear = fault;
+                // Front must first trigger a stopped recovery; for a side
+                // probe, leave enough valid front clearance to spin.
+                if (sensor == 1 || sensor == 2) readings[0] = range(350, at);
+                return tick(at, readings, rear);
+            };
+            CHECK(tick(100, tight(100), range(600, 100)) == Action::Neutral);
+            for (auto at : {110, 210}) CHECK(poll(at) == Action::Neutral);
+            if (sensor == 3) {
+                if (fault.at_us) {
+                    CHECK(poll(360) == Action::Neutral); // exactly 250 ms is usable
+                    CHECK(poll(361) == Action::Backward);
+                } else CHECK(poll(360) == Action::Backward);
+            } else {
+                for (auto at : {360, 460, 560}) CHECK(poll(at) == Action::Neutral);
+                CHECK(poll(610) == (sensor == 0 ? Action::Forward : sensor == 1 ? Action::Left : Action::Right));
+            }
+        }
+    }
+
+    for (auto quality : {RangeQuality::NoEcho, RangeQuality::WeakSignal, RangeQuality::Unavailable}) {
+        for (unsigned sensor : {1U, 2U, 3U}) {
+            avoid.cancel();
+            const auto poll = [&](uint64_t at) {
+                auto readings = tight(at);
+                UltrasonicRange rear = range(600, at);
+                if (sensor < 3) {
+                    readings[0] = range(350, at);
+                    readings[sensor] = {150, at*1000, quality};
+                } else rear = {150, at*1000, quality};
+                return tick(at, readings, rear);
+            };
+            CHECK(tick(100, tight(100), range(600, 100)) == Action::Neutral);
+            CHECK(poll(110) == Action::Neutral);
+            CHECK(poll(210) == Action::Neutral);
+            const auto expected = sensor == 1 ? Action::Left : sensor == 2 ? Action::Right : Action::Backward;
+            CHECK(poll(360) == expected);
+            CHECK(poll(365) == expected);
+            auto near = tight(370);
+            near[0] = range(350, 370);
+            CHECK(tick(370, near, range(600, 370)) == Action::Neutral);
+        }
+    }
+
+    // A previously measured turn side can lose its sample during a step.
+    // A valid close observation from the OTHER side must still cut the turn.
+    for (auto quality : {RangeQuality::NoEcho, RangeQuality::WeakSignal, RangeQuality::Unavailable}) {
+        for (unsigned side : {1U, 2U}) {
+            avoid.cancel();
+            const auto clear_side = [&](uint64_t at) {
+                auto readings = tight(at);
+                readings[0] = range(350, at);
+                readings[side] = range(900, at);
+                return readings;
+            };
+            for (auto at : {100, 110, 210}) CHECK(tick(at, clear_side(at), range(600, at)) == Action::Neutral);
+            const auto turn = side == 1 ? Action::Left : Action::Right;
+            CHECK(tick(360, clear_side(360), range(600, 360)) == turn);
+            auto failed_side = clear_side(365);
+            failed_side[side] = {150, 365000, quality};
+            CHECK(tick(365, failed_side, range(600, 365)) == turn);
+            failed_side[3-side] = range(200, 370);
+            CHECK(tick(370, failed_side, range(600, 370)) == Action::Neutral);
+        }
     }
 }
 
@@ -504,6 +576,38 @@ void sensor_action_matrix() {
     CHECK(cases == 10240);
     CHECK(transitions > 0);
     std::printf("PASS sensor matrix: %u initial cases, %u near-obstacle transitions\n", cases, transitions);
+
+    // Use the same raw-to-guard conversion as Runtime. Keep a close raw
+    // distance in fault cases to detect accidentally treating it as valid.
+    using motion::RangeQuality;
+    unsigned quality_cases = 0;
+    for (uint16_t threshold : {300, 400, 500, 600, 700}) {
+        for (Action action : {Action::Forward, Action::Backward, Action::Left, Action::Right,
+                              Action::ForwardLeft, Action::ForwardRight, Action::BackwardLeft,
+                              Action::BackwardRight, Action::PivotLeft, Action::PivotRight}) {
+            for (unsigned sensor = 0; sensor < 4; ++sensor) {
+                for (auto raw : {UltrasonicRange{}, UltrasonicRange{threshold, now, RangeQuality::NoEcho},
+                                 UltrasonicRange{threshold, now, RangeQuality::WeakSignal},
+                                 UltrasonicRange{threshold, now, RangeQuality::Unavailable},
+                                 UltrasonicRange{threshold, now-250001}, UltrasonicRange{threshold, now-250000},
+                                 UltrasonicRange{threshold, now-249999}}) {
+                    UltrasonicRanges ranges{{{900, now}, {900, now}, {900, now}}};
+                    SearchSensors search{{900, now}, now, now-100000};
+                    const auto guard_range = motion::guard_sample(raw.mm, int64_t(raw.at_us),
+                        raw.quality == RangeQuality::Measured, threshold, now);
+                    if (sensor < 3) ranges[sensor] = guard_range; else search.rear = guard_range;
+                    const bool blocked = (motion::required_ranges(action) & (1U << sensor)) &&
+                        raw.quality == RangeQuality::Measured && raw.mm && raw.at_us && now-raw.at_us <= 250000;
+                    FrontAvoidance guard;
+                    CHECK(guard.renew(now, 45, action));
+                    CHECK(guard.update(now, ranges, true, now, search, threshold) ==
+                          (blocked ? Action::Neutral : action));
+                    ++quality_cases;
+                }
+            }
+        }
+    }
+    std::printf("PASS quality/age matrix: %u cases\n", quality_cases);
 }
 
 void ultrasonic_schedule() {
