@@ -1,6 +1,7 @@
 #pragma once
 #include "simple/control.hpp"
 #include "reflex/front_avoidance.hpp"
+#include "skills/review_bridge.hpp"
 #include <array>
 #include <atomic>
 #include "freertos/FreeRTOS.h"
@@ -23,6 +24,7 @@ struct Snapshot {
     FrontAvoidance::Phase front_avoidance{};
     uint16_t clearance_mm{kDefaultClearanceMm};
     uint8_t blocked_ranges{};
+    skills::ReviewStatus skill_review{};
     simple::StartupConfig startup{};
     uint32_t uart_rx{},uart_errors{},uart_tx_errors{},spi_ok{},spi_errors{},rejected{};
     uint32_t spi_io_errors{},spi_frame_errors{},spi_ack_errors{},spi_startup{};

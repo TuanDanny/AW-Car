@@ -57,6 +57,21 @@ esp_err_t status(httpd_req_t* request) {
     cJSON_AddStringToObject(r, "front_avoidance", FrontAvoidance::phase_name(s.front_avoidance));
     cJSON_AddNumberToObject(r,"clearance_cm",s.clearance_mm/10);
     cJSON_AddNumberToObject(r,"blocked_ranges",s.blocked_ranges);
+    auto* skills=cJSON_AddObjectToObject(r,"motion_skills");
+    if(skills) {
+        cJSON_AddStringToObject(skills,"version","1.4-review");
+        cJSON_AddStringToObject(skills,"state","locked_calibration");
+        cJSON_AddBoolToObject(skills,"calibration_ready",s.skill_review.calibration_ready);
+        cJSON_AddBoolToObject(skills,"self_test_ok",s.skill_review.self_test_ok);
+        cJSON_AddBoolToObject(skills,"ack_fresh",s.skill_review.ack_fresh);
+        cJSON_AddBoolToObject(skills,"zero_ack_fresh",s.skill_review.zero_ack_fresh);
+        cJSON_AddBoolToObject(skills,"signed_dual_encoders",false);
+        cJSON_AddBoolToObject(skills,"actuator_authority",false);
+        cJSON_AddItemToObject(skills,"ultrasonic_axis_deg",cJSON_CreateDoubleArray(s.skill_review.axis_deg.data(),3));
+        auto* ranges=cJSON_AddArrayToObject(skills,"range_m");
+        if(ranges)for(std::size_t i=0;i<s.skill_review.range_valid.size();++i)
+            cJSON_AddItemToArray(ranges,s.skill_review.range_valid[i]?cJSON_CreateNumber(s.skill_review.range_m[i]):cJSON_CreateNull());
+    }
     auto* startup=cJSON_AddObjectToObject(r,"startup");
     cJSON_AddBoolToObject(startup,"enabled",s.startup.enabled);
     cJSON_AddNumberToObject(startup,"gain_percent",s.startup.gain_percent);
@@ -166,6 +181,7 @@ esp_err_t message(httpd_req_t* request,cJSON* json) {
     }
     if(std::strcmp(type,"stop")==0) { armed_web_probe=0;runtime.stop();return result(request,true,"received"); }
     if(runtime.snapshot().maintenance) return result(request,false,"maintenance");
+    if(std::strcmp(type,"skill_start")==0) return result(request,false,"skill_calibration_required");
     if(std::strcmp(type,"neutral")==0) { armed_web_probe=0;runtime.drive(simple::Action::Neutral,0);return result(request,true,"received"); }
     if(std::strcmp(type,"mode")==0) {
         const auto* mode=string(json,"mode");if(!mode || (std::strcmp(mode,"manual") && std::strcmp(mode,"ai"))) return result(request,false,"invalid_mode");

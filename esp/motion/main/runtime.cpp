@@ -143,6 +143,7 @@ void Runtime::control_loop() {
     uint64_t probe_received_us=0,last_probe_received_us=0;
     bool previous_zero=false;unsigned zero_acks=0;
     FrontAvoidance avoidance;
+    static skills::ReviewBridge skill_review(simple::kDutyMax); // sole control-task owner; keep kernel off task stack
     uint16_t clearance_mm = kDefaultClearanceMm;
     bool avoidance_zero_ack = false;
     uint64_t last_spi_ack_us = 0;
@@ -263,6 +264,25 @@ void Runtime::control_loop() {
         if(requested) maintenance_ready_=zero_acks>=2 && gpio_get_level(kDriver)==0;
         avoidance_zero_ack = valid && previous_zero && !state.left && !state.right && !enable;
         previous_zero=!state.left && !state.right;
+        // Review-only tap: acquisition timestamps, real ACK, actual STBY readback.
+        // The Skill PWM output is never routed into Control or SPI in this build.
+        const auto review_at=us();
+        skill_review.observe_exchange({seq,{state.left,state.right},last_spi_end_us,
+            result==ESP_OK,frame_valid,received.applied_seq,gpio_get_level(kDriver)==0});
+        skills::RawSensors raw{};
+        const auto observed=ultrasonic_ranges();
+        for(std::size_t i=0;i<observed.size();++i) {
+            const auto& r=observed[i];
+            raw.range[i]={r.mm,r.at_us,r.quality==RangeQuality::Measured&&r.at_us&&r.mm?
+                skills::Quality::Valid:r.at_us?skills::Quality::Invalid:skills::Quality::Missing};
+        }
+        const auto rear_review=laser_reading();
+        if(rear_review.started_us>0)
+            raw.range[skills::Rear]={rear_review.mm,uint64_t(rear_review.started_us),
+                rear_review.ack&&rear_review.status==0&&rear_review.mm?skills::Quality::Valid:skills::Quality::Invalid};
+        // MPU body-axis/bias and dual signed encoders are not verified. Do not fabricate.
+        const auto review=skill_review.sample(std::max(review_at,us()),raw,state.generation,
+            inputs.stop||inputs.neutral||inputs.disconnected||inputs.mode||change_clearance,requested||transition);
         // Publish one bounded snapshot; no formatting, socket write, flash or heap here.
         portENTER_CRITICAL(&mux_);
         snapshot_.car=core_.state();snapshot_.brain=core_.brain_state();snapshot_.fpga=fpga;
@@ -271,6 +291,7 @@ void Runtime::control_loop() {
         snapshot_.front_avoidance = avoidance.phase();
         snapshot_.clearance_mm = clearance_mm;
         snapshot_.blocked_ranges = avoidance.blocked_ranges();
+        snapshot_.skill_review=review;
         snapshot_.brain_connected=core_.brain_connected(now);
         if(!have_tx) ++snapshot_.spi_startup;
         else if(valid) {
