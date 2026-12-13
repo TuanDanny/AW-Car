@@ -8,10 +8,9 @@ constexpr uint32_t kResumeMarginMm = 50;
 constexpr uint64_t kAckTimeoutUs = 50000;
 // Tolerate a bounded missed 50 ms Web heartbeat; expiry still latches STOP.
 constexpr uint64_t kLeaseUs = 250000;
-// On an action change, a nearly-expired reading is refreshed while stopped.
-constexpr uint64_t kGuardReuseUs = 100000;
-constexpr uint64_t kGuardAcquireUs = 300000;
 constexpr uint64_t kSettleUs = 250000;
+// Bound an active search burst, not the driver's hold. Parked search keeps
+// its attempt history and may use a newly available, untried direction.
 constexpr uint64_t kSearchUs = 3000000;
 constexpr uint64_t kScanAcquireUs = 250000;
 // Absolute phase-entry deadlines (not PWM/ACK-relative). Allow one nominal

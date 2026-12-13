@@ -51,7 +51,7 @@ class Lab(simulator.Native):
         self.pose = [1.0, 1.5, 0.0]
         self.wheels = [0.0, 0.0]
         self.obstacles = [[2.1, 1.1, .12, .8]]
-        self.faults = {'front': False, 'left': False, 'right': False, 'rear': False, 'spi': False, 'hold': False}
+        self.faults = {'front': False, 'left': False, 'right': False, 'rear': False, 'spi': False, 'hold': False, 'gyro': False}
         self.intent = None
         self.last_input = -1
         self.received_us = 0
@@ -271,7 +271,9 @@ class Lab(simulator.Native):
                 mm, quality, code = self.observe(3)
                 self.pending_rear = (now+.033, 3, mm, quality, us, code)
                 self.next_rear = now + self.reflex.rear_slot_ms/1000
-            if now >= self.next_gyro:
+            if self.faults['gyro']:
+                self.last_gyro = self.prev_quiet = self.last_quiet = 0
+            elif now >= self.next_gyro:
                 quiet = abs((self.wheels[1]-self.wheels[0])/.13) <= math.radians(5)
                 self.prev_quiet = self.last_quiet if quiet and self.last_quiet and us-self.last_quiet<=150000 else 0
                 self.last_quiet = us if quiet else 0

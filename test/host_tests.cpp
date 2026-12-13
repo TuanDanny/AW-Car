@@ -254,7 +254,7 @@ void front_avoidance() {
     CHECK(avoid.update(1250000, {range(590, 1240), {}, {}}, false, 1250000) == Action::Neutral);
     CHECK(avoid.phase() == FrontAvoidance::Phase::LeaseExpired && !avoid.renew(1251000, 45));
     avoid.cancel(); // release or STOP
-    CHECK(update(1300, {range(590, 900), {}, {}}) == Action::Neutral);
+    CHECK(update(1300, {range(590, 900), {}, {}}) == Action::Forward); // stale range is ignored
     CHECK(!avoid.renew(1550000, 45)); // late packet even if the loop missed the deadline
     CHECK(!avoid.active());
     avoid.cancel();
@@ -713,7 +713,7 @@ void directional_guards() {
     using simple::Action;
     struct Case { Action action; uint8_t mask; };
     const Case cases[] = {
-        {Action::Backward, 8}, {Action::Left, 6}, {Action::Right, 6},
+        {Action::Backward, 8}, {Action::Left, 2}, {Action::Right, 4},
         {Action::ForwardLeft, 3}, {Action::ForwardRight, 5},
         {Action::BackwardLeft, 12}, {Action::BackwardRight, 10},
         {Action::PivotLeft, 3}, {Action::PivotRight, 5},
@@ -733,20 +733,18 @@ void directional_guards() {
                     else search.rear = {value, measured_at};
                     FrontAvoidance avoid;
                     CHECK(avoid.renew(now, 64, c.action));
-                    const bool blocked = (c.mask & (1U << sensor)) && mode != 3;
+                    const bool blocked = (c.mask & (1U << sensor)) && (mode == 1 || mode == 2);
                     const auto result = avoid.update(now, ranges, true, now, search, threshold);
                     CHECK(result == (blocked ? Action::Neutral : c.action));
-                    if (blocked && mode == 4) {
-                        CHECK(avoid.phase() == FrontAvoidance::Phase::Guarded && avoid.blocked_ranges() == 0);
-                        CHECK(avoid.renew(now + 150000, 64, c.action));
-                        CHECK(avoid.renew(now + 300000, 64, c.action));
-                        for (unsigned other = 0; other < 3; ++other)
-                            if (other != sensor) ranges[other].at_us = now + 300000;
-                        if (sensor != 3) search.rear.at_us = now + 300000;
-                        CHECK(avoid.update(now + 300000, ranges, true, now + 300000, search, threshold) == Action::Neutral);
-                    }
                     CHECK(avoid.blocked_ranges() == (blocked ? 1U << sensor : 0));
-                    if (blocked) CHECK(!avoid.renew(now + 301000, 64, c.action));
+                    if (blocked) {
+                        CHECK(avoid.active() && avoid.phase() == FrontAvoidance::Phase::GuardBlocked);
+                        CHECK(avoid.renew(now + 50000, 64, c.action));
+                        if (sensor < 3) ranges[sensor] = {uint32_t(threshold+1), now+50000};
+                        else search.rear = {uint32_t(threshold+1), now+50000};
+                        CHECK(avoid.update(now+50000,ranges,true,now+50000,search,threshold)==c.action);
+                        CHECK(!avoid.blocked_ranges());
+                    }
                 }
             }
         }
@@ -809,7 +807,7 @@ void sonar_no_echo_policy() {
             CHECK(guard.update(now, clear, true, now, SearchSensors{}, threshold) == action);
             auto blocked = clear;
             blocked[action == Action::Forward || action == Action::ForwardLeft ||
-                    action == Action::ForwardRight ? 0 : 1] =
+                    action == Action::ForwardRight ? 0 : action == Action::Left ? 1 : 2] =
                 motion::guard_sample(threshold, now + 1, true, threshold, now + 1);
             CHECK(guard.update(now + 1, blocked, false, now + 1, SearchSensors{}, threshold) == Action::Neutral);
         }
@@ -909,6 +907,82 @@ void sensor_action_matrix() {
     std::printf("PASS quality/age matrix: %u cases\n", quality_cases);
 }
 
+void continuous_manual_hold() {
+    using namespace motion;
+    using simple::Action;
+    using Phase = FrontAvoidance::Phase;
+    constexpr uint64_t start=1000000, interval=50000;
+    FrontAvoidance avoid;
+    const auto tick = [&](uint64_t at, uint32_t front, uint32_t left, uint32_t right,
+                          uint32_t rear, Action intent=Action::Forward, bool gyro=true,
+                          bool ack=true, bool quiet_pair=true) {
+        const UltrasonicRanges r{{{front,at},{left,at},{right,at}}};
+        const UltrasonicRange back{rear,at};
+        CHECK(avoid.renew(at,64,intent));
+        return avoid.update(at,r,true,ack?at:at-50000,
+                            SearchSensors{back,gyro?at:0,gyro&&quiet_pair?at-100000:0,r,back});
+    };
+    uint64_t at=start;
+    for (;at<start+6000000;at+=interval)
+        CHECK(tick(at,400,400,400,600)==Action::Neutral);
+    CHECK(avoid.phase()==Phase::SearchTimeout && avoid.active() && !avoid.needs_release());
+    CHECK(tick(at,900,400,400,600)==Action::Forward); // same hold, no repress
+
+    // An opportunity after the old 3s limit still gets a bounded pulse.
+    avoid.cancel();
+    for (at=start;at<start+5000000;at+=interval)
+        CHECK(tick(at,400,400,400,600)==Action::Neutral);
+    CHECK(tick(at,400,900,800,600)==Action::Left);
+    unsigned turns=1, reverses=0;
+    auto prior=Action::Left;
+    for (at+=interval;at<start+14000000;at+=interval) {
+        const auto a=tick(at,400,900,800,600);
+        if (a!=prior) { if (a==Action::Left||a==Action::Right) ++turns; if (a==Action::Backward) ++reverses; }
+        prior=a;
+    }
+    CHECK(turns==2 && reverses==0 && prior==Action::Neutral && avoid.active());
+    CHECK(tick(at,900,900,800,600)==Action::Forward);
+
+    // The driver's combined intent supersedes recovery, and releasing only
+    // steering restores Forward. Guard masks are recomputed each control tick.
+    avoid.cancel();
+    CHECK(tick(start,900,400,900,900,Action::ForwardLeft)==Action::Neutral);
+    CHECK(avoid.phase()==Phase::GuardBlocked && avoid.blocked_ranges()==Left);
+    CHECK(tick(start+interval,900,400,900,900,Action::ForwardRight)==Action::ForwardRight);
+    CHECK(tick(start+2*interval,900,400,900,900)==Action::Forward);
+    CHECK(tick(start+3*interval,400,400,900,900)==Action::Neutral);
+    CHECK(avoid.phase()==Phase::SearchSettle);
+
+    // Lost MPU forbids automatic movement/settle; recovery of two quiet
+    // samples and a stopped survey can continue the same physical hold.
+    avoid.cancel();
+    for (at=start;at<start+5000000;at+=interval)
+        CHECK(tick(at,400,900,900,600,Action::Forward,false)==Action::Neutral);
+    CHECK(avoid.phase()==Phase::SearchTimeout && avoid.active());
+    CHECK(tick(at,400,900,900,600,Action::Forward,true,true,false)==Action::Neutral);
+    at+=100000;
+    CHECK(tick(at,400,900,900,600)==Action::Left);
+    CHECK(tick(at+interval,400,900,900,600,Action::Forward,false)==Action::Neutral);
+    for (at+=2*interval;at<start+7000000;at+=interval)
+        CHECK(tick(at,900,900,900,600,Action::Forward,false)==Action::Neutral);
+    CHECK(tick(at,900,900,900,600,Action::Forward,true,true,false)==Action::Neutral);
+    CHECK(tick(at+100000,900,900,900,600)==Action::Forward);
+
+    // Parking is not an exemption from actual lease/ACK loss. Later clear
+    // measurements cannot resurrect an expired hold.
+    for (bool lose_ack : {false,true}) {
+        avoid.cancel();
+        for (at=start;at<start+5000000;at+=interval)
+            CHECK(tick(at,400,400,400,600)==Action::Neutral);
+        CHECK(avoid.phase()==Phase::SearchTimeout);
+        if (lose_ack) CHECK(tick(at,400,400,400,600,Action::Forward,true,false)==Action::Neutral);
+        else CHECK(avoid.update(at+200000,{},true,at+200000)==Action::Neutral);
+        CHECK(avoid.phase()==(lose_ack?Phase::AckLost:Phase::LeaseExpired));
+        CHECK(!avoid.renew(at+250000,64));
+    }
+    std::printf("PASS continuous Manual hold: parked resume, bounded attempts, driver priority, MPU and lease/ACK\n");
+}
+
 void ultrasonic_schedule() {
     using S = motion::UltrasonicSchedule;
     S schedule;
@@ -938,4 +1012,4 @@ void log_ring() {
     batch=ring.read(20,records,3);CHECK(batch.count==1 && std::strlen(records[0].text)==255);
 }
 }
-int main() { codec();control();primitive_codec();pid();ai_default_duration();maintenance();network_policy();front_avoidance();search_requires_fresh_acquisition();recovery_reverse_startup();recovery_spin_startup();recovery_both_side_thresholds();directional_guards();rear_vl_failure_policy();sonar_no_echo_policy();sensor_action_matrix();ultrasonic_schedule();log_ring();std::printf("PASS native assertions=%u seed=731 SPI_random=12000 UART_frames=1024 PID=disabled_on_firmware\n",assertions); }
+int main() { codec();control();primitive_codec();pid();ai_default_duration();maintenance();network_policy();front_avoidance();search_requires_fresh_acquisition();recovery_reverse_startup();recovery_spin_startup();recovery_both_side_thresholds();directional_guards();rear_vl_failure_policy();sonar_no_echo_policy();sensor_action_matrix();continuous_manual_hold();ultrasonic_schedule();log_ring();std::printf("PASS native assertions=%u seed=731 SPI_random=12000 UART_frames=1024 PID=disabled_on_firmware\n",assertions); }

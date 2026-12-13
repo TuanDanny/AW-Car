@@ -56,27 +56,45 @@ bool sampled_since(const UltrasonicRanges& observations, uint64_t since, uint64_
     }
     return true;
 }
+
+// Opportunity bits are not distance measurements. Keep the old two-side
+// automatic turn guard, unlike explicitly requested manual spins.
+uint8_t opportunities(const SearchSensors& search, uint64_t now, uint16_t clearance) {
+    if (!search.gyro_at_us || search.gyro_at_us > now || now-search.gyro_at_us > kGyroFreshUs) return 0;
+    uint8_t result = can_spin(search.observations, now, clearance) ? Left | Right : 0;
+    if (!measured(search.rear_observation, now) || search.rear_observation.mm > clearance+kReverseMarginMm)
+        result |= Rear;
+    return result;
+}
 }
 
 simple::Action FrontAvoidance::update_search(uint64_t now, bool zero_ack, uint64_t ack_at_us,
                                              const SearchSensors& search, uint16_t clearance) {
     using namespace reflex_timing;
     const auto elapsed = now - search_started_us_;
-    if (elapsed >= kSearchUs) {
-        phase_ = Phase::SearchTimeout;
-        return Action::Neutral;
-    }
-
     const auto& observations = search.observations;
     const auto& front = observations[0];
     const auto& rear = search.rear_observation;
     const bool gyro_fresh = timestamp_fresh(search.gyro_at_us, now, kGyroFreshUs);
     const uint32_t reverse_clearance = clearance + kReverseMarginMm;
+    const auto open = opportunities(search, now, clearance);
+    const auto park = [&](Phase phase) {
+        if (recovery_step(phase_)) begin_scan();
+        phase_ = phase;
+        parked_open_ = open;
+        // A reverse interrupted by the rear guard must still be able to
+        // survey the unused turn options after the confirmed stop.
+        parked_new_ = phase == Phase::SearchBlocked ? open & (Left|Right) : 0;
+    };
+    if (elapsed >= kSearchUs && phase_ != Phase::SearchTimeout && phase_ != Phase::SearchBlocked) {
+        park(Phase::SearchTimeout);
+        return Action::Neutral;
+    }
 
     if (phase_ == Phase::SearchReverse) {
         if (measured(rear, now) && rear.mm <= reverse_clearance) {
             blocked_ranges_ = Rear;
-            phase_ = Phase::SearchBlocked;
+            park(Phase::SearchBlocked);
             return Action::Neutral;
         }
         if (gyro_fresh && now - step_since_us_ < kReverseStepUs) return Action::Backward;
@@ -93,8 +111,15 @@ simple::Action FrontAvoidance::update_search(uint64_t now, bool zero_ack, uint64
         return Action::Neutral;
     }
 
+    const bool parked = phase_ == Phase::SearchTimeout || phase_ == Phase::SearchBlocked;
+    if (parked) {
+        // A new opportunity may re-enable an unused step; time alone never
+        // resets the attempt history. Keep observing even while gyro is lost.
+        parked_new_ = (parked_new_ | (open & ~parked_open_)) & open;
+        parked_open_ = open;
+    }
     if (!zero_ack) {
-        begin_scan();
+        scan_since_us_ = zero_since_us_ = 0;
         return Action::Neutral;
     }
     if (!zero_since_us_) zero_since_us_ = ack_at_us;
@@ -105,17 +130,27 @@ simple::Action FrontAvoidance::update_search(uint64_t now, bool zero_ack, uint64
     }
 
     if (!scan_since_us_) scan_since_us_ = now;
+    // The front alone can authorize Forward after a settled stop. No reason
+    // to wait for unrelated side samples once the new front reading is clear.
+    if (measured(front, now, scan_since_us_) && front.mm >= clearance+kResumeMarginMm) {
+        blocked_ranges_ = 0;
+        phase_ = Phase::Forward;
+        return Action::Forward;
+    }
     const bool scan_expired = now - scan_since_us_ >= kScanAcquireUs;
     if (!scan_expired && !sampled_since(observations, scan_since_us_, now)) return Action::Neutral;
 
     if (front_released(front, now, scan_since_us_, clearance)) {
+        blocked_ranges_ = 0;
         phase_ = Phase::Forward;
         return Action::Forward;
     }
 
-    if (can_spin(observations, now, clearance)) {
+    if (can_spin(observations, now, clearance) && (!parked || (parked_new_ & (Left|Right)))) {
         const auto choice = choose_turn(observations, tried_sides_, now, scan_since_us_, clearance);
-        if (choice.side && kSearchUs - elapsed >= kSearchStepUs) {
+        if (choice.side && (parked || kSearchUs - elapsed >= kSearchStepUs)) {
+            if (parked) search_started_us_ = now;
+            blocked_ranges_ = 0;
             tried_sides_ |= uint8_t(1U << choice.side);
             turn_ = choice.side == 1 ? Action::Left : Action::Right;
             step_since_us_ = now;
@@ -123,17 +158,20 @@ simple::Action FrontAvoidance::update_search(uint64_t now, bool zero_ack, uint64
             return turn_;
         }
     }
-    if (!reversed_ && kSearchUs - elapsed >= kReverseStepUs) {
+    if (!reversed_ && (parked ? (parked_new_ & Rear) != 0 : kSearchUs - elapsed >= kReverseStepUs)) {
         if (!measured(rear, now) || (measured(rear, now, scan_since_us_) && rear.mm > reverse_clearance)) {
             reversed_ = true;
             tried_sides_ = 0;
+            if (parked) search_started_us_ = now;
+            blocked_ranges_ = 0;
             step_since_us_ = now;
             phase_ = Phase::SearchReverse;
             return Action::Backward;
         }
     }
-    // A direction can open while the driver is still holding Forward.
-    // Keep sampling while stopped within the original recovery budget.
+    // Wait indefinitely with a valid hold. A fixed scene cannot keep
+    // resetting the turn/reverse attempts; only a new opportunity or a
+    // released front changes the output. Lease/ACK checks still run above.
     return Action::Neutral;
 }
 } // namespace motion

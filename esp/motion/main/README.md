@@ -62,7 +62,7 @@ khoảng trống và không tạo số đo giả trên Web.
 Bật **Bật né tránh** trong Manual, rồi giữ **Tiến** hoặc phím **W**. Motion
 chọn hướng né trong lúc giữ. Nhả Tiến hoặc W để dừng.
 Khi tiến, lịch U19 → U20 → U19 → U21 đưa chu kỳ đo phía trước về khoảng
-130 ms. Khi tìm lối, trở về lịch đều ba kênh. Mẫu trước hợp lệ ở ngưỡng
+130 ms. Khi tìm lối hoặc đứng chờ lối, trở về lịch đều ba kênh. Mẫu trước hợp lệ ở ngưỡng
 đã chọn trở xuống kích hoạt dừng và tìm lối. Motion đợi ACK PWM 0, gyro báo
 yên và mẫu mới trước mỗi bước. Nếu phía trước có mẫu mới đạt ngưỡng cộng
 50 mm hoặc không có mẫu trước dùng được, xe tiếp tục tiến sau lượt đo có
@@ -81,22 +81,26 @@ Manual giữ ga và đề-pa bình thường cho cả bốn hướng.
 
 Trong xoay tại chỗ do người lái yêu cầu có bảo vệ, lịch siêu âm luân phiên trái/phải với khoảng
 65 ms mỗi lượt; siêu âm trước không được cập nhật trong suốt lượt xoay. Khi
-thoát xoay, lịch trở lại bình thường. Khi đổi động tác, mẫu hợp lệ hơn 100 ms
-có thể khiến xe chờ mẫu mới; mẫu không dùng được sẽ được bỏ qua theo chính sách
-trên. STOP, nhả nút, mất lệnh và mất ACK FPGA vẫn có hiệu lực.
+thoát xoay, lịch trở lại bình thường. Xoay tay chỉ kiểm bên cùng hướng; lệnh
+kết hợp kiểm vùng ứng với hướng yêu cầu và ưu tiên hơn tự né. Khi bị chặn,
+đứng đo lại và tiếp tục lệnh đang giữ nếu không còn mẫu hợp lệ chặn hướng.
+Không thêm thời gian chờ mẫu riêng khi đổi hướng. STOP, nhả nút, mất lệnh
+và mất ACK FPGA vẫn có hiệu lực.
 
 Motion ưu tiên xoay về bên có số đo mới xa nhất trên ngưỡng, rồi thử bên
 không có mẫu dùng được. Cả hai bên phải không có mẫu hợp lệ <= ngưỡng chung
 trước và trong bước xoay, kể cả bên đối diện; mẫu trước hợp lệ <=200 mm cũng
 chặn/cắt xoay. Nếu còn bí, Motion xét tự lùi một bước khi VL không có mẫu dùng
 được hoặc mẫu mới hợp lệ trên ngưỡng cộng 100 mm. Trong bước lùi, mẫu hợp lệ
-<= biên này cắt/chốt dừng. Sau đó xe dừng và
+<= biên này cắt dừng. Sau đó xe dừng và
 đo lại. Xoay dùng duty thanh ga, envelope đề-pa Manual, mốc cắt thử 200 ms.
 Không cắt chỉ vì U19 vừa báo xa/không dùng được trong lúc xoay; xét tiến sau
 settle và khảo sát. Tự lùi giữ envelope và mốc cắt 150 ms tính từ lúc vào pha.
-Không gia hạn vì thức driver hoặc đợi ACK. Lượt tìm
-lối có tối đa 3 giây, bao gồm thời gian chờ và đo. Trong lúc còn ngân sách,
-Motion đứng đo tiếp nếu chưa có hướng phù hợp.
+Không gia hạn vì thức driver hoặc đợi ACK. Ngân sách 3 giây chỉ giới hạn
+mỗi đợt tìm lối. Khi hết ngân sách hoặc bị chặn, Motion đứng đo tiếp nếu lệnh
+giữ còn hợp lệ, giữ lịch sử thử hướng để tránh xoay/lùi lặp. Hướng chưa thử
+vừa khả dụng có thể mở đợt mới; trước đủ xa sau settle thì tiến tiếp.
+MPU quá hạn cắt tự xoay/lùi và chặn bước tiếp cho đến khi đủ điều kiện settle.
 
 Thông tin quản trị `info motion` trả về `avoid` (pha và động tác), `us_mm`
 (U19/U20/U21, 0 là thiếu mẫu hợp lệ hoặc quá hạn), `us_status`, `us_age_ms`, `pwm_ack` (trái/phải),

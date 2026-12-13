@@ -9,7 +9,7 @@
 | Chọn bên, thử xoay và lùi khi tìm lối | [recovery.cpp](recovery.cpp) |
 | Nguồn mẫu, kết nối FPGA và thứ tự ưu tiên lệnh | [runtime.cpp](../runtime.cpp) |
 
-Quay phải tại chỗ kiểm cả hai bên. Tiến rẽ phải và quay quanh bánh phải kiểm
+Quay phải tại chỗ chỉ kiểm bên phải; quay trái chỉ xét trái. Tiến rẽ phải và quay quanh bánh phải kiểm
 trước và phải. Lùi với đầu xe quay phải kiểm sau và trái. Hai cảm biến xiên
 45° cung cấp khoảng cách theo hướng nhìn của chúng. Thân xe có thể quét qua
 vùng ngoài hai hướng nhìn này khi quay tại chỗ.
@@ -20,7 +20,8 @@ tìm lối. Motion chờ ACK PWM 0, ít nhất 250 ms và hai mẫu gyro báo y�
 lệ đạt ngưỡng cộng 50 mm, hoặc không có số đo trước dùng được. Mẫu xa hoặc
 không dùng được trong lúc xoay không còn kết thúc sớm bước xoay; chỉ xét tiến
 sau khi cắt bước, ACK 0, gyro yên và đo lại. Chờ thu mẫu mới tối đa 250 ms sau settle; mẫu hợp lệ
-trước lần quét không cấp phép bước mới. Mẫu quá hạn (>250 ms từ lúc bắt đầu
+trước lần quét không cấp phép bước mới. Nếu đã settle và mẫu trước mới đủ xa,
+tiếp tục tiến ngay, không chờ mẫu hai bên. Mẫu quá hạn (>250 ms từ lúc bắt đầu
 đo), mất mẫu, không ECHO, tín hiệu yếu và lỗi đều được bỏ qua khi xét hướng.
 Đây là chính sách fail-open thử nghiệm, không phải chứng nhận đường trống:
 không ECHO có thể do ngoài tầm, mất nguồn hoặc tuột dây; xe có thể va chạm.
@@ -37,7 +38,7 @@ không ECHO có thể do ngoài tầm, mất nguồn hoặc tuột dây; xe có 
    chặn/cắt xoay; điều kiện tiếp tục tiến ở trên không thay đổi.
 3. Nếu hết đường xoay, xét lùi một bước khi VL53L0X không có số đo dùng được
    hoặc mẫu mới hợp lệ lớn hơn ngưỡng đã chọn cộng 100 mm. Motion kiểm lại VL
-   trong lúc lùi và cắt/chốt dừng nếu số đo hợp lệ không còn đủ khoảng cách;
+   trong lúc lùi và cắt dừng nếu số đo hợp lệ không còn đủ khoảng cách;
    lỗi/mất mẫu không tự cắt bước. Sau lùi, dừng đo lại và xét lại hai bên.
 
 Mỗi bước dùng duty từ thanh ga và envelope đề-pa Manual (gain 140%, tau 150 ms
@@ -49,9 +50,18 @@ trên xe; xem [đối chiếu đường PWM](../../../../docs/reverse-startup-re
 Xem [đối chiếu tự xoay](../../../../docs/spin-startup-review.md). Không đo hoặc
 khẳng định góc tối thiểu từ timer/ACK; gyro chỉ kiểm mẫu còn mới và hai mẫu
 yên trên cả ba trục, chưa hiệu chuẩn bias hay hướng trục yaw.
-Ngân sách 3 giây tính từ lúc bắt đầu dừng tìm lối và bao gồm thời gian đo lại.
-Khi chưa có bước phù hợp, xe đứng đo tiếp trong ngân sách còn lại. Hết thời
-gian, xe giữ dừng cho tới khi nhả lệnh.
+Ngân sách 3 giây giới hạn một đợt tìm lối, không giới hạn lần giữ Tiến. Hết
+ngân sách (`search_timeout`) hoặc bị chặn khi lùi (`search_blocked`), xe đứng
+đo tiếp trong khi heartbeat hợp lệ. Sau settle, mẫu trước đủ xa cho phép tiến;
+hướng chưa thử vừa trở nên khả dụng có thể mở đợt tìm lối mới. Không xóa lịch
+sử thử hướng chỉ vì hết thời gian; tối đa một bước lùi và một lần thử mỗi bên
+trước/sau lùi trong cùng lượt gặp vật cản. Cảnh không đổi không tạo vòng lặp.
+MPU thiếu/mẫu quá hạn cắt bước tự né, không cho bước mới hoặc tiếp tục tiến
+từ pha tìm lối cho tới khi ACK 0, thời gian settle và hai mẫu yên hợp lệ.
+Lệnh kết hợp của người lái ưu tiên hơn tự né; nếu bị chặn (`guard_blocked`),
+Motion kiểm lại hướng yêu cầu mỗi tick, tự cho đi khi mẫu không còn chặn.
+Nhả hướng trong khi vẫn giữ Tiến trở lại luồng tự né. Không chờ riêng mẫu
+cũ hơn 100 ms nếu nó vẫn hợp lệ theo ngưỡng tuổi 250 ms.
 STOP, nhả nút, mất lệnh hoặc mất ACK đều xóa quyền tiếp tục di chuyển.
 
 Mailbox giữ timestamp nhận heartbeat mới nhất độc lập với timestamp của probe

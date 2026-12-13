@@ -50,11 +50,11 @@ public:
     Phase phase() const { return phase_; }
     bool active() const { return phase_ != Phase::Idle && !needs_release(); }
     bool needs_release() const {
-        return phase_ == Phase::LeaseExpired || phase_ == Phase::AckLost ||
-               phase_ == Phase::SearchTimeout || phase_ == Phase::SearchBlocked || phase_ == Phase::GuardBlocked;
+        return phase_ == Phase::LeaseExpired || phase_ == Phase::AckLost;
     }
     static bool searching(Phase phase) {
-        return phase == Phase::SearchSettle || recovery_step(phase);
+        return phase == Phase::SearchSettle || phase == Phase::SearchTimeout ||
+               phase == Phase::SearchBlocked || recovery_step(phase);
     }
     void cancel() { *this = {}; }
     uint8_t blocked_ranges() const { return blocked_ranges_; }
@@ -62,7 +62,8 @@ public:
     // throttle-relative envelope; Control still owns wake/reversal and reset.
     bool boost_allowed() const { return true; }
     bool prioritizes_sides() const {
-        return phase_ == Phase::Guarded && (requested_ == simple::Action::Left || requested_ == simple::Action::Right);
+        return (phase_ == Phase::Guarded || phase_ == Phase::GuardBlocked) &&
+               (requested_ == simple::Action::Left || requested_ == simple::Action::Right);
     }
 
     bool renew(uint64_t received_us, uint8_t duty, simple::Action action = simple::Action::Forward) {
@@ -83,7 +84,6 @@ public:
             phase_ = action == simple::Action::Forward ? Phase::Forward : Phase::Guarded;
             requested_ = action;
             checked_ranges_ = required_ranges(action);
-            guard_since_us_ = batch.last_us;
         }
         last_input_us_ = batch.last_us;
         duty_ = duty > 100 ? 100 : duty;
@@ -127,11 +127,11 @@ private:
     LeaseFailure lease_failure_{LeaseFailure::None};
     simple::Action turn_{simple::Action::Neutral};
     uint64_t last_input_us_{}, step_since_us_{};
-    uint64_t search_started_us_{}, scan_since_us_{}, zero_since_us_{}, guard_since_us_{};
-    bool guard_started_{}, guard_acquiring_{};
+    uint64_t search_started_us_{}, scan_since_us_{}, zero_since_us_{};
     simple::Action requested_{simple::Action::Neutral};
     uint8_t duty_{}, checked_ranges_{}, blocked_ranges_{};
     uint8_t tried_sides_{};
+    uint8_t parked_open_{}, parked_new_{};
     bool reversed_{};
 };
 } // namespace motion

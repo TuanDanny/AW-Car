@@ -41,8 +41,8 @@ constexpr uint8_t required_ranges(simple::Action action) {
         // The action names describe the nose. The tail swings toward the opposite side.
         case Action::BackwardLeft: return Rear | Right;
         case Action::BackwardRight: return Rear | Left;
-        case Action::Left: return Left | Right;
-        case Action::Right: return Left | Right;
+        case Action::Left: return Left;
+        case Action::Right: return Right;
         case Action::PivotLeft: return Front | Left;
         case Action::PivotRight: return Front | Right;
         default: return 0;

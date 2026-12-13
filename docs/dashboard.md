@@ -46,10 +46,14 @@ Không có hàng đợi MOVE hoặc khôi phục thao tác sau STOP/đổi mode.
 
 **Bật né tránh** có trên trang chính và màn hình ngang khi Motion hỗ trợ.
 Bật công tắc khi Manual đang kết nối, sau đó giữ Tiến hoặc phím W để Motion
-tự chọn hướng né. Lệnh tiến kết hợp Trái/Phải cũng dùng luồng tự né.
+tự chọn hướng né. Lệnh tiến kết hợp Trái/Phải ưu tiên hướng người lái,
+kiểm trước và bên tương ứng. Nhả hướng nhưng vẫn giữ Tiến thì trở lại tự né.
+Xoay tại chỗ bằng tay chỉ kiểm bên cùng hướng; bước tự xoay vẫn kiểm hai bên.
+Khi chưa có lối, xe đứng đo tiếp và có thể tự đi lại mà không cần nhả/bấm
+nếu heartbeat còn hợp lệ. Hết lease hoặc mất ACK vẫn phải thao tác mới.
 Đổi công tắc hủy lần giữ hiện tại. Nhả ga hoặc bấm STOP để dừng. Trang đặt
 lại công tắc khi mất kết nối, đổi sang AI hoặc Motion vào bảo trì.
-Bản thử hiển thị pha xoay từng bước, chờ đo lại và hết thời gian tìm lối.
+Bản thử hiển thị pha xoay từng bước, chờ đo lại và đứng chờ lối.
 Số đo cảm biến gửi mỗi 500 ms. Phản hồi trạng thái điều khiển vẫn mỗi 100 ms.
 Bản thử Motion `simplev1-9695e541ea89` đã OTA và xác nhận khởi động hợp lệ;
 xoay, tự né và tìm đường theo điều kiện mới còn cần kiểm tra trên xe.

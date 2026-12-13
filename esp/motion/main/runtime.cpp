@@ -121,6 +121,7 @@ Snapshot Runtime::snapshot() {
 bool Runtime::network_busy() {
     portENTER_CRITICAL(&mux_);
     const bool busy=FrontAvoidance::searching(snapshot_.front_avoidance) ||
+        snapshot_.front_avoidance==FrontAvoidance::Phase::GuardBlocked ||
         network_motion_busy(snapshot_.car,pending_.source!=Source::None,management::update_busy());
     portEXIT_CRITICAL(&mux_);return busy;
 }

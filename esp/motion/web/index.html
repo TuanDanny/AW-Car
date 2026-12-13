@@ -705,7 +705,7 @@
           : 'Đã ra lệnh dừng. Chờ U19 có số đo hợp lệ.';
         const blocked = ['trước', 'trái', 'phải', 'sau'].filter((_, i) => status?.blocked_ranges & (1 << i));
         const guardMessage = status?.front_avoidance === 'guard_blocked'
-          ? 'Đã chặn hướng ' + blocked.join(', ') + ' do vật cản hoặc thiếu mẫu. Nhả nút để thử lại.'
+          ? 'Đã chặn hướng ' + blocked.join(', ') + ' do vật cản. Đang theo dõi khi còn giữ lệnh.'
           : '';
         setText('avoidance-status', guardMessage || (!avoidanceEnabled ? 'Bật để xe tự chọn hướng né khi giữ Tiến hoặc W.' : ({
           forward: 'Đang tiến, theo dõi phía trước.',
@@ -718,13 +718,13 @@
           search_probe: 'Đang thử một bước về phía thiếu phản hồi.',
           search_reverse: 'Đang lùi một bước để tìm lối.',
           search_settle: 'Đang dừng để đo lại.',
-          search_timeout: 'Hết thời gian tìm lối. Nhả nút rồi nhấn lại.',
-          search_blocked: 'Thiếu khoảng hở hoặc mẫu hợp lệ. Nhả nút rồi nhấn lại.',
+          search_timeout: 'Đang đứng chờ lối mới. Tiếp tục kiểm tra khi còn giữ Tiến.',
+          search_blocked: 'Đã dừng vì vật cản. Đang đo lại khi còn giữ Tiến.',
         })[status?.front_avoidance] || 'Giữ Tiến hoặc W để chạy. Nhả để dừng.'));
         directions.forEach((button) => { if (button.disabled !== !drive) button.disabled = !drive; });
         const recoveryState = avoidanceEnabled ? avoidanceStopNote || ({
           search_settle: 'Đang đo lại', search_step: 'Đang xoay', search_probe: 'Đang thử lối',
-          search_reverse: 'Đang lùi', search_timeout: 'Hết thời gian né', search_blocked: 'Đã dừng tìm lối',
+          search_reverse: 'Đang lùi', search_timeout: 'Đang chờ lối', search_blocked: 'Đang chờ lối',
         })[status?.front_avoidance] : '';
         $('cockpit-link').textContent = fresh && guardMessage ? 'Chặn · ' + blocked.join(', ')
           : fresh && recoveryState ? recoveryState

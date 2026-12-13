@@ -14,7 +14,7 @@ CLEAR = []
 ASYMMETRIC = [[1.4,1.45,.1,.1],[1.6,2.1,.15,.15],[1.5,.9,.1,.2]]
 BLOCKED = [[1.35,.9,.1,1.2]]
 TIGHT = [[1.25,.9,.1,1.2]]
-FAULTS = dict(front=False,left=False,right=False,rear=False,spi=False,hold=False)
+FAULTS = dict(front=False,left=False,right=False,rear=False,spi=False,hold=False,gyro=False)
 
 def run(url, output):
     output.mkdir(parents=True,exist_ok=True)
@@ -91,6 +91,95 @@ def run(url, output):
             assert s['action']=='forward' and s['pwm'][0]>0 and not seen('lease_expired'),s
             release('w')
             save('long_hold_manual_off_6s')
+            # Same physical touch across a parked search, on BOTH layouts.
+            # Removing the obstacle is the only stimulus that resumes driving.
+            for cockpit in (False,True):
+                reset(TIGHT,{'rear':True},throttle=1)
+                if cockpit: page.locator('#open-cockpit').click()
+                selector='#cockpit [data-action="forward"]' if cockpit else '#forward'
+                button=page.locator(selector)
+                button.scroll_into_view_if_needed()
+                cdp=page.context.new_cdp_session(page)
+                cdp.send('Emulation.setTouchEmulationEnabled',{'enabled':True,'maxTouchPoints':5})
+                def point(sel,identifier):
+                    box=page.locator(sel).bounding_box()
+                    assert box,sel
+                    return {'x':box['x']+box['width']/2,'y':box['y']+box['height']/2,'id':identifier}
+                forward=point(selector,1)
+                cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[forward]})
+                wait(lambda:phase('search_timeout'),'parked while physical touch held',6)
+                assert stopped() and button.evaluate("e=>e.classList.contains('is-held')")
+                log=rows()
+                steps=lambda log:sum(r['phase'] in ('search_step','search_probe','search_reverse') and
+                    (i==0 or log[i-1]['phase']!=r['phase']) for i,r in enumerate(log))
+                count=steps(log)
+                page.wait_for_timeout(1600)
+                assert stopped() and steps(rows())==count,'No repeated recovery in an unchanged scene'
+                settings(obstacles=CLEAR)
+                wait(lambda:state()['action']=='forward' and state()['pwm'][0]>0,'resume without new touch')
+                assert button.evaluate("e=>e.classList.contains('is-held')") and not seen('lease_expired')
+                cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+                wait(stopped,'touch release after resume')
+                save('park_resume_touch_'+('cockpit' if cockpit else 'main'))
+                cdp.detach()
+                if cockpit: page.locator('#close-cockpit').click()
+
+            # Test combined/overlapping steering on both layouts using real
+            # browser touch events and the native Control/reflex fixture.
+            for cockpit in (False,True):
+                reset(throttle=1)
+                if cockpit: page.locator('#open-cockpit').click()
+                cdp=page.context.new_cdp_session(page)
+                cdp.send('Emulation.setTouchEmulationEnabled',{'enabled':True,'maxTouchPoints':5})
+                def selector(a): return '#cockpit [data-action="'+a+'"]' if cockpit else '#'+a
+                forward,left,right=[point(selector(a),i) for i,a in enumerate(('forward','left','right'),1)]
+                cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[forward]})
+                wait(lambda:state()['action']=='forward' and any(state()['pwm']),'touch forward')
+                cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[forward,left]})
+                wait(lambda:state()['action']=='forward_left' and any(state()['pwm']),'touch forward left')
+                cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[forward,left,right]})
+                wait(lambda:state()['action']=='forward_right' and any(state()['pwm']),'touch forward right')
+                cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[left]})
+                assert state()['action']=='forward_right'
+                cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[right]})
+                wait(lambda:state()['action']=='forward' and any(state()['pwm']),'release steering restores forward')
+                cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+                wait(stopped,'touch release stops')
+                assert not seen('lease_expired')
+                save('combined_touch_'+('cockpit' if cockpit else 'main'))
+                cdp.detach()
+                if cockpit: page.locator('#close-cockpit').click()
+
+            # Manual spin ignores the opposite side but remains blocked by
+            # its own side; when that obstacle clears the same hold resumes.
+            for side, opposite, key, wall in (('left','right','a',[[1.22,1.72,.10,.10]]),
+                                               ('right','left','d',[[1.22,1.18,.10,.10]])):
+                reset(wall,throttle=1)
+                i=1 if side=='left' else 2
+                j=3-i
+                s=state();assert 0<s['sensors'][i]<=500 and s['sensors'][j]>500,s
+                other='d' if key=='a' else 'a'
+                press(other)
+                wait(lambda:state()['action']==opposite and any(state()['pwm']),'manual spin opposite near')
+                release(other)
+                save('manual_spin_'+opposite+'_opposite_near')
+                reset(wall,throttle=1)
+                press(key)
+                wait(lambda:phase('guard_blocked'),'manual spin own side blocked')
+                assert stopped()
+                settings(obstacles=CLEAR)
+                wait(lambda:state()['action']==side and any(state()['pwm']),'manual spin resumes on clear')
+                release(key)
+                save('manual_spin_'+side+'_guard_resume')
+
+            reset(TIGHT,{'gyro':True,'rear':True},throttle=1)
+            press('w')
+            wait(lambda:phase('search_timeout'),'MPU missing parked',6)
+            assert stopped() and not seen('search_step') and not seen('search_reverse')
+            settings(faults={'gyro':False},obstacles=CLEAR)
+            wait(lambda:state()['action']=='forward' and any(state()['pwm']),'MPU recovers, stopped survey resumes')
+            release('w')
+            save('mpu_recovery_same_hold')
             reset(ASYMMETRIC)
             s=state()
             assert s['sensors'][1]>s['sensors'][2]>500 and s['sensors'][0]<=500,s
