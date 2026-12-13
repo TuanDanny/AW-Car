@@ -54,7 +54,9 @@ public:
     }
     void cancel() { *this = {}; }
     uint8_t blocked_ranges() const { return blocked_ranges_; }
-    bool boost_allowed() const { return !recovery_step(phase_); }
+    // Reverse starts from a settled stop and needs breakaway effort. Keep the
+    // existing user-duty envelope, but do not boost the short turning probes.
+    bool boost_allowed() const { return phase_ == Phase::SearchReverse || !recovery_step(phase_); }
     bool prioritizes_sides() const {
         return phase_ == Phase::Guarded && (requested_ == simple::Action::Left || requested_ == simple::Action::Right);
     }

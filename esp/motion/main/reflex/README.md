@@ -40,7 +40,12 @@ không ECHO có thể do ngoài tầm, mất nguồn hoặc tuột dây; xe có 
    trong lúc lùi và cắt/chốt dừng nếu số đo hợp lệ không còn đủ khoảng cách;
    lỗi/mất mẫu không tự cắt bước. Sau lùi, dừng đo lại và xét lại hai bên.
 
-Mỗi bước dùng duty từ thanh ga, bỏ đề-pa và yêu cầu cắt sau tối đa 75 ms.
+Mỗi bước dùng duty từ thanh ga. Xoay giữ nguyên mốc cắt 75 ms và bỏ đề-pa.
+Tự lùi dùng lại envelope đề-pa Manual (gain 140%, tau 150 ms trong cấu hình
+thử hiện tại) và mốc cắt 150 ms từ lúc vào pha, không tính lại khi driver
+thức hoặc có ACK. Điều kiện dừng có thể cắt sớm; không đảm bảo có PWM nếu
+toàn bộ bước bị bỏ lỡ. Đây là tham số thử, cần đo khởi động và quãng trôi
+trên xe; xem [đối chiếu đường PWM](../../../../docs/reverse-startup-review.md).
 Ngân sách 3 giây tính từ lúc bắt đầu dừng tìm lối và bao gồm thời gian đo lại.
 Khi chưa có bước phù hợp, xe đứng đo tiếp trong ngân sách còn lại. Hết thời
 gian, xe giữ dừng cho tới khi nhả lệnh.

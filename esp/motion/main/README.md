@@ -71,7 +71,8 @@ giới hạn. Xem [luồng tìm lối và điều kiện lùi](reflex/README.md)
 Nhả nút, STOP, mất kết nối hoặc quá 250 ms không nhận lệnh giữ sẽ hủy lượt
 né. Nếu đang tiến hoặc né mà 50 ms không có ACK SPI hợp lệ, Motion cắt lệnh
 và yêu cầu nhấn lại. Tất cả các pha dùng duty quy đổi từ thanh ga hiện tại;
-đề-pa được dùng trừ xung tìm đường. Thời gian chờ, duty và khoảng hở khi xoay
+đề-pa được dùng cả trong tự lùi, nhưng không dùng trong xung xoay tìm đường.
+Thời gian chờ, duty và khoảng hở khi xoay
 cần đo trên xe để chốt. Chỉ khi bật Né tránh,
 Motion chặn lùi bằng VL53L0X phía sau khi mẫu hợp lệ chạm ngưỡng. Mọi mẫu lỗi,
 mất kết nối hoặc quá hạn được bỏ qua theo lựa chọn người dùng; không có chứng cứ
@@ -90,7 +91,9 @@ trước và trong bước xoay, kể cả bên đối diện; mẫu trước h�
 chặn/cắt xoay. Nếu còn bí, Motion xét tự lùi một bước khi VL không có mẫu dùng
 được hoặc mẫu mới hợp lệ trên ngưỡng cộng 100 mm. Trong bước lùi, mẫu hợp lệ
 <= biên này cắt/chốt dừng. Sau đó xe dừng và
-đo lại. Mỗi bước dùng duty thanh ga, bỏ đề-pa và có mốc cắt 75 ms. Lượt tìm
+đo lại. Xoay dùng duty thanh ga, bỏ đề-pa, mốc cắt 75 ms. Tự lùi dùng cùng
+envelope đề-pa như Manual và mốc cắt thử 150 ms tính từ lúc vào pha.
+Không gia hạn vì thức driver hoặc đợi ACK. Lượt tìm
 lối có tối đa 3 giây, bao gồm thời gian chờ và đo. Trong lúc còn ngân sách,
 Motion đứng đo tiếp nếu chưa có hướng phù hợp.
 

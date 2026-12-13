@@ -311,7 +311,7 @@ void search_requires_fresh_acquisition() {
     CHECK(tick(360, tight(360), range(900, 359)) == Action::Neutral); // Pre-scan rear sample.
     CHECK(tick(365, tight(365), range(600, 365)) == Action::Neutral); // Exactly the reverse limit.
     CHECK(tick(370, tight(370), range(900, 370)) == Action::Backward);
-    CHECK(avoid.phase() == FrontAvoidance::Phase::SearchReverse && !avoid.boost_allowed());
+    CHECK(avoid.phase() == FrontAvoidance::Phase::SearchReverse && avoid.boost_allowed());
     CHECK(tick(375, tight(375), {900, 375000, RangeQuality::WeakSignal}) == Action::Backward);
     CHECK(tick(380, tight(380), range(600, 380)) == Action::Neutral);
     CHECK(avoid.phase() == FrontAvoidance::Phase::SearchBlocked && avoid.blocked_ranges() == motion::Rear);
@@ -410,6 +410,64 @@ void search_requires_fresh_acquisition() {
             CHECK(tick(370, failed_side, range(600, 370)) == Action::Neutral);
         }
     }
+}
+
+void recovery_reverse_startup() {
+    using namespace simple;
+    using namespace motion;
+    using Phase = FrontAvoidance::Phase;
+    for (uint8_t speed : {64,82,100}) {
+        for (unsigned abort : {0U,1U,2U,3U}) {
+            FrontAvoidance avoid;
+            Control c(1,{true,140,150});
+            const auto tick = [&](uint64_t ms, uint32_t rear=0) {
+                const auto now=ms*1000;
+                UltrasonicRanges r{{{400,now},{400,now},{400,now}}};
+                const UltrasonicRange back{rear,now};
+                CHECK(avoid.renew(now,speed));
+                links(c,ms);
+                const auto a=avoid.update(now,r,!c.driver_enabled(),now,
+                                          SearchSensors{back,now,now-100000,r,back});
+                CHECK(c.manual(a,avoid.duty(),ms,avoid.boost_allowed()));c.tick(ms);
+                const auto s=c.state();SpiCommand decoded{};
+                CHECK(decode_spi_command(encode_spi_command({uint16_t(ms),s.left,s.right}),decoded));
+                CHECK(decoded.left==s.left && decoded.right==s.right);
+                return a;
+            };
+            for (auto ms : {100,110,210}) CHECK(tick(ms)==Action::Neutral);
+            CHECK(tick(360)==Action::Backward && avoid.phase()==Phase::SearchReverse);
+            CHECK(c.driver_enabled() && c.state().reason==Reason::Waking && !c.state().left && !c.state().right);
+            if (abort==1) { // Scheduler misses entire pulse: no late PWM.
+                CHECK(tick(510)==Action::Neutral);
+            } else if (abort==2) { // STOP before the first nonzero command.
+                avoid.cancel();c.stop();c.tick(365);CHECK(!avoid.active());
+            } else {
+                CHECK(tick(365)==Action::Backward);
+                const auto peak=std::min(1350,int(std::round(primitive_effort(Action::Forward,speed).left*1.4)));
+                CHECK(c.state().left==-peak && c.state().right==-peak);
+                if (abort==3) {
+                    CHECK(tick(370,600)==Action::Neutral && avoid.phase()==Phase::SearchBlocked);
+                } else {
+                    CHECK(tick(410)==Action::Backward && c.state().left<0 && c.state().left==c.state().right);
+                    CHECK(tick(509)==Action::Backward && c.state().left<0 && c.state().left==c.state().right);
+                    CHECK(tick(510)==Action::Neutral);
+                }
+            }
+            CHECK(!c.driver_enabled() && !c.state().left && !c.state().right);
+        }
+        // A direct sign change outside the settled search still has the full
+        // 40 ms last-nonzero guard; boost starts only after wake completes.
+        Control c(1,{true,140,150});links(c,100);
+        CHECK(c.manual(Action::Right,speed,100,false));c.tick(100);c.tick(101);
+        CHECK(c.state().left>0 && c.state().right<0);
+        CHECK(c.manual(Action::Backward,speed,102));c.tick(102);
+        CHECK(!c.driver_enabled() && c.state().reason==Reason::Reversing);
+        c.tick(140);CHECK(!c.driver_enabled() && !c.state().left && !c.state().right);
+        c.tick(141);CHECK(c.driver_enabled() && !c.state().left && !c.state().right);
+        c.tick(142);CHECK(c.state().left<0 && c.state().left==c.state().right);
+        c.stop();CHECK(!c.driver_enabled() && !c.state().left && !c.state().right);
+    }
+    std::puts("PASS reverse startup: 12 recovery/abort cases and 3 direct reversal guards");
 }
 
 void recovery_both_side_thresholds() {
@@ -757,4 +815,4 @@ void log_ring() {
     batch=ring.read(20,records,3);CHECK(batch.count==1 && std::strlen(records[0].text)==255);
 }
 }
-int main() { codec();control();primitive_codec();pid();ai_default_duration();maintenance();network_policy();front_avoidance();search_requires_fresh_acquisition();recovery_both_side_thresholds();directional_guards();rear_vl_failure_policy();sonar_no_echo_policy();sensor_action_matrix();ultrasonic_schedule();log_ring();std::printf("PASS native assertions=%u seed=731 SPI_random=12000 UART_frames=1024 PID=disabled_on_firmware\n",assertions); }
+int main() { codec();control();primitive_codec();pid();ai_default_duration();maintenance();network_policy();front_avoidance();search_requires_fresh_acquisition();recovery_reverse_startup();recovery_both_side_thresholds();directional_guards();rear_vl_failure_policy();sonar_no_echo_policy();sensor_action_matrix();ultrasonic_schedule();log_ring();std::printf("PASS native assertions=%u seed=731 SPI_random=12000 UART_frames=1024 PID=disabled_on_firmware\n",assertions); }

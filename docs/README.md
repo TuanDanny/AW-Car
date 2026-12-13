@@ -9,6 +9,7 @@
 - [Build và nạp](build.md), [OTA và log](ota-usage.md)
 - [Giao thức UART/SPI](protocol.md), [Brain](brain.md)
 - [Đo độ trễ từ Web đến FPGA ACK](latency-measurement.md)
+- [Đối chiếu đường PWM và thử đề-pa tự lùi](reverse-startup-review.md)
 - [Schematic tham chiếu](../schematic/README.md), [nguồn tham khảo](upstream.md)
 
 ## Lịch sử và mô phỏng

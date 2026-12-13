@@ -19,6 +19,8 @@ quá hạn được bỏ qua theo chính sách hiện hành; mô hình có 32 ca
 trong lúc chạy. Không coi thời gian mô phỏng là số đo độ trễ thực trên xe.
 Tệp `summary.json` chứa kết quả quét thời điểm vật cản xuất hiện và các ví dụ
 quãng dừng với tốc độ, giảm tốc giả định. Phép đo trên xe cần kiểm chứng riêng.
+Trường `reverse_startup` ghi mốc vào pha, driver, duty khác 0, ACK tổng hợp
+và zero ở ga thấp/trung/cao, sau dừng hoặc xoay; cùng các ca ngắt giữa bước.
 
 `benchmark_web_render.py --port 8798 --baseline-port 8800 --baseline-ref 97f9fcd`:
 A/B HTML thật trên hai simulator localhost riêng. Server8800 dùng `simulator.py

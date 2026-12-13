@@ -56,7 +56,7 @@ def run(url, output):
             page.goto(url+'/dashboard')
             page.locator('#forward').wait_for()
             page.wait_for_function("!document.querySelector('#forward').disabled")
-            def reset(obstacles=CLEAR, faults=None, avoid=True):
+            def reset(obstacles=CLEAR, faults=None, avoid=True, throttle=30):
                 page.keyboard.up('w')
                 page.keyboard.up('a')
                 page.keyboard.up('s')
@@ -66,7 +66,7 @@ def run(url, output):
                 toggle=page.locator('#avoidance-toggle')
                 if (toggle.get_attribute('aria-pressed')=='true')!=avoid:
                     toggle.click()
-                page.locator('#speed').evaluate("el => {el.value='30';el.dispatchEvent(new Event('input',{bubbles:true}));el.blur()}")
+                page.locator('#speed').evaluate("(el, value) => {el.value=String(value);el.dispatchEvent(new Event('input',{bubbles:true}));el.blur()}",throttle)
                 page.locator('#forward').focus()
             def press(keys):
                 for key in keys: page.keyboard.down(key)
@@ -138,13 +138,43 @@ def run(url, output):
             press('w')
             wait(lambda:phase('search_reverse'),'fresh valid rear permits reverse',4)
             settings(faults={'rear':True})
-            # Fault publication may finish after the bounded 75 ms step. The
+            # Fault publication may finish after the bounded 150 ms step. The
             # native test checks a fault actually arriving during the step.
             wait(lambda:state()['sensor_status']['tof_status']!=0,'rear fault sampled')
             wait(lambda:phase('search_timeout'),'bounded recovery despite rear fault',5)
             assert stopped() and not seen('search_blocked')
             release('w')
             save('automatic_reverse_with_rear_fault')
+            # Real dashboard mapping 1/50/100 -> duty 64/82/100. Capture the
+            # signed reverse output, not a claim that a loaded motor moved.
+            for throttle,duty,peak in [(1,864,1210),(50,1107,1350),(100,1350,1350)]:
+                reset(TIGHT,{'rear':True},throttle=throttle)
+                press('w')
+                wait(lambda:phase('search_reverse') and state()['pwm'][0]<0,'boosted reverse starts')
+                wait(lambda:phase('search_timeout'),'bounded reverse ends',5)
+                reverse=[r for r in rows() if r['phase']=='search_reverse' and int(r['left'])<0]
+                assert reverse and all(-peak<=int(r['left'])<=-duty and r['left']==r['right'] for r in reverse),reverse
+                # CSV is sampled; at full throttle peak equals base. At other
+                # settings at least one sampled command must exceed base.
+                if throttle<100: assert min(int(r['left']) for r in reverse)<-duty,reverse
+                assert stopped()
+                release('w')
+                save('reverse_throttle_'+str(throttle))
+            for event in ('release','stop','ack'):
+                reset(TIGHT,{'rear':True})
+                press('w')
+                wait(lambda:phase('search_reverse') and state()['pwm'][0]<0,'reverse interrupt starts')
+                if event=='release': release('w')
+                elif event=='stop': page.keyboard.press('Space')
+                else:
+                    settings(faults={'spi':True})
+                    wait(lambda:seen('ack_lost'),'reverse ACK lost')
+                    settings(faults={'spi':False})
+                wait(stopped,'reverse interrupt zero')
+                page.wait_for_timeout(350)
+                assert stopped()
+                page.keyboard.up('w')
+                save('reverse_interrupt_'+event)
             # Each simulated quality remains distinct in the real dashboard,
             # but all unusable measurements permit the related manual action.
             for sensor,key,action in [('front','w','forward'),('left','a','left'),

@@ -132,6 +132,39 @@ module tb_spi;
             if ({l1,l2,r1,r2}!==4'b0110) $fatal(1,"negative full duty");
         end
         if (leds[0]!==0) $fatal(1,"connected observer");
+        // Recovery uses a settled zero, then equal signed negative duty on both
+        // wheels. Exercise actual SPI decode/ACK and the 20 kHz pin outputs,
+        // including the low/mid/high startup peaks from Motion.
+        master.make_command(78,0,0);master.exchange(256,7,500,500);master.check_rx(77);
+        repeat(1400) @(negedge clk);
+        if ({l1,l2,r1,r2}!==0) $fatal(1,"zero before reverse");
+        for(int i=0;i<5;i=i+1) begin
+            int mag,lh,rh;
+            case(i)
+                0:mag=864;
+                1:mag=1210;
+                2:mag=1107;
+                3:mag=1350;
+                default:mag=998;
+            endcase
+            master.make_command(79+i,-mag,-mag);master.exchange(256,7,500,500);master.check_rx(78+i);
+            if(dut.applied_seq!==16'(79+i) || dut.target_left!==16'(-mag) || dut.target_right!==16'(-mag))
+                $fatal(1,"reverse signed setpoint not committed");
+            repeat(1400) @(negedge clk);
+            while(dut.pwm.phase!=0) @(negedge clk);
+            lh=0;rh=0;
+            repeat(1350) begin
+                if(l1 || r1) $fatal(1,"reverse drove IN1");
+                lh=lh+int'(l2);rh=rh+int'(r2);
+                @(negedge clk);
+            end
+            if(lh!=mag || rh!=mag) $fatal(1,"reverse PWM ticks %0d/%0d expected %0d",lh,rh,mag);
+        end
+        master.make_command(84,0,0);master.exchange(256,7,500,500);master.check_rx(83);
+        repeat(1400) @(negedge clk);
+        if ({l1,l2,r1,r2}!==0) $fatal(1,"reverse zero did not reach pins");
+        master.make_command(85,0,0);master.exchange(256,7,500,500);master.check_rx(84);
+        $display("PASS reverse SPI/PWM: 5 equal negative duties, prior-frame ACK and zero pins");
         // Reset in a partially received frame; raw reset must clear drive immediately.
         master.make_command(88,500,500); master.begin_frame(13); master.shift_bits(100,500,500);
         #7; arst_n=0; #1;

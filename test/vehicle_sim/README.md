@@ -57,6 +57,10 @@ Mỗi bên đủ điều kiện thử tối đa một lần trước khi xét t�
 Sau settle và thu mẫu có giới hạn, cho phép Tiến nếu trước không có số đo
 dùng được hoặc mẫu mới hợp lệ >= ngưỡng +50 mm. Tự lùi nếu VL không dùng được
 hoặc mẫu mới hợp lệ > ngưỡng +100 mm; mẫu hợp lệ <= biên này vẫn cắt bước.
+Tự lùi có đề-pa theo cấu hình Manual 140%/150 ms và giới hạn pha 150 ms;
+không nối tiếp bước khi chưa dừng/đo lại, không đổi thời hạn 3 s. Bài browser
+kiểm ba mức thanh ga và nhả nút/STOP/mất ACK giữa bước lùi. Mô hình bánh
+không có ma sát tĩnh hoặc giới hạn dòng thật nên không xác nhận breakaway.
 Lùi/tiến/rẽ do người lái yêu cầu vẫn dùng guard_sample hiện hành: bỏ qua mẫu
 lỗi/thiếu/yếu/không ECHO/quá hạn, chặn mẫu hợp lệ <= ngưỡng theo hướng liên quan.
 Không ECHO có thể là mất nguồn hoặc tuột dây. Xe có thể va chạm; không coi

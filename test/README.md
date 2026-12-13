@@ -17,6 +17,9 @@ với timestamp xác định để kiểm nội dung dashboard ngay trước/đ�
 Ma trận recovery riêng kiểm cả hai bên tại năm ngưỡng, mẫu mất/không ECHO/yếu/
 lỗi/quá hạn, biên dưới/bằng/trên ngưỡng trước và trong xoay, cả hai mất mẫu,
 biên trước 200 mm và tự lùi với VL lỗi rồi có mẫu gần.
+`host_tests.cpp` kiểm thêm 12 ca tự lùi/abort và 3 ca đảo chiều trực tiếp;
+`front_avoidance_sim.py` đo 6 cửa sổ PWM/ACK tổng hợp ở ga 1/50/100 và 5 ca
+cắt tự lùi. `tb_spi` kiểm 5 setpoint âm bằng nhau, số tick IN2 và ACK về 0.
 
 `test_motion_primitives_sim.py`: 20 kiểm thử offline; lưới 6.561 tổ hợp ga/rẽ,
 quỹ đạo đối chiếu giải tích, giảm bước tích phân, STOP không có đuôi mũ,

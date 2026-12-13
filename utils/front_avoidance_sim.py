@@ -27,9 +27,13 @@ class Native:
         self.dll_dir = os.add_dll_directory(str(compiler().parent)) if os.name == "nt" else None
         self.dll = ct.CDLL(build(run=False)["library"])
         self.dll.avoid_create.restype = ct.c_void_p
-        for method in ("avoid_destroy", "avoid_sensor", "avoid_next_sensor"):
+        for method in ("avoid_destroy", "avoid_sensor", "avoid_next_sensor", "avoid_cancel", "avoid_control"):
             getattr(self.dll, method).argtypes = [ct.c_void_p]
         self.dll.avoid_sensor.restype = ct.c_uint
+        self.dll.avoid_control.restype = ct.c_void_p
+        self.dll.avoid_cancel.restype = None
+        self.dll.car_event.argtypes = [ct.c_void_p, ct.c_uint, ct.c_uint, ct.c_uint, ct.c_uint, ct.c_uint, ct.c_uint64]
+        self.dll.car_event.restype = ct.c_int
         self.dll.avoid_step.argtypes = [
             ct.c_void_p, ct.c_uint64, ct.c_int, ct.c_bool, ct.POINTER(ct.c_uint32),
             ct.POINTER(ct.c_uint64), ct.c_uint64, ct.c_uint64, ct.c_uint, ct.c_bool, ct.c_uint,
@@ -51,6 +55,7 @@ class Scenario:
     recovery_at: int = 10000
     disconnect_at: int = 10000
     release_at: int = 10000
+    stop_at: int = 10000
     ack_gap: tuple[int, int] = (0, 0)
     freeze_front: bool = False
     rear_mm: int = 0
@@ -125,9 +130,15 @@ def simulate(native, case, duration=2200):
                 pending_advance = True
                 next_trigger += native.slot_ms
             input_duty = -1
-            if now == case.release_at:
+            if now == case.stop_at:
+                # Explicit STOP, mirroring the fixture's browser handler:
+                # cancel reflex and advance Control generation, not just neutral.
+                dll.avoid_cancel(fixture)
+                assert dll.car_event(dll.avoid_control(fixture), 3, 2, 0, 0, 0, now)
                 input_duty = 0
-            elif (case.press_at <= now < min(case.disconnect_at, case.release_at) and (now % 50 == 0 or now == case.action_switch_at) and
+            elif now == case.release_at:
+                input_duty = 0
+            elif (case.press_at <= now < min(case.disconnect_at, case.release_at, case.stop_at) and (now % 50 == 0 or now == case.action_switch_at) and
                   not case.clearance_change_at <= now < case.clearance_change_at + 100 and
                   not case.heartbeat_gap[0] <= now < case.heartbeat_gap[1]):
                 input_duty = case.duty  # Web setting after mapping to PWM.
@@ -227,7 +238,7 @@ def verified_search(native):
         (replace(base, name="no_echo_right_opposite_equal", obstructed=(400, 500, 0)), "search_timeout", []),
         (replace(base, name="measured_opposite_equal", obstructed=(400, 900, 500)), "search_timeout", []),
         (replace(base, name="spin_then_probe_then_reverse", obstructed=(400, 900, 0), rear_mm=900),
-         "search_timeout", [turn_left, probe_right, reverse, turn_left, probe_right]),
+         "search_timeout", [turn_left, probe_right, reverse, turn_left]),
         (replace(base, name="side_opens_while_held", obstructed=(400, 350, 350), recovery_at=1550,
                  recovered_ranges=(400, 900, 700)), "search_timeout", [turn_left, turn_right]),
         (replace(base, name="both_blocked_no_rear", obstructed=(400, 400, 400), rear_mm=0), "search_timeout", [reverse]),
@@ -259,11 +270,16 @@ def verified_search(native):
         for step in steps:
             at, phase, action = step[:3]
             cut = first_command(phases, lambda row: row[0] > at)
-            assert cut and cut[0] - at <= 80 and cut[3:6] == (0, 0, 0), (case.name, step, cut)
+            limit = 150 if phase == 'search_reverse' else 75
+            assert cut and cut[0] - at <= limit + 5 and cut[3:6] == (0, 0, 0), (case.name, step, cut)
             expected_duty = {"left": (-target, target), "right": (target, -target),
                              "backward": (-target, -target)}[action]
             pwm = [row[3:5] for row in trace if at <= row[0] < cut[0]]
-            assert expected_duty in pwm and all(pair in ((0, 0), expected_duty) for pair in pwm), (case.name, phase, pwm)
+            if phase == 'search_reverse':
+                assert any(l < 0 and r < 0 for l,r in pwm), (case.name, phase, pwm)
+                assert all((l,r) == (0,0) or l == r and -1350 <= l <= -target for l,r in pwm), (case.name, phase, pwm)
+            else:
+                assert expected_duty in pwm and all(pair in ((0, 0), expected_duty) for pair in pwm), (case.name, phase, pwm)
         if final_phase == "search_timeout":
             started = first_command(phases, lambda row: row[1] == "search_settle")
             assert 3000 <= phases[-1][0] - started[0] <= 3005, (case.name, phases)
@@ -282,6 +298,63 @@ def verified_search(native):
         cut = first_command(trace, lambda row: row[0] >= release)
         assert cut[0] == release and all(row[3:6] == (0, 0, 0) for row in trace if row[0] >= release), release
     return results, stopped - powered - 1
+
+
+def verified_reverse_startup(native):
+    """Measure software/fixture edges, never claim physical PWM or wheel speed."""
+    summaries, results = [], []
+    for throttle in (1, 50, 100):
+        duty = 64 + math.floor((throttle-1)*36/99 + .5)
+        target = math.floor(duty*1350/100 + .5)
+        for name, ranges in (('stopped', (400,400,400)), ('after_spin', (400,900,900))):
+            case = Scenario(f'reverse_startup_{name}_{throttle}', obstructed=ranges, rear_mm=900, duty=duty)
+            events, trace = simulate(native, case, 4000)
+            start = next(i for i,r in enumerate(trace) if r[1]=='search_reverse')
+            end = next(i for i in range(start+1,len(trace)) if trace[i][1]!='search_reverse')
+            step = trace[start:end]
+            entry, zero = step[0][0], trace[end][0]
+            first = next(r for r in step if r[3]<0 and r[4]<0)
+            ack = next(r for r in trace[start:] if r[6]<0 and r[7]<0)
+            zero_ack = next(r for r in trace[end:] if r[6:8]==(0,0))
+            driver_on = next(r[0] for r in step if r[5])
+            assert entry <= driver_on < first[0] < ack[0] < zero <= entry+155, (case,step)
+            assert zero >= entry+150 and first[0]-entry <= 5 and ack[0]-first[0] <= 5, (case,step)
+            assert trace[end][3:6]==(0,0,0) and zero_ack[0]-zero <= 5
+            assert sum(r[1]=='search_reverse' and (i==0 or trace[i-1][1]!='search_reverse') for i,r in enumerate(trace))==1
+            peak = min(1350, math.floor(target*1.4+.5))
+            assert first[3:5]==(-peak,-peak), (case,first,peak)
+            assert ack[6:8]==first[3:5], (case,first,ack)
+            for row in step:
+                if row[3] or row[4]:
+                    expected = target*(1+(min(1.4,1350/target)-1)*math.exp(-(row[0]-first[0])/150))
+                    assert row[3]==row[4]<0 and abs(-row[3]-expected)<=1, (case,row,expected)
+            if name=='after_spin':
+                turns=[r for r in trace[:start] if r[1] in ('search_step','search_probe') and r[3]*r[4]<0]
+                assert turns and entry-turns[-1][0]>=250, (case,turns)
+                assert all(abs(r[3])==target and abs(r[4])==target for r in turns), (case,turns)
+            summaries.append(dict(case=name,throttle=throttle,speed=duty,entry=entry,driver_on=driver_on,
+                                  first_pwm=first[0],first_ack=ack[0],zero=zero,zero_ack=zero_ack[0],
+                                  pwm_ms=zero-first[0],first_duty=first[3],last_duty=step[-1][3],peak=peak))
+            results.append((case,events,trace,None,entry))
+    base=Scenario('reverse_fault',obstructed=(400,400,400),rear_mm=0)
+    _, trace=simulate(native,base,4000)
+    entry=next(r[0] for r in trace if r[1]=='search_reverse')
+    for name, changes, terminal in (
+        ('release',dict(release_at=entry+25),'idle'),
+        ('stop',dict(stop_at=entry+25),'idle'),
+        ('lease',dict(disconnect_at=entry-180),'lease_expired'),
+        ('ack',dict(ack_gap=(entry+10,entry+220)),'ack_lost'),
+        ('rear_near',dict(rear_change_at=entry,rear_changed_mm=600),'search_blocked'),
+    ):
+        case=replace(base,name='reverse_cut_'+name,**changes)
+        events,trace=simulate(native,case,4000)
+        assert first_command(trace,lambda r:r[1]=='search_reverse' and r[3]<0 and r[4]<0), (case,trace)
+        cut=first_command(trace,lambda r:r[0]>=entry and r[1]==terminal)
+        assert cut and entry<cut[0]<entry+150 and cut[3:6]==(0,0,0), (case,trace)
+        assert all(r[3:6]==(0,0,0) for r in trace if r[0]>=cut[0]), (case,trace)
+        summaries.append(dict(case=name,entry=entry,cut=cut[0],phase=terminal))
+        results.append((case,events,trace,None,entry))
+    return summaries,results
 
 
 def verified_clearance(native):
@@ -417,6 +490,8 @@ def run(output):
     results = list(clearance_results)
     search_results, release_cases = verified_search(native)
     results.extend(search_results)
+    reverse_startup, reverse_results = verified_reverse_startup(native)
+    results.extend(reverse_results)
     delays = {}
     for mode, obstacle in (("near_at_500mm", (500, 900, 400)),):
         runs = []
@@ -460,6 +535,7 @@ def run(output):
         "model": "Native FrontAvoidance, UltrasonicSchedule and Control driven by synthetic events",
         "nominal_slot_ms": native.slot_ms, "sweeps": delays,
         "search_cases": len(search_results), "search_release_phases": release_cases,
+        "reverse_startup": reverse_startup,
         "missing_during_motion_cases": missing_cases,
         "clearance_cases": len(clearance_results), "rear_sweeps": rear_sweeps, "spin_sweeps": spin_sweeps,
         "action_switch_sweeps": action_switch_sweeps,
@@ -468,6 +544,7 @@ def run(output):
     }
     (output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"scenarios_passed": len(results), "search_cases": len(search_results),
+                      "reverse_startup_cases": len(reverse_results), "reverse_startup": reverse_startup,
                       "search_release_phases": release_cases, "sweeps": delays,
                       "clearance_cases": len(clearance_results), "rear_sweeps": rear_sweeps, "spin_sweeps": spin_sweeps,
                       "action_switch_sweeps": action_switch_sweeps,

@@ -102,7 +102,8 @@ Các quy tắc dưới đây mô tả bản thử trên nhánh cảm biến.
   hoặc không trả ECHO. Cần kiểm thực tế vùng trước hai góc thân xe ở mốc 50 cm.
   Từ bản sửa này, không ECHO mới cho phép xe chạy theo lựa chọn người dùng.
 - ACK duty 0 xác nhận FPGA đã nhận lệnh. Cần đo thời gian xe đứng hẳn và
-  khoảng hở thực tế trong khi xoay hoặc lùi từng xung 75 ms.
+  khoảng hở thực tế trong khi xoay từng xung 75 ms hoặc tự lùi từng xung
+  thử 150 ms có đề-pa. Quãng dịch chuyển và quãng trôi cần đo lại.
 - Cần đo nhịp lấy mẫu VL53L0X và quãng dừng lùi với hướng lắp thật.
 
 ## Ngưỡng chung và chặn lùi

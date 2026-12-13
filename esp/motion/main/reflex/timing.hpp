@@ -14,9 +14,12 @@ constexpr uint64_t kGuardAcquireUs = 300000;
 constexpr uint64_t kSettleUs = 250000;
 constexpr uint64_t kSearchUs = 3000000;
 constexpr uint64_t kScanAcquireUs = 250000;
-// Software requests zero at 75 ms, leaving one nominal 5 ms loop tick.
+// Absolute phase-entry deadlines (not PWM/ACK-relative). Allow one nominal
+// 5 ms loop tick to observe expiry; safety conditions can stop earlier.
 constexpr uint64_t kSearchStepUs = 75000;
-constexpr uint64_t kReverseStepUs = 75000;
+// Trial: give the existing startup envelope a longer bounded reverse pulse.
+// Not calibrated on loaded motors; never extend for wake/reversal/ACK.
+constexpr uint64_t kReverseStepUs = 150000;
 constexpr uint64_t kGyroFreshUs = 150000;
 constexpr uint32_t kMinSpinClearanceMm = 200; // Front-only minimum; both sides use selected clearance.
 constexpr uint32_t kReverseMarginMm = 100; // Added to the selected clearance.
