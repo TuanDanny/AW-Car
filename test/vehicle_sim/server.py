@@ -290,7 +290,12 @@ class Lab(simulator.Native):
                 self.pose = [nx, ny, nh]
             self.sensors, statuses, shown, control_valid = range_telemetry(
                 self.distance, self.quality, self.stamps, self.sampled, us, self.rear_code)
-            if not self.log or inp != -1 or self.log[-1]['command_serial'] != self.command_serial or self.log[-1]['phase'] != PHASES[self.output[0]] or now-self.log[-1]['time'] >= .05:
+            # Preserve electronic command/ACK/driver edges even when they fall
+            # between the normal 50 ms log samples. Do not log every envelope tick.
+            edge = not self.log or any(
+                ((self.log[-1][name] > 0) - (self.log[-1][name] < 0)) != ((value > 0) - (value < 0))
+                for name,value in zip(('left','right','driver','ack_left','ack_right'),self.output[2:7]))
+            if edge or inp != -1 or self.log[-1]['command_serial'] != self.command_serial or self.log[-1]['phase'] != PHASES[self.output[0]] or now-self.log[-1]['time'] >= .05:
                 self.log.append({'time':now, 'elapsed_ms':self.now(), 'phase':PHASES[self.output[0]],
                     'action':ACTIONS[self.output[1]], 'left':self.output[2], 'right':self.output[3],
                     'ack_left':self.output[5], 'ack_right':self.output[6],

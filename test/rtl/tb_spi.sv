@@ -165,6 +165,28 @@ module tb_spi;
         if ({l1,l2,r1,r2}!==0) $fatal(1,"reverse zero did not reach pins");
         master.make_command(85,0,0);master.exchange(256,7,500,500);master.check_rx(84);
         $display("PASS reverse SPI/PWM: 5 equal negative duties, prior-frame ACK and zero pins");
+        // Both boosted spin polarities, separated by a committed zero.
+        for(int dir=0;dir<2;dir=dir+1) for(int i=0;i<3;i=i+1) begin
+            int mag,sgn,lh,rh,seq;
+            mag=i==0?1210:i==1?1350:1107;
+            sgn=dir==0?-1:1;seq=100+2*(dir*3+i);
+            master.make_command(seq,sgn*mag,-sgn*mag);
+            master.exchange(256,7,500,500);master.check_rx(dir==0 && i==0?85:seq-1);
+            if(dut.applied_seq!==16'(seq)) $fatal(1,"spin commit");
+            repeat(1400) @(negedge clk);
+            while(dut.pwm.phase!=0) @(negedge clk);
+            lh=0;rh=0;
+            repeat(1350) begin
+                if(dir==0 ? (l1 || r2) : (l2 || r1)) $fatal(1,"spin polarity");
+                lh+=int'(dir==0?l2:l1);rh+=int'(dir==0?r1:r2);
+                @(negedge clk);
+            end
+            if(lh!=mag || rh!=mag) $fatal(1,"spin PWM width");
+            master.make_command(seq+1,0,0);master.exchange(256,7,500,500);master.check_rx(seq);
+            repeat(1400) @(negedge clk);
+            if({l1,l2,r1,r2}!==0) $fatal(1,"spin zero pins");
+        end
+        $display("PASS spin SPI/PWM: 6 opposite-sign setpoints and committed zero between steps");
         // Reset in a partially received frame; raw reset must clear drive immediately.
         master.make_command(88,500,500); master.begin_frame(13); master.shift_bits(100,500,500);
         #7; arst_n=0; #1;

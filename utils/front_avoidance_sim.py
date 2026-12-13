@@ -60,6 +60,7 @@ class Scenario:
     freeze_front: bool = False
     rear_mm: int = 0
     no_echo_after: int = 10000
+    front_transient: tuple[int, int, int] = (0, 0, 0)
     freeze_after: int = 10000
     search_coast_ms: int = 200
     gyro_fails_at: int = 10000
@@ -78,6 +79,8 @@ class Scenario:
     requested_after_switch: int = 1
 
     def range_mm(self, sensor, now):
+        if sensor == 0 and self.front_transient[0] <= now < self.front_transient[1]:
+            return self.front_transient[2]
         if sensor == 0 and now >= self.no_echo_after:
             return 0
         if now < self.change_at:
@@ -270,7 +273,7 @@ def verified_search(native):
         for step in steps:
             at, phase, action = step[:3]
             cut = first_command(phases, lambda row: row[0] > at)
-            limit = 150 if phase == 'search_reverse' else 75
+            limit = 150 if phase == 'search_reverse' else 200
             assert cut and cut[0] - at <= limit + 5 and cut[3:6] == (0, 0, 0), (case.name, step, cut)
             expected_duty = {"left": (-target, target), "right": (target, -target),
                              "backward": (-target, -target)}[action]
@@ -279,7 +282,8 @@ def verified_search(native):
                 assert any(l < 0 and r < 0 for l,r in pwm), (case.name, phase, pwm)
                 assert all((l,r) == (0,0) or l == r and -1350 <= l <= -target for l,r in pwm), (case.name, phase, pwm)
             else:
-                assert expected_duty in pwm and all(pair in ((0, 0), expected_duty) for pair in pwm), (case.name, phase, pwm)
+                assert any(l*r<0 for l,r in pwm), (case.name, phase, pwm)
+                assert all((l,r)==(0,0) or l == -r and target<=abs(l)<=1350 and l*expected_duty[0]>0 for l,r in pwm), (case.name, phase, pwm)
         if final_phase == "search_timeout":
             started = first_command(phases, lambda row: row[1] == "search_settle")
             assert 3000 <= phases[-1][0] - started[0] <= 3005, (case.name, phases)
@@ -331,7 +335,7 @@ def verified_reverse_startup(native):
             if name=='after_spin':
                 turns=[r for r in trace[:start] if r[1] in ('search_step','search_probe') and r[3]*r[4]<0]
                 assert turns and entry-turns[-1][0]>=250, (case,turns)
-                assert all(abs(r[3])==target and abs(r[4])==target for r in turns), (case,turns)
+                assert all(target<=abs(r[3])<=1350 and r[3]==-r[4] for r in turns), (case,turns)
             summaries.append(dict(case=name,throttle=throttle,speed=duty,entry=entry,driver_on=driver_on,
                                   first_pwm=first[0],first_ack=ack[0],zero=zero,zero_ack=zero_ack[0],
                                   pwm_ms=zero-first[0],first_duty=first[3],last_duty=step[-1][3],peak=peak))
@@ -355,6 +359,75 @@ def verified_reverse_startup(native):
         summaries.append(dict(case=name,entry=entry,cut=cut[0],phase=terminal))
         results.append((case,events,trace,None,entry))
     return summaries,results
+
+
+def verified_spin_startup(native):
+    results, summary = [], []
+    for direction, ranges, sign in (('left',(400,900,700),1),('right',(400,700,900),-1)):
+        for throttle in (1,50,100):
+            duty=64+math.floor((throttle-1)*36/99+.5)
+            target=math.floor(1350*duty/100+.5)
+            peak=min(1350,math.floor(1.4*target+.5))
+            case=Scenario(f'spin_startup_{direction}_{throttle}',obstructed=ranges,rear_mm=600,duty=duty)
+            events,trace=simulate(native,case,4000)
+            start=next(i for i,r in enumerate(trace) if r[1]=='search_step')
+            end=next(i for i in range(start+1,len(trace)) if trace[i][1]!='search_step')
+            step=trace[start:end]; entry=step[0][0]; zero=trace[end][0]
+            first=next(r for r in step if r[3]*r[4]<0)
+            ack=next(r for r in trace[start:] if r[6]*r[7]<0)
+            zero_ack=next(r for r in trace[end:] if r[6:8]==(0,0))
+            assert entry<=step[0][0]<first[0]<ack[0]<zero and step[0][5]==1
+            assert 200<=zero-entry<=205 and first[0]-entry<=5 and ack[0]-first[0]<=5
+            assert first[3:5]==(-sign*peak,sign*peak) and ack[6:8]==first[3:5]
+            assert trace[end][3:6]==(0,0,0) and zero_ack[0]-zero<=5
+            for r in step:
+                if r[3] or r[4]:
+                    expected=target*(1+(min(1.4,1350/target)-1)*math.exp(-(r[0]-first[0])/150))
+                    assert r[3]==-r[4] and r[4]*sign>0 and abs(abs(r[3])-expected)<=1,(case,r)
+            # Same ideal wheel model as the 2D lab, from rest, 1 ms Euler;
+            # no static friction, slip, collision, electrical or gyro model.
+            def angle(commands, stop):
+                omega=theta=0.; idx=0; effort=0
+                for t in range(entry,stop):
+                    while idx<len(commands) and commands[idx][0]<=t:
+                        effort=commands[idx][1];idx+=1
+                    desired=2*.45*effort/1350/.13
+                    omega+=(desired-omega)*.001/.15
+                    theta+=omega*.001
+                return math.degrees(theta)
+            before_angle=angle([(entry+5,sign*target)],entry+77)
+            after_angle=angle([(r[0],r[4]) for r in step],zero)
+            summary.append(dict(direction=direction,throttle=throttle,speed=duty,entry=entry,driver_on=entry,
+                                first_pwm=first[0],first_ack=ack[0],zero=zero,zero_ack=zero_ack[0],
+                                pwm_ms=zero-first[0],first_duty=first[3:5],last_duty=step[-1][3:5],
+                                ideal_angle_before_deg=before_angle,ideal_angle_after_deg=after_angle))
+            results.append((case,events,trace,None,entry))
+    # The survey completes on a U19 publication in this fixture. The next
+    # U19 triggers ~195 ms later: a valid echo may publish before zero, while
+    # the full no-echo timeout publishes during settle. Both must be ignored
+    # as resume evidence. The native matrix injects no-echo DURING the pulse.
+    base=Scenario('spin_transient',obstructed=(400,900,700),rear_mm=600)
+    _,trace=simulate(native,base,4000);entry=next(r[0] for r in trace if r[1]=='search_step')
+    for name,change,terminal in (
+        ('near_margin',dict(front_transient=(entry,entry+200,549)),'search_timeout'),
+        ('clear_transient',dict(front_transient=(entry,entry+200,550)),'search_timeout'),
+        ('no_echo_transient',dict(front_transient=(entry,entry+200,0)),'search_timeout'),
+        ('stop',dict(stop_at=entry+25),'idle'),
+        ('lease',dict(disconnect_at=entry-180),'lease_expired'),
+    ):
+        case=replace(base,name='spin_'+name,**change);events,trace=simulate(native,case,4000)
+        cut=next(r for r in trace if r[0]>entry and r[1]!='search_step')
+        assert cut[3:6]==(0,0,0) and trace[-1][1]==terminal,(case,trace)
+        if 'front_transient' in change:
+            mm=change['front_transient'][2]
+            assert any(e[1]=='trigger' and e[2]=='U19' and e[3]==mm and entry<e[0]<cut[0] for e in events),(case,events)
+            assert any(e[1]=='sample' and e[2]=='U19' and e[3]==mm and entry<e[0]<(cut[0] if mm else cut[0]+30) for e in events),(case,events)
+            assert 200<=cut[0]-entry<=205,(case,trace)
+            assert not any(r[1]=='forward' for r in trace if r[0]>entry),(case,trace)
+        else: assert cut[0]-entry<200
+        summary.append(dict(case=name,entry=entry,cut=cut[0],phase=terminal))
+        results.append((case,events,trace,None,entry))
+    return summary,results
 
 
 def verified_clearance(native):
@@ -492,6 +565,8 @@ def run(output):
     results.extend(search_results)
     reverse_startup, reverse_results = verified_reverse_startup(native)
     results.extend(reverse_results)
+    spin_startup, spin_results = verified_spin_startup(native)
+    results.extend(spin_results)
     delays = {}
     for mode, obstacle in (("near_at_500mm", (500, 900, 400)),):
         runs = []
@@ -536,6 +611,7 @@ def run(output):
         "nominal_slot_ms": native.slot_ms, "sweeps": delays,
         "search_cases": len(search_results), "search_release_phases": release_cases,
         "reverse_startup": reverse_startup,
+        "spin_startup": spin_startup,
         "missing_during_motion_cases": missing_cases,
         "clearance_cases": len(clearance_results), "rear_sweeps": rear_sweeps, "spin_sweeps": spin_sweeps,
         "action_switch_sweeps": action_switch_sweeps,
@@ -545,6 +621,7 @@ def run(output):
     (output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"scenarios_passed": len(results), "search_cases": len(search_results),
                       "reverse_startup_cases": len(reverse_results), "reverse_startup": reverse_startup,
+                      "spin_startup_cases": len(spin_results), "spin_startup": spin_startup,
                       "search_release_phases": release_cases, "sweeps": delays,
                       "clearance_cases": len(clearance_results), "rear_sweeps": rear_sweeps, "spin_sweeps": spin_sweeps,
                       "action_switch_sweeps": action_switch_sweeps,

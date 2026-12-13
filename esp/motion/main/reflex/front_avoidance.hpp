@@ -54,9 +54,9 @@ public:
     }
     void cancel() { *this = {}; }
     uint8_t blocked_ranges() const { return blocked_ranges_; }
-    // Reverse starts from a settled stop and needs breakaway effort. Keep the
-    // existing user-duty envelope, but do not boost the short turning probes.
-    bool boost_allowed() const { return phase_ == Phase::SearchReverse || !recovery_step(phase_); }
+    // All moving recovery steps start from a settled stop. Reuse the configured
+    // throttle-relative envelope; Control still owns wake/reversal and reset.
+    bool boost_allowed() const { return true; }
     bool prioritizes_sides() const {
         return phase_ == Phase::Guarded && (requested_ == simple::Action::Left || requested_ == simple::Action::Right);
     }

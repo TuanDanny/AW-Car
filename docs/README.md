@@ -10,6 +10,7 @@
 - [Giao thức UART/SPI](protocol.md), [Brain](brain.md)
 - [Đo độ trễ từ Web đến FPGA ACK](latency-measurement.md)
 - [Đối chiếu đường PWM và thử đề-pa tự lùi](reverse-startup-review.md)
+- [Đối chiếu tự xoay, survey và giới hạn MPU](spin-startup-review.md)
 - [Schematic tham chiếu](../schematic/README.md), [nguồn tham khảo](upstream.md)
 
 ## Lịch sử và mô phỏng

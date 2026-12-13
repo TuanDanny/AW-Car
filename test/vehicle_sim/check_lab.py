@@ -3,6 +3,7 @@ import argparse
 import csv
 import io
 import json
+import math
 from pathlib import Path
 import time
 from urllib.request import Request, urlopen
@@ -98,6 +99,29 @@ def run(url, output):
             wait(stopped,'STOP during search')
             page.keyboard.up('w')
             save('farther_right_stop_during_step')
+            spin_results=[]
+            for direction, obstacles in (('left',ASYMMETRIC),('right',[[x,3-y-h,w,h] for x,y,w,h in ASYMMETRIC])):
+                for throttle, target, peak in ((1,864,1210),(50,1107,1350),(100,1350,1350)):
+                    reset(obstacles,throttle=throttle)
+                    press('w')
+                    wait(lambda:seen('search_step'),'spin entry '+direction)
+                    wait(lambda:seen('search_step') and any(r['phase']=='search_step' and int(r['left'])*int(r['right'])<0 for r in rows()),'spin PWM')
+                    wait(lambda:phase('search_settle') and stopped(),'spin zero')
+                    release('w')
+                    log=rows(); start=next(i for i,r in enumerate(log) if r['phase']=='search_step')
+                    end=next(i for i,r in enumerate(log[start+1:],start+1) if r['phase']!='search_step')
+                    step=log[start:end]; powered=[r for r in step if int(r['left'])*int(r['right'])<0]
+                    assert step[0]['action']==direction and int(step[0]['driver'])==1,step[0]
+                    assert powered and abs(int(powered[0]['left']))==peak,powered
+                    assert all(int(r['left'])==-int(r['right']) and target<=abs(int(r['left']))<=peak and (int(r['left'])<0)==(direction=='left') for r in powered)
+                    ack=next(r for r in log[start:] if int(r['ack_left'])*int(r['ack_right'])<0)
+                    zero=log[end]; assert (int(zero['left']),int(zero['right']),int(zero['driver']))==(0,0,0),zero
+                    delta=math.degrees(float(zero['heading'])-float(step[0]['heading']))
+                    assert delta!=0 and (delta>0)==(direction=='left'),(direction,delta)
+                    spin_results.append(dict(direction=direction,throttle=throttle,entry_ms=int(step[0]['elapsed_ms']),
+                        pwm_ms=int(powered[0]['elapsed_ms']),ack_ms=int(ack['elapsed_ms']),zero_ms=int(zero['elapsed_ms']),
+                        first_duty=[int(powered[0]['left']),int(powered[0]['right'])],angle_at_zero_deg=delta))
+                    save(f'spin_startup_{direction}_{throttle}')
             # A missing side must not waive a valid obstacle on the other side.
             for side, other in [('left','right'),('right','left')]:
                 reset(TIGHT, {side:True})
@@ -253,7 +277,7 @@ def run(url, output):
         finally:
             browser.close()
             settings(faults=FAULTS,reset=True)
-    (output/'summary.json').write_text(json.dumps({'passed':passed,'expected_hazards':hazards},indent=2),encoding='utf-8')
+    (output/'summary.json').write_text(json.dumps({'passed':passed,'expected_hazards':hazards,'spin_startup':spin_results},indent=2),encoding='utf-8')
     print(f'PASS {len(passed)} browser vehicle scenes; {len(hazards)} expected hazards reproduced')
 
 if __name__=='__main__':

@@ -20,6 +20,9 @@ biên trước 200 mm và tự lùi với VL lỗi rồi có mẫu gần.
 `host_tests.cpp` kiểm thêm 12 ca tự lùi/abort và 3 ca đảo chiều trực tiếp;
 `front_avoidance_sim.py` đo 6 cửa sổ PWM/ACK tổng hợp ở ga 1/50/100 và 5 ca
 cắt tự lùi. `tb_spi` kiểm 5 setpoint âm bằng nhau, số tick IN2 và ACK về 0.
+Ma trận xoay mới kiểm 98 ca: 2 hướng × 3 mức duty × 4 transient U19 × 4 kết
+quả survey, cùng 2 ca mất gyro. Mô phỏng thêm 11 ca xoay và cắt bước; quét
+197 mốc nhả nút. `tb_spi` kiểm thêm 6 cặp duty đối dấu và zero giữa bước.
 
 `test_motion_primitives_sim.py`: 20 kiểm thử offline; lưới 6.561 tổ hợp ga/rẽ,
 quỹ đạo đối chiếu giải tích, giảm bước tích phân, STOP không có đuôi mũ,

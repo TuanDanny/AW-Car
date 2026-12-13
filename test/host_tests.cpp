@@ -289,7 +289,7 @@ void search_requires_fresh_acquisition() {
     CHECK(tick(210, scan(210)) == Action::Neutral);
     CHECK(tick(360, scan(359)) == Action::Neutral);
     CHECK(tick(370, scan(370)) == Action::Right);
-    CHECK(avoid.phase() == FrontAvoidance::Phase::SearchStep && !avoid.boost_allowed());
+    CHECK(avoid.phase() == FrontAvoidance::Phase::SearchStep && avoid.boost_allowed());
     auto near_corner = scan(375);
     near_corner[1] = range(200, 375);
     CHECK(tick(375, near_corner) == Action::Neutral);
@@ -299,7 +299,7 @@ void search_requires_fresh_acquisition() {
     auto weak = scan(640);
     weak[1] = {0, 640000, RangeQuality::WeakSignal};
     CHECK(tick(640, weak) == Action::Left);
-    CHECK(avoid.phase() == FrontAvoidance::Phase::SearchProbe && !avoid.boost_allowed());
+    CHECK(avoid.phase() == FrontAvoidance::Phase::SearchProbe && avoid.boost_allowed());
 
     avoid.cancel();
     const auto tight = [&](uint64_t at) {
@@ -470,6 +470,74 @@ void recovery_reverse_startup() {
     std::puts("PASS reverse startup: 12 recovery/abort cases and 3 direct reversal guards");
 }
 
+void recovery_spin_startup() {
+    using namespace simple;
+    using namespace motion;
+    using Phase = FrontAvoidance::Phase;
+    unsigned cases=0;
+    // All front-release candidates during a spin must wait for the fixed
+    // pulse and a stopped survey. A fresh 549 mm at the survey is NOT 550 mm.
+    for (auto turn : {Action::Left, Action::Right}) for (uint8_t speed : {64,82,100})
+        for (unsigned transient : {0U,1U,2U,3U}) for (uint32_t surveyed : {0U,500U,549U,550U}) {
+            FrontAvoidance a;
+            Control c(1,{true,140,150});
+            const auto readings=[&](uint64_t ms,uint32_t mm=400) -> UltrasonicRanges {
+                return {{{mm,ms*1000},{turn==Action::Left?900U:700U,ms*1000},
+                         {turn==Action::Right?900U:700U,ms*1000}}};
+            };
+            const auto tick=[&](uint64_t ms, UltrasonicRanges r) {
+                const auto now=ms*1000;
+                const UltrasonicRange rear{600,now};
+                CHECK(a.renew(now,speed));links(c,ms);
+                const auto action=a.update(now,r,!c.driver_enabled(),now,
+                                           SearchSensors{rear,now,now-100000,r,rear});
+                CHECK(c.manual(action,a.duty(),ms,a.boost_allowed()));c.tick(ms);
+                return action;
+            };
+            for (auto ms : {1000,1010,1110}) CHECK(tick(ms,readings(ms))==Action::Neutral);
+            CHECK(tick(1260,readings(1260))==turn && a.phase()==Phase::SearchStep);
+            CHECK(c.driver_enabled() && !c.state().left && !c.state().right);
+            CHECK(tick(1265,readings(1265))==turn);
+            const int peak=std::min(1350,int(std::round(primitive_effort(Action::Forward,speed).left*1.4)));
+            CHECK(c.state().left==(turn==Action::Left?-peak:peak) && c.state().right==-c.state().left);
+            for (auto ms : {1270,1360,1459}) {
+                auto r=readings(ms,transient==0?550:transient==1?501:0);
+                if(transient==2) r[0].quality=RangeQuality::NoEcho;
+                if(transient==3) r[0]={20,uint64_t(ms)*1000-250001,RangeQuality::Measured};
+                CHECK(tick(ms,r)==turn && c.state().left*c.state().right<0);
+            }
+            CHECK(tick(1460,readings(1460,900))==Action::Neutral && a.phase()==Phase::SearchSettle);
+            CHECK(!c.driver_enabled() && !c.state().left && !c.state().right);
+            for(auto ms : {1465,1565,1665}) CHECK(tick(ms,readings(ms,900))==Action::Neutral);
+            auto before=readings(1715,900);before[0].at_us=1714999;
+            CHECK(tick(1715,before)==Action::Neutral); // not a post-settle acquisition
+            auto fresh=readings(1716,surveyed);
+            if(!surveyed) fresh[0].quality=RangeQuality::NoEcho;
+            const auto next=tick(1716,fresh);
+            CHECK((next==Action::Forward)==(surveyed==0 || surveyed>=550));
+            ++cases;
+        }
+    // Missing/stale gyro must cut the boosted turn; reacquisition cannot
+    // authorize movement until zero ACK, two quiet samples and survey.
+    for (auto turn : {Action::Left,Action::Right}) {
+        FrontAvoidance a;
+        const auto tick=[&](uint64_t now,uint64_t gyro,uint64_t quiet,bool zero) {
+            UltrasonicRanges r{{{400,now},{turn==Action::Left?900U:700U,now},
+                              {turn==Action::Right?900U:700U,now}}};
+            UltrasonicRange rear{600,now};CHECK(a.renew(now,64));
+            return a.update(now,r,zero,now,SearchSensors{rear,gyro,quiet,r,rear});
+        };
+        for (uint64_t at : {1000000U,1010000U,1110000U}) CHECK(tick(at,at,at-100000,true)==Action::Neutral);
+        CHECK(tick(1260000,1260000,1160000,true)==turn);
+        CHECK(tick(1270000,0,0,false)==Action::Neutral);
+        CHECK(a.phase()==Phase::SearchSettle);
+        CHECK(tick(1280000,1280000,1180000,true)==Action::Neutral);
+        CHECK(tick(1380000,1380000,1280000,true)==Action::Neutral);
+        ++cases;
+    }
+    std::printf("PASS spin startup/survey: %u cases\n",cases);
+}
+
 void recovery_both_side_thresholds() {
     using motion::FrontAvoidance;
     using motion::RangeQuality;
@@ -556,15 +624,15 @@ void recovery_both_side_thresholds() {
             FrontAvoidance a; begin(a);
             const auto poll = [&](uint64_t now) {
                 auto r = clear(now); r[1] = bad(kind, now); r[2] = bad(kind, now);
-                if (now >= decision+330000 && now < decision+580000)
-                    r[0].at_us = decision+329999; // wait for a new survey
+                if (now >= decision+455000 && now < decision+705000)
+                    r[0].at_us = decision+454999; // wait for a new survey
                 return tick(a, now, r, good(limit+100, now));
             };
             CHECK(poll(decision) == Action::Left);
-            CHECK(poll(decision+75000) == Action::Neutral);
-            for (auto delta : {80000U, 180000U, 330000U, 430000U, 530000U})
+            CHECK(poll(decision+200000) == Action::Neutral);
+            for (auto delta : {205000U, 305000U, 455000U, 555000U, 655000U})
                 CHECK(poll(decision+delta) == Action::Neutral);
-            const auto right = decision+580000;
+            const auto right = decision+705000;
             CHECK(poll(right) == Action::Right);
             CHECK(a.phase() == Phase::SearchProbe);
             CHECK(poll(right+1000) == Action::Right);
@@ -815,4 +883,4 @@ void log_ring() {
     batch=ring.read(20,records,3);CHECK(batch.count==1 && std::strlen(records[0].text)==255);
 }
 }
-int main() { codec();control();primitive_codec();pid();ai_default_duration();maintenance();network_policy();front_avoidance();search_requires_fresh_acquisition();recovery_reverse_startup();recovery_both_side_thresholds();directional_guards();rear_vl_failure_policy();sonar_no_echo_policy();sensor_action_matrix();ultrasonic_schedule();log_ring();std::printf("PASS native assertions=%u seed=731 SPI_random=12000 UART_frames=1024 PID=disabled_on_firmware\n",assertions); }
+int main() { codec();control();primitive_codec();pid();ai_default_duration();maintenance();network_policy();front_avoidance();search_requires_fresh_acquisition();recovery_reverse_startup();recovery_spin_startup();recovery_both_side_thresholds();directional_guards();rear_vl_failure_policy();sonar_no_echo_policy();sensor_action_matrix();ultrasonic_schedule();log_ring();std::printf("PASS native assertions=%u seed=731 SPI_random=12000 UART_frames=1024 PID=disabled_on_firmware\n",assertions); }

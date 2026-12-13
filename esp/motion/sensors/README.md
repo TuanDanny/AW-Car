@@ -102,7 +102,7 @@ Các quy tắc dưới đây mô tả bản thử trên nhánh cảm biến.
   hoặc không trả ECHO. Cần kiểm thực tế vùng trước hai góc thân xe ở mốc 50 cm.
   Từ bản sửa này, không ECHO mới cho phép xe chạy theo lựa chọn người dùng.
 - ACK duty 0 xác nhận FPGA đã nhận lệnh. Cần đo thời gian xe đứng hẳn và
-  khoảng hở thực tế trong khi xoay từng xung 75 ms hoặc tự lùi từng xung
+  khoảng hở thực tế trong khi xoay từng xung thử 200 ms có đề-pa hoặc tự lùi từng xung
   thử 150 ms có đề-pa. Quãng dịch chuyển và quãng trôi cần đo lại.
 - Cần đo nhịp lấy mẫu VL53L0X và quãng dừng lùi với hướng lắp thật.
 
@@ -163,7 +163,7 @@ Không có mẫu không chứng minh không có vật cản.
 
 Mô phỏng luồng phản xạ kiểm lựa chọn bên rộng hơn, thử phía không ECHO,
 điều kiện lùi với VL, một bên mở khi đang giữ Tiến, nhả nút, mất gyro và
-mất ACK. Kiểm thêm 71 mốc nhả trong một xung xoay. Các số liệu mô phỏng và
+mất ACK. Kiểm thêm 197 mốc nhả trong một xung xoay thử 200 ms. Các số liệu mô phỏng và
 trace từng pha nằm trong `build/front-avoidance/summary.json` sau khi chạy
 `python utils/front_avoidance_sim.py`.
 
@@ -193,7 +193,7 @@ trace từng pha nằm trong `build/front-avoidance/summary.json` sau khi chạy
 | --- | --- |
 | Lối chỉ xuất hiện giữa hai lần đo hoặc nằm ở góc khuất | Khi thử xe thật, người thử phải xác nhận đủ khoảng hở cho cả thân xe quét qua. Firmware fail-open không chứng minh lối trống ở vùng chưa nhìn thấy. |
 | Mất ECHO, ECHO kẹt, laser lỗi hoặc đọc nhầm sang đầu siêu âm khác | Chính sách hiện tại bỏ qua mẫu lỗi và quá hạn; phải kiểm thực tế vì không thể chứng minh đường trống từ các mẫu này. |
-| Mẫu xa đến đúng lúc dừng quay | Cắt lệnh quay khi phía trước mở theo chính sách; sau settle, mẫu hợp lệ dùng để cho tiến phải **bắt đầu đo sau khi xe đã đứng hẳn**. Mẫu không dùng được vẫn bị bỏ qua sau lượt đo có giới hạn. Timestamp công bố sau lúc dừng chưa chứng minh phép đo bắt đầu sau lúc dừng. |
+| Mẫu xa đến đúng lúc dừng quay | Không cắt bước chỉ vì phía trước mở; sau zero ACK và settle, mẫu hợp lệ dùng để cho tiến phải **bắt đầu đo sau mốc survey**. Mẫu không dùng được vẫn bị bỏ qua sau lượt đo có giới hạn. Timestamp công bố sau lúc dừng chưa chứng minh phép đo bắt đầu sau lúc dừng. Hai mẫu gyro yên chưa chứng minh thân xe dừng hẳn trên sàn. |
 | Thấy lối rồi lối bị che, số đo dao động quanh ngưỡng hoặc hai bên bằng nhau | Giữ dừng nếu lượt đo lại không xác nhận được hướng đi. |
 | Driver đã tắt nhưng xe còn xoay, lệch tâm hoặc kẹt một bên bánh | Đo dư góc và độ xê dịch thực tế sau khi cắt PWM. ACK duty 0 chỉ là xác nhận điện tử. |
 | STOP, nhả nút, mất Wi‑Fi/SPI, reset, sụt nguồn hoặc đổi ngưỡng giữa lượt | Hủy lượt trong giới hạn đã thử. Gói cũ hoặc kết nối lại không tự kích hoạt quay. Hết thời gian mà chưa có lối thì giữ dừng. |
@@ -201,7 +201,9 @@ trace từng pha nằm trong `build/front-avoidance/summary.json` sau khi chạy
 Trước khi duyệt quay trên mặt sàn, cần đo góc mỗi bước, góc trôi,
 độ xê dịch và kiểm vùng khuất ở các mức pin và mặt sàn. Bắt đầu với thanh ga
 thấp nhất, thử với xe được giữ an toàn. Tốc độ xoay phụ thuộc thanh ga; ở mức
-cao, xung 75 ms có thể khiến xe xoay nhanh hơn và trôi xa hơn. Trong thời gian tìm lối, xe có thể chỉ quét
+cao, xung thử 200 ms có đề-pa có thể khiến xe xoay nhanh hơn và trôi xa hơn.
+U19 báo xa hoặc mất ECHO trong lúc xoay không tự kết thúc bước; mẫu hợp lệ
+<=200 mm vẫn cắt. Cần đo góc thật, không suy từ ACK hoặc timer. Trong thời gian tìm lối, xe có thể chỉ quét
 được một phần xung quanh.
 
 Thông số đối chiếu từ [HC-SR04 ElecFreaks](https://cdn.sparkfun.com/datasheets/Sensors/Proximity/HCSR04.pdf)

@@ -16,7 +16,9 @@ constexpr uint64_t kSearchUs = 3000000;
 constexpr uint64_t kScanAcquireUs = 250000;
 // Absolute phase-entry deadlines (not PWM/ACK-relative). Allow one nominal
 // 5 ms loop tick to observe expiry; safety conditions can stop earlier.
-constexpr uint64_t kSearchStepUs = 75000;
+// Trial turn pulse: allow breakaway and useful rotation before a stopped survey.
+// Time-based only; no calibrated angular displacement or minimum angle claim.
+constexpr uint64_t kSearchStepUs = 200000;
 // Trial: give the existing startup envelope a longer bounded reverse pulse.
 // Not calibrated on loaded motors; never extend for wake/reversal/ACK.
 constexpr uint64_t kReverseStepUs = 150000;

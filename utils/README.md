@@ -21,6 +21,9 @@ Tệp `summary.json` chứa kết quả quét thời điểm vật cản xuất 
 quãng dừng với tốc độ, giảm tốc giả định. Phép đo trên xe cần kiểm chứng riêng.
 Trường `reverse_startup` ghi mốc vào pha, driver, duty khác 0, ACK tổng hợp
 và zero ở ga thấp/trung/cao, sau dừng hoặc xoay; cùng các ca ngắt giữa bước.
+Trường `spin_startup` ghi 6 ca xoay trái/phải ga 1/50/100, timeline PWM/ACK,
+góc mô hình lý tưởng ở lúc cắt và các ca transient/cắt. Mô hình 0,45 m/s,
+track 0,13 m, tau 150 ms, không có ma sát tĩnh hay slip; không hiệu chuẩn xe.
 
 `benchmark_web_render.py --port 8798 --baseline-port 8800 --baseline-ref 97f9fcd`:
 A/B HTML thật trên hai simulator localhost riêng. Server8800 dùng `simulator.py

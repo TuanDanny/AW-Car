@@ -17,9 +17,9 @@ vùng ngoài hai hướng nhìn này khi quay tại chỗ.
 Khi giữ Tiến với Né tránh, vật trước ở ngưỡng hoặc gần hơn kích hoạt một lượt
 tìm lối. Motion chờ ACK PWM 0, ít nhất 250 ms và hai mẫu gyro báo yên. Mẫu dùng
 để chọn hướng phải bắt đầu sau khi chờ xong. Xe tiếp tục tiến nếu mẫu trước hợp
-lệ đạt ngưỡng cộng 50 mm, hoặc không có số đo trước dùng được. Nếu đang xoay
-mà hướng trước mở theo chính sách này, cắt bước xoay, chờ ACK 0/gyro yên và
-đo lại trước khi tiến. Chờ thu mẫu mới tối đa 250 ms sau settle; mẫu hợp lệ
+lệ đạt ngưỡng cộng 50 mm, hoặc không có số đo trước dùng được. Mẫu xa hoặc
+không dùng được trong lúc xoay không còn kết thúc sớm bước xoay; chỉ xét tiến
+sau khi cắt bước, ACK 0, gyro yên và đo lại. Chờ thu mẫu mới tối đa 250 ms sau settle; mẫu hợp lệ
 trước lần quét không cấp phép bước mới. Mẫu quá hạn (>250 ms từ lúc bắt đầu
 đo), mất mẫu, không ECHO, tín hiệu yếu và lỗi đều được bỏ qua khi xét hướng.
 Đây là chính sách fail-open thử nghiệm, không phải chứng nhận đường trống:
@@ -40,12 +40,15 @@ không ECHO có thể do ngoài tầm, mất nguồn hoặc tuột dây; xe có 
    trong lúc lùi và cắt/chốt dừng nếu số đo hợp lệ không còn đủ khoảng cách;
    lỗi/mất mẫu không tự cắt bước. Sau lùi, dừng đo lại và xét lại hai bên.
 
-Mỗi bước dùng duty từ thanh ga. Xoay giữ nguyên mốc cắt 75 ms và bỏ đề-pa.
-Tự lùi dùng lại envelope đề-pa Manual (gain 140%, tau 150 ms trong cấu hình
-thử hiện tại) và mốc cắt 150 ms từ lúc vào pha, không tính lại khi driver
+Mỗi bước dùng duty từ thanh ga và envelope đề-pa Manual (gain 140%, tau 150 ms
+trong cấu hình thử hiện tại). Xoay/Probe có mốc cắt thử 200 ms; tự lùi giữ
+mốc cắt 150 ms từ lúc vào pha, không tính lại khi driver
 thức hoặc có ACK. Điều kiện dừng có thể cắt sớm; không đảm bảo có PWM nếu
 toàn bộ bước bị bỏ lỡ. Đây là tham số thử, cần đo khởi động và quãng trôi
 trên xe; xem [đối chiếu đường PWM](../../../../docs/reverse-startup-review.md).
+Xem [đối chiếu tự xoay](../../../../docs/spin-startup-review.md). Không đo hoặc
+khẳng định góc tối thiểu từ timer/ACK; gyro chỉ kiểm mẫu còn mới và hai mẫu
+yên trên cả ba trục, chưa hiệu chuẩn bias hay hướng trục yaw.
 Ngân sách 3 giây tính từ lúc bắt đầu dừng tìm lối và bao gồm thời gian đo lại.
 Khi chưa có bước phù hợp, xe đứng đo tiếp trong ngân sách còn lại. Hết thời
 gian, xe giữ dừng cho tới khi nhả lệnh.

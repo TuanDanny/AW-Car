@@ -84,8 +84,10 @@ simple::Action FrontAvoidance::update_search(uint64_t now, bool zero_ack, uint64
         return Action::Neutral;
     }
     if (phase_ == Phase::SearchStep || phase_ == Phase::SearchProbe) {
-        const bool front_opened = front_released(front, now, step_since_us_, clearance);
-        if (gyro_fresh && can_spin(observations, now, clearance) && !front_opened &&
+        // A transient clear/no-echo front reading while turning is not a
+        // completed survey. Finish the bounded pulse unless a guard cuts it;
+        // only decide to advance from the stopped, post-settle survey below.
+        if (gyro_fresh && can_spin(observations, now, clearance) &&
             now - step_since_us_ < kSearchStepUs) return turn_;
         begin_scan();
         return Action::Neutral;

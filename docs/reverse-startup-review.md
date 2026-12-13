@@ -1,5 +1,9 @@
 # Điều tra tự lùi tìm đường — bản thử Manual
 
+Tài liệu lịch sử của commit tự lùi. Bản thử tự xoay sau đó được mô tả riêng
+tại [spin-startup-review.md](spin-startup-review.md); thông số xoay 75 ms
+không còn là cấu hình mới nhất. Tự lùi 150 ms giữ nguyên.
+
 Nền `91d5df423f5ace4a0e4ef0a4fd5a700eb988799d`, nhánh `codex/ultrasonic-sensors`.
 Người thử báo motor muốn quay nhưng không khởi động khi tự lùi; ACK từng ghi
 -932/-932 tới -1350/-1350 khi VM ngắt. Đây là thông tin người dùng cung cấp,
