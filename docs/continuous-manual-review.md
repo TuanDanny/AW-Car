@@ -1,11 +1,31 @@
 # Review: Manual giữ liên tục khi bật Né tránh
 
+## Ghi nhận thử trên xe ngày 13/12/2026
+
+- Nhánh `codex/ultrasonic-sensors`, source Motion `7e11a83`, firmware
+  `simplev1-7a39ee5c71cb`. OTA Motion đã xác nhận image SHA-256
+  `c62b5e12dc75d0d3a1c6059f70853c0c8171d685a97af7a05e07f5c885e95a4c`
+  và trạng thái `valid`. Chuỗi version nhúng vẫn ghi commit cha `3c4c19e`
+  vì firmware được build trước khi tạo commit source; không dùng riêng chuỗi
+  version đó để xác định nội dung firmware.
+- Người dùng báo khi giữ nút Tiến, xe tự dò và thoát góc chết; đánh giá
+  Motion đang chạy ổn trong lượt thử này. Đây là xác nhận quan sát của người
+  dùng, không có số đo góc, quãng dừng hoặc thời gian phản ứng đi kèm.
+- Lần đọc quản trị sau đó xác nhận đúng build, FPGA kết nối, PWM/ACK bằng 0
+  và bộ đếm SPI IO/khung/ACK bằng 0. `lease_expired` tích lũy 20 lần từ boot;
+  chưa có dấu thời gian thao tác để quy cho lượt thử trên hoặc xác định nguyên
+  nhân. VL53L0X trả status 4 ở mẫu đọc đó, không có khoảng cách hợp lệ.
+- Theo chính sách hiện tại, ECHO thiếu/yếu và mẫu cảm biến không dùng được
+  không chặn chuyển động. Xoay chỉ xét bên cùng hướng; không coi việc thử trên
+  là xác nhận an toàn cho mọi vật cản, góc quét hoặc trường hợp mất cảm biến.
+
 ## Phạm vi
 
 Nhánh `codex/ultrasonic-sensors`, baseline `1fa103c`. Không thay đổi PWM,
 thanh ga, startup envelope, giao thức SPI, heartbeat 50 ms, lease 250 ms,
 deadline Manual thuần 500 ms, ACK timeout 50 ms hoặc watchdog FPGA.
-Không OTA, flash, push, merge hay thử motor thật.
+Tại thời điểm lập báo cáo review bên dưới chưa OTA hay thử motor thật; xem
+mốc thử sau OTA ở đầu tài liệu để biết trạng thái mới hơn.
 
 ## Luồng và quyết định thiết kế
 

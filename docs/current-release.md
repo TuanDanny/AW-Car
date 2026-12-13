@@ -1,3 +1,9 @@
+> Nhánh cảm biến, ngày 13/12/2026: Motion `simplev1-7a39ee5c71cb` đã OTA và
+> người dùng xác nhận giữ Tiến giúp xe tự dò, thoát góc chết. Xem [ghi nhận và
+> giới hạn](continuous-manual-review.md#ghi-nhận-thử-trên-xe-ngày-13122026).
+> Thông tin Brain và FPGA trong tài liệu này vẫn là mốc lịch sử, chưa được
+> đối chiếu lại tại lượt thử đó.
+>
 > Cập nhật phần cứng ngày 29/11/2026: [PCB ủi V4 đã được người dùng chế tạo và đang hàn linh kiện](pcb-etch-status.md). Bằng chứng firmware dưới đây là mốc lịch sử, không phải kết quả kiểm tra Flash mới.
 >
 > Pinout V4 đang tích hợp: SPI Motion GPIO42/41/40/39, FPGA encoder
