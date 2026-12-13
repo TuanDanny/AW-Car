@@ -702,7 +702,7 @@
         setText('cockpit-avoidance', avoidanceEnabled ? 'Né · Bật' : 'Né · Tắt');
         const frontSonar = lastSensors?.ultrasonic?.front;
         const waiting = frontSonar?.status === 'ok' ? 'Đã ra lệnh dừng. Đang kiểm tra khoảng trống.'
-          : 'Đã ra lệnh dừng. Chờ U19 có số đo hợp lệ.';
+          : 'Đã ra lệnh dừng. Đang khảo sát; U19 chưa có số đo dùng được.';
         const blocked = ['trước', 'trái', 'phải', 'sau'].filter((_, i) => status?.blocked_ranges & (1 << i));
         const guardMessage = status?.front_avoidance === 'guard_blocked'
           ? 'Đã chặn hướng ' + blocked.join(', ') + ' do vật cản. Đang theo dõi khi còn giữ lệnh.'
@@ -717,13 +717,13 @@
           search_step: 'Đang xoay một bước ngắn.',
           search_probe: 'Đang thử một bước về phía thiếu phản hồi.',
           search_reverse: 'Đang lùi một bước để tìm lối.',
-          search_settle: 'Đang dừng để đo lại.',
-          search_timeout: 'Đang đứng chờ lối mới. Tiếp tục kiểm tra khi còn giữ Tiến.',
-          search_blocked: 'Đã dừng vì vật cản. Đang đo lại khi còn giữ Tiến.',
+          search_settle: 'Đang tìm đường: dừng ổn định, đo lại và chọn hướng.',
+          search_timeout: 'Đang đứng chờ lối. Tiếp tục quan sát và xét hướng khi còn giữ Tiến.',
+          search_blocked: 'Đã dừng vì vật cản phía sau. Đang khảo sát lối khác khi còn giữ Tiến.',
         })[status?.front_avoidance] || 'Giữ Tiến hoặc W để chạy. Nhả để dừng.'));
         directions.forEach((button) => { if (button.disabled !== !drive) button.disabled = !drive; });
         const recoveryState = avoidanceEnabled ? avoidanceStopNote || ({
-          search_settle: 'Đang đo lại', search_step: 'Đang xoay', search_probe: 'Đang thử lối',
+          search_settle: 'Tìm đường · đo lại', search_step: 'Tìm đường · xoay', search_probe: 'Tìm đường · thử lối',
           search_reverse: 'Đang lùi', search_timeout: 'Đang chờ lối', search_blocked: 'Đang chờ lối',
         })[status?.front_avoidance] : '';
         $('cockpit-link').textContent = fresh && guardMessage ? 'Chặn · ' + blocked.join(', ')

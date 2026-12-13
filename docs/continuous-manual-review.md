@@ -210,3 +210,62 @@ yêu cầu đồng nghĩa có thể xoay sát vật trước. Không đo xe th�
 push/OTA/flash. Không sửa RTL, không chạy lại tổng hợp Gowin. Log local ở
 `build/front-avoidance-side-only-review`, `build/vehicle-side-only-review`,
 `build/dashboard-side-only-review`.
+
+## Review trên baseline 5347d4b: thử lại có bằng chứng
+
+Chỉ thay đổi Manual tự né và diễn đạt trạng thái Web; không đổi giao thức,
+thời hạn an toàn, ga/đề-pa, điều khiển kết hợp hay Manual tắt né. Giữ nguyên
+hai README đang sửa dở của người khác; mục này thay chính sách lịch sử thử
+trước/sau lùi trong tài liệu cũ, không thay các quy tắc trục cảm biến.
+
+- Hết 3 s chuyển trạng thái đứng chờ còn hiệu lực, vẫn xử lý survey. Hướng
+  chưa thử được xét mỗi lần dừng ổn định, kể cả MPU phục hồi mà mask khoảng
+  trống không đổi. Chọn bên có mẫu mới hợp lệ xa nhất, rồi probe bên thiếu
+  số đo. Nếu không đủ ngân sách cho xoay, chờ đợt mới thay vì ưu tiên lùi.
+- Lưu khoảng cách bên lúc thử. Cho thử thêm tối đa một lần mỗi bên khi hai
+  acquisition mới, hợp lệ, độc lập timestamp cùng xác nhận tăng >=150 mm
+  và >= ngưỡng+50 mm. Hai mẫu giảm >=150 mm cập nhật mốc thấp để nhận ra
+  trường hợp bị chặn rồi mở lại. Nếu lần đầu là probe thì hai mẫu hợp lệ
+  thiết lập mốc, không tự coi chuyển từ no-echo sang đo được là thay đổi tư thế.
+  Mẫu cũ/lỗi, nhiều tick đọc cùng timestamp và thời gian PWM không chứng minh
+  thay đổi. Mất ổn định, ACK zero hoặc gyro hợp lệ làm mất xác nhận đang dở.
+- Tối đa hai lần xoay mỗi bên và một lần lùi trong cùng lượt gặp vật. Ra
+  lệnh lùi, kể cả bị cắt giữa bước, không xóa lịch sử. Sau lùi vẫn khảo sát
+  từ dừng; phía chưa thử có thể thử, phía đã thử cần bằng chứng mới. Không
+  dùng PWM để suy ra đã đổi vị trí hoặc góc.
+- Khi trước cho phép tiến, không xóa lịch sử ngay. Chỉ làm mới khi đang tiến
+  với U19 hợp lệ >= ngưỡng+50 mm liên tục 1 s. Fail-open và thoáng clear
+  không reset lịch sử; vẫn có thể tiến/dừng theo chất lượng U19 như chính sách
+  đã chốt. Không bảo đảm không dao động nếu cảm biến trước chập chờn. 150 mm,
+  hai mẫu, 1 s và giới hạn retry là quyết định thiết kế thử nghiệm, chưa đo
+  trên xe; có thể đứng chờ dù còn đường mà ba tia không quan sát được.
+
+Đối chiếu log cũ: 26 bản ghi lặp của sự kiện receive-age cuối (27 lần tích
+lũy), không phải 26 sự kiện độc lập; timeline thao tác không đủ. Mốc thử
+`7e11a83` có bộ đếm 20 từ boot nhưng không biết lần nào thuộc lượt giữ thực
+tế. Không nới timeout hoặc quy lỗi cho Wi-Fi/MPU/browser khi thiếu chứng cứ.
+
+Native (5 ms tick, lịch phát/thu mẫu giả lập): thay đổi môi trường lúc
+5500 ms -> vào pha thử lại trái 5750 ms, phải 5816 ms; sau lùi 5750 ms.
+Hướng chưa thử mở trái 5551 ms, phải 5617 ms; VL mở 5620 ms; trước mở
+5684 ms. MPU phục hồi lúc 5000 ms -> bước đầu 5284 ms. Vật trước xuất hiện
+-> zero 3–134 ms (132 sweep), publish -> zero cùng tick và ACK zero 5 ms;
+heartbeat mất -> zero 250 ms. Các số trên là từ fixture/CSV, không phải
+latency Wi-Fi, SPI điện, motor, góc hoặc quãng dừng trên xe thật.
+
+| Kiểm thử bản cuối | Kết quả |
+|---|---|
+| Host C++ | PASS 119348 assertions, 785 ca recovery, 10240 tổ hợp và 5120 chuyển tiếp, 1400 quality/age |
+| Native reflex | PASS 166 kịch bản, 40 ca tìm lối, 15 ca giữ dài, 197 mốc nhả |
+| Unittest | 59 PASS, 1 skip opt-in browser đã chạy riêng |
+| Dashboard | 53/53 PASS trên localhost |
+| Sa bàn 2D | 81/81 PASS, 1 hazard fail-open dự kiến tái hiện; mất heartbeat tới zero 257 ms |
+| RTL FPGA | 4/4 PASS, watchdog đúng 13500000 clock (500 ms) |
+| Motion build | PASS `simplev1-8c1adc1e9298`, 1173264 bytes |
+| Brain build | PASS `simplev1-ce867c8e8f1c` |
+
+Motion app SHA-256 `f7ab08a3a26340831248ec9bb10c62b412f44301477a723ced2a47e5806687c3`.
+Build trước commit source; không nhận dạng source chỉ bằng chuỗi Git nhúng.
+Log local: `build/front-avoidance-retry-review`, `build/dashboard-retry-final`,
+`build/vehicle-retry-final`. Không đổi RTL, không chạy tổng hợp Gowin lần này.
+Không push, merge, OTA, flash, truy cập board hay thử xe thật.

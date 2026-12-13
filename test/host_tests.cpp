@@ -978,6 +978,68 @@ void continuous_manual_hold() {
     CHECK(turns==2 && reverses==0 && prior==Action::Neutral && avoid.active());
     CHECK(tick(at,900,900,800,600)==Action::Forward);
 
+    // Reopen a previously tried side only on corroborated measured change,
+    // never on repeated ticks of one acquisition or on missing data alone.
+    for (unsigned side : {1U,2U}) {
+        avoid.cancel();
+        unsigned moves=0; Action previous=Action::Neutral;
+        const auto intended=side==1?Action::Left:Action::Right;
+        const auto poll = [&](uint64_t now, uint32_t mm, uint64_t stamp, bool valid=true) {
+            UltrasonicRanges r{{{400,now},{400,now},{400,now}}};
+            r[side]={mm,stamp,valid?RangeQuality::Measured:RangeQuality::NoEcho};
+            const UltrasonicRange rear{600,now};
+            CHECK(avoid.renew(now,64));
+            const auto out=avoid.update(now,r,true,now,SearchSensors{rear,now,now-100000,r,rear});
+            if (out!=Action::Neutral && out!=previous) { CHECK(out==intended); ++moves; }
+            previous=out;
+            return out;
+        };
+        for (at=start;at<start+5000000;at+=interval) poll(at,900,at);
+        CHECK(moves==1 && avoid.phase()==Phase::SearchTimeout);
+        const auto stamp=at;
+        for (;at<stamp+200000;at+=interval) CHECK(poll(at,1100,stamp)==Action::Neutral);
+        CHECK(poll(at,900,at)==Action::Neutral); at+=interval;
+        for (unsigned i=0;i<8;++i,at+=interval) CHECK(poll(at,0,at,false)==Action::Neutral);
+        CHECK(moves==1);
+        // Confirm a lower (blocked) reference, then reopen to the original
+        // clearance. Two distinct acquisitions are required in each trend.
+        CHECK(poll(at,400,at)==Action::Neutral); at+=interval;
+        CHECK(poll(at,400,at)==Action::Neutral); at+=interval;
+        CHECK(poll(at,900,at)==Action::Neutral); at+=interval;
+        CHECK(poll(at,900,at)==intended); at+=interval;
+        const auto until=at+9000000;
+        for (;at<until;at+=interval) poll(at,((at/1000000)%2)?1300:400,at);
+        CHECK(moves==2 && previous==Action::Neutral && avoid.active());
+    }
+
+    // Short front clear/fail-open excursions must not create a new encounter
+    // and reset all turns/reverse. Sustained measured clearance may reset it.
+    avoid.cancel();
+    turns=0; reverses=0; prior=Action::Neutral;
+    const auto count_move = [&](Action a) {
+        if (a!=prior) {
+            if (a==Action::Left || a==Action::Right) ++turns;
+            if (a==Action::Backward) ++reverses;
+        }
+        prior=a;
+    };
+    for (at=start;at<start+8000000;at+=interval)
+        count_move(tick(at,400,900,400,900));
+    CHECK(turns==1 && reverses==1 && prior==Action::Neutral);
+    for (unsigned excursion=0;excursion<6;++excursion) {
+        for (unsigned i=0;i<3;++i,at+=interval)
+            CHECK(tick(at,excursion%2?900:0,900,400,900)==Action::Forward);
+        const auto until=at+4000000;
+        for (;at<until;at+=interval) count_move(tick(at,400,900,400,900));
+        CHECK(turns==1 && reverses==1 && prior==Action::Neutral && avoid.active());
+    }
+    const auto clear_until=at+1300000;
+    for (;at<clear_until;at+=interval)
+        CHECK(tick(at,900,900,400,900)==Action::Forward);
+    const auto new_encounter_until=at+1500000;
+    for (;at<new_encounter_until;at+=interval) count_move(tick(at,400,900,400,900));
+    CHECK(turns>1);
+
     // The driver's combined intent supersedes recovery, and releasing only
     // steering restores Forward. Guard masks are recomputed each control tick.
     avoid.cancel();

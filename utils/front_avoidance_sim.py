@@ -256,7 +256,7 @@ def verified_search(native):
         (replace(base, name="measured_opposite_equal", obstructed=(400, 900, 500)), "search_timeout", [turn_left]),
         (replace(base, name="measured_left_equal", obstructed=(400, 500, 900)), "search_timeout", [turn_right]),
         (replace(base, name="spin_then_probe_then_reverse", obstructed=(400, 900, 0), rear_mm=900),
-         "search_timeout", [turn_left, probe_right, reverse, turn_left]),
+         "search_timeout", [turn_left, probe_right, reverse]),
         (replace(base, name="side_opens_while_held", obstructed=(400, 350, 350), recovery_at=1550,
                  recovered_ranges=(400, 900, 700)), "search_timeout", [turn_left, turn_right]),
         (replace(base, name="both_blocked_no_rear", obstructed=(400, 400, 400), rear_mm=0), "search_timeout", [reverse]),
@@ -266,7 +266,7 @@ def verified_search(native):
         (replace(base, name="rear_only_reverse_once", obstructed=(400, 400, 400), rear_mm=900), "search_timeout", [reverse]),
         (replace(base, name="front_180_spin_then_open", obstructed=(180, 900, 900), rear_mm=900, recovery_at=1200),
          "forward", [turn_left]),
-        (replace(base, name="too_close_opposite_corner", obstructed=(400, 900, 200), rear_mm=900), "search_timeout", [turn_left, reverse, turn_left]),
+        (replace(base, name="too_close_opposite_corner", obstructed=(400, 900, 200), rear_mm=900), "search_timeout", [turn_left, reverse]),
         (replace(base, name="settle_then_open", recovery_at=spin + 10), "forward", [turn_left]),
         (replace(base, name="no_echo_front_after_spin", no_echo_after=spin + 10), "forward", [turn_left]),
         (replace(base, name="stale_front_after_spin", freeze_after=spin + 10), "forward", [turn_left]),
@@ -307,7 +307,8 @@ def verified_search(native):
                 assert all((l,r)==(0,0) or l == -r and target<=abs(l)<=1350 and l*expected_duty[0]>0 for l,r in pwm), (case.name, phase, pwm)
         if final_phase == "search_timeout":
             started = first_command(phases, lambda row: row[1] == "search_settle")
-            assert 3000 <= phases[-1][0] - started[0] <= 3005, (case.name, phases)
+            first_park = first_command(phases, lambda row: row[1] == 'search_timeout')
+            assert 3000 <= first_park[0] - started[0] <= 3005, (case.name, phases)
         if final_phase in ("search_timeout", "search_blocked", "ack_lost", "lease_expired", "idle"):
             assert trace[-1][3:6] == (0, 0, 0), (case.name, phases)
         if final_phase == "forward":
@@ -587,6 +588,12 @@ def verified_continuous_hold(native):
     cases=[base,
            replace(base,name='wait_side_opens',obstructed=(199,400,400),recovered_ranges=(199,900,400)),
            replace(base,name='wait_right_opens',obstructed=(200,400,400),recovered_ranges=(200,400,900)),
+           replace(base,name='retry_left_improves',obstructed=(199,900,400),recovered_ranges=(199,1200,400)),
+           replace(base,name='retry_right_improves',obstructed=(200,400,900),recovered_ranges=(200,400,1200)),
+           replace(base,name='retry_after_reverse',obstructed=(199,900,400),rear_mm=900,recovered_ranges=(199,1200,400)),
+           replace(base,name='retry_small_noise',obstructed=(199,900,400),recovered_ranges=(199,950,400)),
+           replace(base,name='retry_missing_not_evidence',obstructed=(199,900,400),recovered_ranges=(199,0,400)),
+           replace(base,name='wait_rear_opens',rear_change_at=5500,rear_changed_mm=900,recovery_at=10000),
            replace(base,name='wait_static_reverse_once',recovery_at=10000,rear_mm=0),
            replace(base,name='wait_gyro_recovers',obstructed=(400,900,900),recovery_at=10000,
                    gyro_fails_at=1,gyro_recovers_at=5000),
@@ -615,6 +622,15 @@ def verified_continuous_hold(native):
                 assert len(moves)==1 and moves[0][0]>=case.recovery_at and moves[0][2]==('left' if case.name=='wait_side_opens' else 'right') and trace[-1][3:6]==(0,0,0),phases
             elif case.name=='wait_static_reverse_once':
                 assert len(moves)==1 and moves[0][1]=='search_reverse' and trace[-1][3:6]==(0,0,0),phases
+            elif case.name in ('retry_left_improves','retry_right_improves'):
+                direction='left' if case.name=='retry_left_improves' else 'right'
+                assert [r[2] for r in moves]==[direction,direction] and moves[1][0]>=case.recovery_at and trace[-1][3:6]==(0,0,0),phases
+            elif case.name=='retry_after_reverse':
+                assert [r[2] for r in moves]==['left','backward','left'] and moves[-1][0]>=case.recovery_at and trace[-1][3:6]==(0,0,0),phases
+            elif case.name in ('retry_small_noise','retry_missing_not_evidence'):
+                assert len(moves)==1 and moves[0][2]=='left' and trace[-1][3:6]==(0,0,0),phases
+            elif case.name=='wait_rear_opens':
+                assert len(moves)==1 and moves[0][1]=='search_reverse' and moves[0][0]>=case.rear_change_at and trace[-1][3:6]==(0,0,0),phases
             elif case.name=='wait_gyro_recovers':
                 assert len(moves)==2 and moves[0][0]>=case.gyro_recovers_at+100 and trace[-1][3:6]==(0,0,0),phases
             else:

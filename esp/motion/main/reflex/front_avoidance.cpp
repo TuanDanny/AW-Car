@@ -32,11 +32,14 @@ simple::Action FrontAvoidance::update(uint64_t now, const UltrasonicRanges& rang
         return update_guard(now, ranges, search.rear, clearance);
     if (searching(phase_)) return update_search(now, zero_ack, ack_at_us, search, clearance);
     const auto& front = ranges[0];
+    if (fresh(front, now) && front.quality == RangeQuality::Measured &&
+        front.mm >= clearance + kResumeMarginMm) {
+        if (!clear_since_us_) clear_since_us_ = now;
+        if (now - clear_since_us_ >= kEncounterClearUs) clear_attempts();
+    } else clear_since_us_ = 0;
     if (!fresh(front, now) || front.quality != RangeQuality::Measured || front.mm > clearance)
         return Action::Forward;
     search_started_us_ = now;
-    tried_sides_ = 0;
-    reversed_ = false;
     begin_scan();
     return Action::Neutral;
 }

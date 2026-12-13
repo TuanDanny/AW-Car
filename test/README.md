@@ -24,6 +24,10 @@ cắt tự lùi. `tb_spi` kiểm 5 setpoint âm bằng nhau, số tick IN2 và A
 Ma trận xoay mới kiểm 98 ca: 2 hướng × 3 mức duty × 4 transient U19 × 4 kết
 quả survey, cùng 2 ca mất gyro. Mô phỏng thêm 11 ca xoay và cắt bước; quét
 197 mốc nhả nút. `tb_spi` kiểm thêm 6 cặp duty đối dấu và zero giữa bước.
+Host kiểm thử lại trái/phải với hai timestamp độc lập, loại mẫu lặp và mất
+ECHO khỏi bằng chứng, giữ giới hạn kể cả khi số đo dao động lâu. Kiểm cả sáu
+đợt trước thoáng clear/mất mẫu, không xóa lịch sử tự xoay/lùi, và chỉ mở lượt
+mới sau khi tiến với khoảng cách trước hợp lệ liên tục 1 s.
 
 `test_motion_primitives_sim.py`: 20 kiểm thử offline; lưới 6.561 tổ hợp ga/rẽ,
 quỹ đạo đối chiếu giải tích, giảm bước tích phân, STOP không có đuôi mũ,

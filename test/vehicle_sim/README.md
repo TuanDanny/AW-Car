@@ -57,9 +57,13 @@ sau dừng. Mọi số đo/trạng thái U19 trong bước không tự cắt xoa
 thêm các cạnh đổi dấu/zero PWM, driver và ACK giữa hai mẫu định kỳ 50 ms.
 Sáu cảnh xoay trái/phải tại ga 1/50/100 ghi góc mô hình tại mốc cắt PWM;
 không phải góc đo trên xe thật.
-Mỗi bên đủ điều kiện thử tối đa một lần trước/sau một lần tự lùi; ngân sách
-đợt tìm đường <=3 s, không giới hạn lượt giữ hợp lệ. Khi đứng chờ, từng hướng
-chưa thử vừa mở có thể tiếp tục mà không cần nhấn lại.
+Mỗi bên đủ điều kiện thử một lần, cộng tối đa một lần thử lại có bằng chứng;
+tối đa một bước tự lùi trong cùng lượt gặp vật. Không xóa lịch sử chỉ vì ra
+lệnh lùi. Ngân sách đợt tìm đường <=3 s, không giới hạn lượt giữ hợp lệ. Khi
+đứng chờ, hướng chưa thử khả dụng hoặc hướng đã thử có hai mẫu mới xác nhận
+tăng khoảng cách >=150 mm có thể tiếp tục mà không cần nhấn lại. Mẫu lỗi không
+phải bằng chứng thay đổi. Tiến với khoảng cách trước đo hợp lệ >= ngưỡng+50 mm
+liên tục 1 s mới làm mới lịch sử; các ngưỡng này là thử nghiệm chưa hiệu chuẩn.
 Sau settle và thu mẫu có giới hạn, cho phép Tiến nếu trước không có số đo
 dùng được hoặc mẫu mới hợp lệ >= ngưỡng +50 mm. Tự lùi nếu VL không dùng được
 hoặc mẫu mới hợp lệ > ngưỡng +100 mm; mẫu hợp lệ <= biên này vẫn cắt bước.

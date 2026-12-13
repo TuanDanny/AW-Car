@@ -54,7 +54,11 @@ Khi chưa có lối, xe đứng đo tiếp và có thể tự đi lại mà khô
 nếu heartbeat còn hợp lệ. Hết lease hoặc mất ACK vẫn phải thao tác mới.
 Đổi công tắc hủy lần giữ hiện tại. Nhả ga hoặc bấm STOP để dừng. Trang đặt
 lại công tắc khi mất kết nối, đổi sang AI hoặc Motion vào bảo trì.
-Bản thử hiển thị pha xoay từng bước, chờ đo lại và đứng chờ lối.
+Bản thử hiển thị pha xoay từng bước, tìm đường/đo lại và đứng chờ lối trên
+cả trang chính và màn hình ngang. `search_timeout` là tên wire tương thích
+của trạng thái đứng chờ, không phải mất lệnh; `lease_expired`/`ack_lost` vẫn
+báo lỗi thật và yêu cầu thao tác mới. Xem chính sách thử lại trong
+[review Manual](continuous-manual-review.md#review-trên-baseline-5347d4b-thử-lại-có-bằng-chứng).
 Số đo cảm biến gửi mỗi 500 ms. Phản hồi trạng thái điều khiển vẫn mỗi 100 ms.
 Bản thử Motion `simplev1-9695e541ea89` đã OTA và xác nhận khởi động hợp lệ;
 xoay, tự né và tìm đường theo điều kiện mới còn cần kiểm tra trên xe.

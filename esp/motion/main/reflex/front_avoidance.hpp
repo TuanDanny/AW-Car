@@ -119,9 +119,26 @@ private:
         phase_ = Phase::SearchSettle;
         scan_since_us_ = 0;
         zero_since_us_ = 0;
+        reset_retry_confirmation();
     }
     simple::Action update_search(uint64_t now, bool zero_ack, uint64_t ack_at_us,
                                  const SearchSensors& search, uint16_t clearance);
+    struct RetryEvidence {
+        uint32_t anchor_mm{};
+        uint64_t last_us{};
+        int8_t trend{};
+        uint8_t count{};
+        uint32_t candidate_mm{};
+    };
+    uint8_t confirmed_retries(const UltrasonicRanges& observations, uint64_t now, uint16_t clearance);
+    void reset_retry_confirmation() {
+        for (auto& e : retry_) { e.count = 0; e.trend = 0; }
+    }
+    void clear_attempts() {
+        tried_sides_ = retried_sides_ = 0;
+        reversed_ = false;
+        retry_ = {};
+    }
 
     Phase phase_{Phase::Idle};
     LeaseFailure lease_failure_{LeaseFailure::None};
@@ -130,8 +147,9 @@ private:
     uint64_t search_started_us_{}, scan_since_us_{}, zero_since_us_{};
     simple::Action requested_{simple::Action::Neutral};
     uint8_t duty_{}, checked_ranges_{}, blocked_ranges_{};
-    uint8_t tried_sides_{};
-    uint8_t parked_open_{}, parked_new_{};
+    uint8_t tried_sides_{}, retried_sides_{};
+    std::array<RetryEvidence, 2> retry_{};
+    uint64_t clear_since_us_{};
     bool reversed_{};
 };
 } // namespace motion

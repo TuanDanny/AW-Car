@@ -12,7 +12,9 @@ giả lập vào cùng mã C++ của Motion. Chạy từ root với
 Mỗi kịch bản xuất CSV cho mốc phát/nhận ECHO, pha né, GPIO driver, duty và ACK.
 Kịch bản tìm lối phát thêm dữ liệu laser và MPU giả lập để kiểm xoay từng bước,
 chờ mẫu từ hướng mới, thử phía mất ECHO, lùi với VL hợp lệ, mất ACK,
-nhả nút và khóa khi hết ngân sách tìm lối 3 giây.
+nhả nút và tiếp tục quan sát khi hết ngân sách tìm lối 3 giây. Các ca giữ dài
+kiểm thử lại hai bên có bằng chứng, sau lùi, nhiễu nhỏ, mất mẫu không tạo
+bằng chứng, mở lối sau và MPU phục hồi; không yêu cầu nhấn lại khi còn lease.
 Bộ kiểm ngưỡng so sánh dưới, đúng và trên mức ở cả bốn hướng. Mô hình laser
 lấy thời gian nghỉ từ firmware và giả định phép đo mất 33 ms. Mẫu thiếu hoặc
 quá hạn được bỏ qua theo chính sách hiện hành; mô hình có 32 ca mất dữ liệu
