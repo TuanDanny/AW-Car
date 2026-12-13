@@ -13,9 +13,10 @@ constexpr uint64_t kSettleUs = 250000;
 // its attempt history and may use an eligible untried or confirmed retry.
 constexpr uint64_t kSearchUs = 3000000;
 constexpr uint64_t kScanAcquireUs = 250000;
-// Trial evidence, not pose estimation: two independent fresh observations
-// of a material range change; one extra turn per side per encounter.
+// Trial evidence, not pose estimation: independent fresh acquisitions
+// spanning a stable interval, with hysteresis between closed and open.
 constexpr uint32_t kRetryChangeMm = 150;
+constexpr uint64_t kRetryStableUs = 100000;
 constexpr uint64_t kEncounterClearUs = 1000000;
 // Absolute phase-entry deadlines (not PWM/ACK-relative). Allow one nominal
 // 5 ms loop tick to observe expiry; safety conditions can stop earlier.

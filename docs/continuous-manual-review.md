@@ -269,3 +269,78 @@ Build trước commit source; không nhận dạng source chỉ bằng chuỗi G
 Log local: `build/front-avoidance-retry-review`, `build/dashboard-retry-final`,
 `build/vehicle-retry-final`. Không đổi RTL, không chạy tổng hợp Gowin lần này.
 Không push, merge, OTA, flash, truy cập board hay thử xe thật.
+
+## Review trên baseline b793241: quyền theo chu kỳ đóng/mở
+
+Mục này thay giới hạn hai lần xoay/một lần lùi trong cùng encounter của mục
+trước. Tái hiện baseline bằng host test đối xứng: sau bước đầu và một retry,
+U19 vẫn 400 mm, bên đã thử đóng rồi mở lại; cả trái và phải chỉ đạt 2/3 bước.
+Không cần reset U19 hoặc nhấn lại để cấp quyền cho một chu kỳ mới.
+
+`RetryEvidence` riêng cho trái, phải, sau: `Untried` cho bước đầu theo chính
+sách cũ (kể cả fail-open); `AwaitClose` đợi đóng; `AwaitOpen` đợi mở. Xác nhận
+mỗi nửa chu kỳ bằng ít nhất hai acquisition hợp lệ có timestamp tăng, trải
+>=100 ms, khoảng cách giữa acquisition không quá TTL 250 ms, thu sau khi
+ACK zero, MPU yên và settle. Ngưỡng đóng <= ngưỡng hướng, ngưỡng mở >= ngưỡng
+hướng+150 mm. Ngưỡng chọn 500 mm tương ứng trái/phải 500/650 mm, VL 600/750 mm.
+Mẫu vùng giữa, lỗi, quá hạn, timestamp lặp không hoàn thành xác nhận. Mất
+điều kiện dừng/MPU hoặc bắt đầu bước mới xóa xác nhận đang dở; quyền của hướng
+được tiêu thụ ngay khi vào pha chuyển động, kể cả khi bị cắt sớm. Không tích
+lũy nhiều quyền, không làm mới do hết 3 s. Riêng lần xoay đầu có số đo hợp lệ
+giữ ngoại lệ `InitialChange`: có thể thử lại một lần nếu tăng >=150 mm so với
+mốc lúc thử, đạt ngưỡng mở, và cùng điều kiện acquisition; mọi bước tiếp theo
+cần chu kỳ đóng/mở. Probe và lùi không có ngoại lệ tăng khoảng cách này.
+150 mm/100 ms là thông số thiết kế thử nghiệm, không phải giá trị hiệu chuẩn.
+
+Vẫn chọn xa nhất trong các hướng đủ quyền; thiếu mẫu chỉ cho bước đầu theo
+fail-open, không phải bằng chứng cấp quyền mới. Không thay đổi guard trong bước
+xoay (chỉ bên cùng hướng) hoặc lùi, 200/150 ms, settle 250 ms, lease/ACK/STOP,
+watchdog, Manual kết hợp/tắt né, dashboard wire. Giữ reset encounter khi U19
+thoáng hợp lệ liên tục 1 s; không còn phụ thuộc reset này để cấp chu kỳ mới.
+Không suy góc/tư thế từ PWM; không có bằng chứng chuyển động vật lý chỉ vì số
+đo thay đổi. Nếu khoảng trống không đạt ngưỡng mở hoặc không quan sát được
+chu kỳ đóng thì vẫn có thể đứng chờ dù đường vật lý tồn tại.
+
+Host kiểm 6 bước mỗi bên và 5 bước lùi (kể cả lùi đầu với mẫu thiếu), không
+repress; nhiễu xen kẽ mỗi 50 ms, timestamp cached, no-echo/weak/error, vùng
+hysteresis và cảnh tĩnh không tạo bước mới. Native chạy mỗi cảnh 21 s:
+
+| Hướng | Tĩnh: số bước | 4 chu kỳ: số bước | Mở tới entry (ms) |
+|---|---:|---:|---:|
+| Trái | 1 | 5 | 231–351 |
+| Phải | 1 | 5 | 219–377 |
+| Sau | 1 | 5 | 191–221 |
+
+**Phản ví dụ nhiễu dài:** cùng chuỗi khoảng cách, thời điểm và chất lượng đầu
+vào có thể do vật di chuyển hoặc cảm biến lỗi trong cảnh vật lý không đổi.
+Ba ca `cycle_false_report_*` có đúng năm bước và entry giống ba ca `cycle_*`
+(lịch mở 5000/9000/13000/17000 ms); không thể phân biệt bằng tín hiệu hiện có.
+Hysteresis lọc nhiễu ngắn nhưng không bảo đảm chống lặp nếu lỗi dài liên tục
+tạo chu kỳ hợp lệ. Không tuyên bố giới hạn tổng số bước trong trường hợp đó;
+chỉ giới hạn mỗi quyền một bước, deadline mỗi bước và dừng/đo lại giữa bước.
+Đây là phản chứng về quan sát, không phải va chạm được đo hoặc xác suất lỗi.
+Fail-open vẫn có nguy cơ va chạm. Không đo motor, góc, quãng trôi hoặc latency
+Wi-Fi/SPI thật; số liệu trên chỉ từ fixture native.
+
+### Kết quả hồi quy và build bàn giao
+
+| Hạng mục | Kết quả trên bản sửa chu kỳ |
+|---|---|
+| Host C++ | PASS 122993 assertions; 785 recovery, 10240 tổ hợp cảm biến, 5120 chuyển tiếp, 1400 quality/age |
+| Native reflex | PASS 175 kịch bản, gồm 9 ca chu kỳ/đối chứng/phản ví dụ |
+| Unittest | 59 PASS, 1 skip opt-in browser (đã chạy riêng) |
+| Dashboard Playwright | 53/53 PASS |
+| Sa bàn 2D | 81 kịch bản PASS; 1 hazard fail-open dự kiến tái hiện, không coi là né an toàn |
+| RTL FPGA | 4/4 PASS; watchdog 13500000 clock (500 ms), CRC lỗi không refresh, kill <=1 clock |
+| Motion build | PASS `simplev1-eaff7db31aa8`, 1173664 bytes |
+| Brain build | PASS `simplev1-ce867c8e8f1c` |
+| Kiểm tra repository / diff | PASS |
+
+Sa bàn đo từ receive cuối đến zero command/driver: 251 ms trong fixture.
+Motion app SHA-256: `11c32686acaeb1c72bcbb9b108cd492f70e75b04e9ad97a8dc36cd37dd3f123b`.
+Đã đối chiếu SHA-256 với file app trên đĩa. Build trước commit source;
+không nhận dạng source chỉ bằng chuỗi Git nhúng.
+Kết quả local: `build/front-avoidance-cycles-review/summary.json`,
+`build/dashboard-cycles-review`, `build/vehicle-cycles-review/summary.json`,
+`build/fpga/build-report.json`. Không chạy tổng hợp Gowin vì RTL không đổi.
+Không push, merge, OTA, flash, truy cập board hoặc điều khiển xe thật.

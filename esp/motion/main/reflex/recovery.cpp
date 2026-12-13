@@ -53,41 +53,44 @@ bool sampled_since(const UltrasonicRanges& observations, uint64_t since, uint64_
 
 }
 
-uint8_t FrontAvoidance::confirmed_retries(const UltrasonicRanges& observations, uint64_t now,
-                                         uint16_t clearance) {
-    uint8_t result = 0;
-    for (unsigned side = 1; side <= 2; ++side) {
-        const auto bit = uint8_t(1U << side);
-        if (!(tried_sides_ & bit) || (retried_sides_ & bit)) continue;
-        auto& e = retry_[side-1];
-        const auto& s = observations[side];
-        // Invalid/old readings still allow an untried probe, but never prove
-        // a scene change. Do not count one acquisition on repeated ticks.
-        if (!measured(s, now, scan_since_us_)) {
-            e.count = 0; e.trend = 0;
-            continue;
-        }
-        const int8_t trend = !e.anchor_mm ? -1 :
-            s.mm + kRetryChangeMm <= e.anchor_mm ? -1 :
-            s.mm >= e.anchor_mm + kRetryChangeMm && s.mm >= clearance+kResumeMarginMm ? 1 : 0;
-        if (s.at_us < e.last_us) { e.count = 0; e.trend = 0; continue; }
-        if (s.at_us > e.last_us) {
-            e.last_us = s.at_us;
-            if (!trend) { e.count = 0; e.trend = 0; }
-            else if (trend != e.trend) { e.trend = trend; e.count = 1; e.candidate_mm = s.mm; }
-            else if (e.count < 2) {
-                ++e.count;
-                // For a lower reference use the larger of the two readings.
-                if (s.mm > e.candidate_mm) e.candidate_mm = s.mm;
-            }
-            if (e.count >= 2 && trend < 0) {
-                e.anchor_mm = e.candidate_mm;
-                e.count = 0; e.trend = 0;
-            }
-        }
-        if (trend > 0 && e.trend == 1 && e.count >= 2) result |= bit;
+bool FrontAvoidance::RetryEvidence::eligible(const UltrasonicRange& s, uint64_t now,
+                                             uint64_t since, uint32_t threshold) {
+    if (stage == Stage::Untried) return true; // Existing fail-open first step.
+    if (!measured(s, now, since) || s.at_us < last_us) {
+        reset_confirmation();
+        if (s.at_us <= now && s.at_us > last_us) last_us = s.at_us;
+        return false;
     }
-    return result;
+    // After consuming a step, only a confirmed closure can rearm a new
+    // opening. Keep the original one-time measured improvement opportunity
+    // for the first measured turn, but not for a probe or reverse.
+    const bool closed = s.mm <= threshold;
+    const bool open = s.mm >= threshold + kRetryChangeMm;
+    const bool improved = stage == Stage::InitialChange && open &&
+                          s.mm > anchor_mm && s.mm - anchor_mm >= kRetryChangeMm;
+    const int8_t next = (stage == Stage::AwaitOpen ? open : improved) ? 1 :
+                        (stage != Stage::AwaitOpen && closed) ? -1 : 0;
+    if (!next || next != trend) reset_confirmation();
+    if (s.at_us > last_us) {
+        if (last_us && s.at_us - last_us > kRangeFreshUs) reset_confirmation();
+        last_us = s.at_us;
+        if (next && !first_us) { first_us = s.at_us; trend = next; }
+    }
+    // Elapsed wall time on a cached acquisition cannot finish confirmation.
+    if (!first_us || next != trend || last_us - first_us < kRetryStableUs) return false;
+    if (trend < 0) {
+        stage = Stage::AwaitOpen;
+        reset_confirmation();
+        return false;
+    }
+    return true;
+}
+
+void FrontAvoidance::RetryEvidence::consume(const UltrasonicRange& sample, bool allow_initial_change) {
+    stage = stage == Stage::Untried && allow_initial_change ? Stage::InitialChange : Stage::AwaitClose;
+    anchor_mm = allow_initial_change ? sample.mm : 0;
+    if (sample.at_us > last_us) last_us = sample.at_us;
+    reset_confirmation();
 }
 
 simple::Action FrontAvoidance::update_search(uint64_t now, bool zero_ack, uint64_t ack_at_us,
@@ -162,8 +165,11 @@ simple::Action FrontAvoidance::update_search(uint64_t now, bool zero_ack, uint64
 
     // Re-evaluate unused directions every settled survey, even if a burst
     // expired while waiting for gyro. No need for a synthetic open edge.
-    const auto retry = confirmed_retries(observations, now, clearance);
-    const uint8_t eligible = (Left|Right) & (~tried_sides_ | retry);
+    uint8_t eligible = 0;
+    for (unsigned side = 1; side <= 2; ++side)
+        if (retry_[side-1].eligible(observations[side], now, scan_since_us_, clearance))
+            eligible |= uint8_t(1U << side);
+    const bool rear_eligible = retry_[2].eligible(rear, now, scan_since_us_, reverse_clearance);
     if (eligible) {
         const auto choice = choose_turn(observations, eligible, now, scan_since_us_, clearance);
         if (choice.side) {
@@ -172,20 +178,16 @@ simple::Action FrontAvoidance::update_search(uint64_t now, bool zero_ack, uint64
             if (!parked && kSearchUs - elapsed < kSearchStepUs) return Action::Neutral;
             if (parked) search_started_us_ = now;
             blocked_ranges_ = 0;
-            const auto bit = uint8_t(1U << choice.side);
-            if (tried_sides_ & bit) retried_sides_ |= bit;
-            tried_sides_ |= bit;
-            retry_[choice.side-1] = {};
-            if (!choice.probe) retry_[choice.side-1].anchor_mm = observations[choice.side].mm;
+            retry_[choice.side-1].consume(observations[choice.side], !choice.probe);
             turn_ = choice.side == 1 ? Action::Left : Action::Right;
             step_since_us_ = now;
             phase_ = choice.probe ? Phase::SearchProbe : Phase::SearchStep;
             return turn_;
         }
     }
-    if (!reversed_ && (parked || kSearchUs - elapsed >= kReverseStepUs)) {
+    if (rear_eligible && (parked || kSearchUs - elapsed >= kReverseStepUs)) {
         if (!measured(rear, now) || (measured(rear, now, scan_since_us_) && rear.mm > reverse_clearance)) {
-            reversed_ = true;
+            retry_[2].consume(rear, false);
             // A reverse request (including an interrupted pulse) does not
             // establish a pose change. Keep the attempt history; the next
             // stopped survey can unlock a tried side with measured evidence.

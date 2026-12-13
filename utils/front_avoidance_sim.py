@@ -78,8 +78,14 @@ class Scenario:
     duty: int = 64
     action_switch_at: int = 10000
     requested_after_switch: int = 1
+    # Scheduled reported ranges; the same trace can represent real obstacle
+    # motion or persistent sensor error. Neither is a pose measurement.
+    range_changes: tuple[tuple[int, int, int], ...] = ()
 
     def range_mm(self, sensor, now):
+        for at, channel, mm in reversed(self.range_changes):
+            if channel == sensor and now >= at:
+                return mm
         if sensor == 0 and self.front_transient[0] <= now < self.front_transient[1]:
             return self.front_transient[2]
         if sensor == 0 and now >= self.no_echo_after:
@@ -113,7 +119,9 @@ def simulate(native, case, duration=2200):
             rear_published = now >= 34 and (now - 34) % native.rear_slot_ms == 0 and now < case.rear_freeze_at
             if rear_published:
                 started = now - 33
-                distances[3] = case.rear_changed_mm if started >= case.rear_change_at else case.rear_mm
+                distances[3] = next((mm for at, channel, mm in reversed(case.range_changes)
+                                     if channel == 3 and started >= at),
+                                    case.rear_changed_mm if started >= case.rear_change_at else case.rear_mm)
                 timestamps[3] = started * 1000
                 events.append((now, "sample", "VL53L0X", distances[3]))
             if now % 100 == 0 and (now < case.gyro_fails_at or now >= case.gyro_recovers_at):
@@ -645,6 +653,48 @@ def verified_continuous_hold(native):
     return results,summary
 
 
+def verified_reopening_cycles(native):
+    results, summary = [], []
+    # Four complete confirmed closures/openings under one uninterrupted hold.
+    # A static scene with an erroneous sensor reporting the same sequence is
+    # intentionally indistinguishable to the controller (counterexample).
+    for channel, direction in ((1, 'left'), (2, 'right'), (3, 'backward')):
+        blocked = (400, 400, 400)
+        ranges = list(blocked)
+        if channel != 3:
+            ranges[channel] = 900
+        rear = 900 if channel == 3 else 600
+        openings = (5000, 9000, 13000, 17000)
+        closed = 600 if channel == 3 else 500
+        opened = 750 if channel == 3 else 650
+        changes = tuple(change for at in openings for change in
+                        ((at-1200, channel, closed), (at-600, channel, opened-1), (at, channel, opened)))
+        base = Scenario('cycle_'+direction, obstructed=tuple(ranges), rear_mm=rear,
+                        recovery_at=100000, disconnect_at=100000, release_at=100000,
+                        stop_at=100000, no_echo_after=100000, freeze_after=100000,
+                        gyro_fails_at=100000, clearance_change_at=100000,
+                        rear_change_at=100000, rear_freeze_at=100000,
+                        action_switch_at=100000, range_changes=changes)
+        for case in (base, replace(base,name='cycle_static_'+direction,range_changes=()),
+                     replace(base,name='cycle_false_report_'+direction)):
+            events, trace = simulate(native, case, 21000)
+            phases = [r for i,r in enumerate(trace) if not i or trace[i-1][1]!=r[1]]
+            moves = [r for r in phases if r[1] in ('search_step','search_probe','search_reverse')]
+            expected = 1 if 'static' in case.name else 5
+            assert [r[2] for r in moves]==[direction]*expected, (case.name,phases)
+            assert trace[-1][3:6]==(0,0,0) and trace[-1][1]=='search_timeout', (case.name,phases)
+            assert not any(r[1] in ('lease_expired','ack_lost') for r in trace),case.name
+            for step in moves:
+                end=first_command(phases,lambda r:r[0]>step[0])
+                assert end and end[0]-step[0]<=(150 if channel==3 else 200)+5 and end[3:6]==(0,0,0), (case.name,step,end)
+            latency = [step[0]-at for at,step in zip(openings,moves[1:])]
+            assert all(0<=ms<=1000 for ms in latency), (case.name,latency)
+            summary.append(dict(case=case.name,steps=len(moves),represses=0,opening_to_step_ms=latency,
+                                entry_ms=[r[0] for r in moves]))
+            results.append((case,events,trace,None,None))
+    return results, summary
+
+
 def run(output):
     native = Native()
     missing_cases = verified_missing_during_motion(native)
@@ -660,6 +710,8 @@ def run(output):
     results.extend(spin_results)
     continuous_results, continuous_summary = verified_continuous_hold(native)
     results.extend(continuous_results)
+    cycle_results, cycle_summary = verified_reopening_cycles(native)
+    results.extend(cycle_results)
     delays = {}
     sample_to_zero, sample_to_ack = [], []
     for mode, obstacle in (("near_at_500mm", (500, 900, 400)),):
@@ -710,6 +762,7 @@ def run(output):
         "nominal_slot_ms": native.slot_ms, "sweeps": delays,
         "search_cases": len(search_results), "search_release_phases": release_cases,
         "continuous_hold": continuous_summary,
+        "reopening_cycles": cycle_summary,
         "front_publication_timing_ms": {"cases":len(sample_to_zero),"decision_and_zero_min":min(sample_to_zero),
             "decision_and_zero_max":max(sample_to_zero),"ack_zero_min":min(sample_to_ack),"ack_zero_max":max(sample_to_ack)},
         "lease_timing": lease_timing,
@@ -723,7 +776,7 @@ def run(output):
     }
     (output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"scenarios_passed": len(results), "search_cases": len(search_results),
-                      "continuous_hold":continuous_summary,"front_publication_timing_ms":summary['front_publication_timing_ms'],
+                      "continuous_hold":continuous_summary,"reopening_cycles":cycle_summary,"front_publication_timing_ms":summary['front_publication_timing_ms'],
                       "lease_timing": lease_timing,
                       "reverse_startup_cases": len(reverse_results), "reverse_startup": reverse_startup,
                       "spin_startup_cases": len(spin_results), "spin_startup": spin_startup,

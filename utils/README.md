@@ -15,6 +15,10 @@ chờ mẫu từ hướng mới, thử phía mất ECHO, lùi với VL hợp l�
 nhả nút và tiếp tục quan sát khi hết ngân sách tìm lối 3 giây. Các ca giữ dài
 kiểm thử lại hai bên có bằng chứng, sau lùi, nhiễu nhỏ, mất mẫu không tạo
 bằng chứng, mở lối sau và MPU phục hồi; không yêu cầu nhấn lại khi còn lease.
+`reopening_cycles` trong summary kiểm 21 s giữ liên tục: bốn chu kỳ đóng/mở
+mới từng hướng trái/phải/sau, đối chứng số đo tĩnh và chuỗi số đo lỗi kéo dài
+giống hệt vật chuyển. Ghi latency từ lúc báo cáo môi trường đổi đến entry
+bước; không suy tư thế hoặc góc xe từ PWM, không coi phản ví dụ là né an toàn.
 Bộ kiểm ngưỡng so sánh dưới, đúng và trên mức ở cả bốn hướng. Mô hình laser
 lấy thời gian nghỉ từ firmware và giả định phép đo mất 33 ms. Mẫu thiếu hoặc
 quá hạn được bỏ qua theo chính sách hiện hành; mô hình có 32 ca mất dữ liệu

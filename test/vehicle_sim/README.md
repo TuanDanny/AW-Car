@@ -57,16 +57,23 @@ sau dừng. Mọi số đo/trạng thái U19 trong bước không tự cắt xoa
 thêm các cạnh đổi dấu/zero PWM, driver và ACK giữa hai mẫu định kỳ 50 ms.
 Sáu cảnh xoay trái/phải tại ga 1/50/100 ghi góc mô hình tại mốc cắt PWM;
 không phải góc đo trên xe thật.
-Mỗi bên đủ điều kiện thử một lần, cộng tối đa một lần thử lại có bằng chứng;
-tối đa một bước tự lùi trong cùng lượt gặp vật. Không xóa lịch sử chỉ vì ra
-lệnh lùi. Ngân sách đợt tìm đường <=3 s, không giới hạn lượt giữ hợp lệ. Khi
-đứng chờ, hướng chưa thử khả dụng hoặc hướng đã thử có hai mẫu mới xác nhận
-tăng khoảng cách >=150 mm có thể tiếp tục mà không cần nhấn lại. Mẫu lỗi không
-phải bằng chứng thay đổi. Tiến với khoảng cách trước đo hợp lệ >= ngưỡng+50 mm
-liên tục 1 s mới làm mới lịch sử; các ngưỡng này là thử nghiệm chưa hiệu chuẩn.
+Mỗi hướng trái/phải/sau có lịch sử thử riêng. Sau một bước đã dùng, một chu kỳ
+đóng (<= ngưỡng hướng) rồi mở (>= ngưỡng hướng+150 mm) được xác nhận mới cấp
+quyền thêm một bước. Mỗi nửa chu kỳ cần acquisition hợp lệ, timestamp độc lập
+trải ít nhất 100 ms khi dừng khảo sát; không cấp quyền do tick lặp, mẫu lỗi,
+thời gian PWM hay hết ngân sách. Ngưỡng hướng sau là ngưỡng chọn+100 mm.
+Riêng lần xoay đầu tiên dùng mẫu đo hợp lệ còn cho phép một lần thử lại nếu
+khoảng cách tăng >=150 mm so với lúc thử và đạt ngưỡng mở. Sau đó chỉ theo chu
+kỳ đóng/mở; không áp dụng ngoại lệ này cho probe hay lùi. Không xóa lịch sử chỉ
+vì ra lệnh lùi. Ngân sách đợt tìm đường <=3 s, không giới hạn lượt giữ hợp lệ.
+Tiến với khoảng cách trước đo hợp lệ >= ngưỡng+50 mm liên tục 1 s vẫn làm mới
+lịch sử. Các ngưỡng thử lại chưa hiệu chuẩn. Nhiễu dài giả dạng một chu kỳ hợp
+lệ có thể kích hoạt một bước như vật thật; xem phản ví dụ trong
+[review Manual](../../docs/continuous-manual-review.md).
 Sau settle và thu mẫu có giới hạn, cho phép Tiến nếu trước không có số đo
-dùng được hoặc mẫu mới hợp lệ >= ngưỡng +50 mm. Tự lùi nếu VL không dùng được
-hoặc mẫu mới hợp lệ > ngưỡng +100 mm; mẫu hợp lệ <= biên này vẫn cắt bước.
+dùng được hoặc mẫu mới hợp lệ >= ngưỡng +50 mm. Bước lùi đầu được phép nếu VL
+không dùng được hoặc mẫu mới hợp lệ > ngưỡng +100 mm; bước lùi lặp cần quyền
+chu kỳ nêu trên. Mẫu hợp lệ <= ngưỡng+100 mm vẫn cắt bước.
 Tự lùi có đề-pa theo cấu hình Manual 140%/150 ms và giới hạn pha 150 ms;
 không nối tiếp bước khi chưa dừng/đo lại, không đổi thời hạn 3 s. Bài browser
 kiểm ba mức thanh ga và nhả nút/STOP/mất ACK giữa bước lùi. Mô hình bánh

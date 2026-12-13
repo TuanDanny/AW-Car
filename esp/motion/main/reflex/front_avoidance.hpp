@@ -124,19 +124,21 @@ private:
     simple::Action update_search(uint64_t now, bool zero_ack, uint64_t ack_at_us,
                                  const SearchSensors& search, uint16_t clearance);
     struct RetryEvidence {
+        enum class Stage : uint8_t { Untried, InitialChange, AwaitClose, AwaitOpen };
+        Stage stage{Stage::Untried};
         uint32_t anchor_mm{};
         uint64_t last_us{};
+        uint64_t first_us{};
         int8_t trend{};
-        uint8_t count{};
-        uint32_t candidate_mm{};
+        void reset_confirmation() { first_us = 0; trend = 0; }
+        bool eligible(const UltrasonicRange& sample, uint64_t now, uint64_t since,
+                      uint32_t threshold);
+        void consume(const UltrasonicRange& sample, bool allow_initial_change);
     };
-    uint8_t confirmed_retries(const UltrasonicRanges& observations, uint64_t now, uint16_t clearance);
     void reset_retry_confirmation() {
-        for (auto& e : retry_) { e.count = 0; e.trend = 0; }
+        for (auto& e : retry_) e.reset_confirmation();
     }
     void clear_attempts() {
-        tried_sides_ = retried_sides_ = 0;
-        reversed_ = false;
         retry_ = {};
     }
 
@@ -147,9 +149,7 @@ private:
     uint64_t search_started_us_{}, scan_since_us_{}, zero_since_us_{};
     simple::Action requested_{simple::Action::Neutral};
     uint8_t duty_{}, checked_ranges_{}, blocked_ranges_{};
-    uint8_t tried_sides_{}, retried_sides_{};
-    std::array<RetryEvidence, 2> retry_{};
+    std::array<RetryEvidence, 3> retry_{}; // Left, Right, Rear.
     uint64_t clear_since_us_{};
-    bool reversed_{};
 };
 } // namespace motion

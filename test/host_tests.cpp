@@ -980,6 +980,7 @@ void continuous_manual_hold() {
 
     // Reopen a previously tried side only on corroborated measured change,
     // never on repeated ticks of one acquisition or on missing data alone.
+    unsigned cycle_failures=0;
     for (unsigned side : {1U,2U}) {
         avoid.cancel();
         unsigned moves=0; Action previous=Action::Neutral;
@@ -1001,15 +1002,75 @@ void continuous_manual_hold() {
         CHECK(poll(at,900,at)==Action::Neutral); at+=interval;
         for (unsigned i=0;i<8;++i,at+=interval) CHECK(poll(at,0,at,false)==Action::Neutral);
         CHECK(moves==1);
-        // Confirm a lower (blocked) reference, then reopen to the original
-        // clearance. Two distinct acquisitions are required in each trend.
-        CHECK(poll(at,400,at)==Action::Neutral); at+=interval;
-        CHECK(poll(at,400,at)==Action::Neutral); at+=interval;
-        CHECK(poll(at,900,at)==Action::Neutral); at+=interval;
+        // Each half-cycle needs distinct acquisitions spanning 100 ms.
+        for (unsigned i=0;i<3;++i,at+=interval) CHECK(poll(at,400,at)==Action::Neutral);
+        for (unsigned i=0;i<2;++i,at+=interval) CHECK(poll(at,900,at)==Action::Neutral);
         CHECK(poll(at,900,at)==intended); at+=interval;
-        const auto until=at+9000000;
-        for (;at<until;at+=interval) poll(at,((at/1000000)%2)?1300:400,at);
+        const auto settled=at+4000000;
+        for (;at<settled;at+=interval) poll(at,900,at);
         CHECK(moves==2 && previous==Action::Neutral && avoid.active());
+        // A third real opening during the SAME physical hold must not be
+        // permanently locked out by the previous retry.
+        for (unsigned cycle=0;cycle<4;++cycle) {
+            const auto expected=2+cycle;
+            // No closure from transient noise, cached timestamps, invalid
+            // samples or a large but still-open change after consumption.
+            for (unsigned i=0;i<20;++i,at+=interval)
+                CHECK(poll(at,i%2?900:400,at)==Action::Neutral);
+            const auto cached=at;
+            for (unsigned i=0;i<4;++i,at+=interval) CHECK(poll(at,400,cached)==Action::Neutral);
+            for (unsigned i=0;i<8;++i,at+=interval) CHECK(poll(at,0,at,false)==Action::Neutral);
+            for (unsigned i=0;i<8;++i,at+=interval) CHECK(poll(at,1400,at)==Action::Neutral);
+            CHECK(moves==expected);
+            // Real closure, then an intermediate hysteresis band and a
+            // cached opening: neither can spend the new cycle.
+            const auto closed_until=at+1000000;
+            for (;at<closed_until;at+=interval) CHECK(poll(at,400,at)==Action::Neutral);
+            for (unsigned i=0;i<8;++i,at+=interval) CHECK(poll(at,649,at)==Action::Neutral);
+            const auto cached_open=at;
+            for (unsigned i=0;i<4;++i,at+=interval) CHECK(poll(at,900,cached_open)==Action::Neutral);
+            CHECK(moves==expected);
+            const auto open_until=at+4000000;
+            for (;at<open_until;at+=interval) poll(at,900,at);
+            cycle_failures += !(moves==expected+1 && previous==Action::Neutral && avoid.active());
+        }
+        std::printf("cycle side=%u moves=%u expected=6\n",side,moves);
+    }
+    CHECK(cycle_failures==0);
+
+    // Rear uses the same repeatable cycle, but only a confirmed near/clear
+    // pair (<=600, >=750 at the default setting), never a relative increase.
+    for (bool initial_missing : {false,true}) {
+        avoid.cancel();
+        unsigned moves=0; Action previous=Action::Neutral;
+        const auto rear_poll = [&](uint64_t now, uint32_t mm, uint64_t stamp, RangeQuality quality) {
+            const UltrasonicRanges r{{{400,now},{400,now},{400,now}}};
+            const UltrasonicRange rear{mm,stamp,quality};
+            CHECK(avoid.renew(now,64));
+            const auto out=avoid.update(now,r,true,now,SearchSensors{rear,now,now-100000,r,rear});
+            if (out!=Action::Neutral && out!=previous) { CHECK(out==Action::Backward); ++moves; }
+            previous=out;
+            return out;
+        };
+        for (at=start;at<start+5000000;at+=interval)
+            rear_poll(at,initial_missing?0:900,at,initial_missing?RangeQuality::NoEcho:RangeQuality::Measured);
+        CHECK(moves==1 && previous==Action::Neutral);
+        for (unsigned cycle=0;cycle<4;++cycle) {
+            for (unsigned i=0;i<20;++i,at+=interval)
+                CHECK(rear_poll(at,i%2?900:600,at,RangeQuality::Measured)==Action::Neutral);
+            for (auto quality : {RangeQuality::NoEcho,RangeQuality::WeakSignal,RangeQuality::Unavailable})
+                for (unsigned i=0;i<8;++i,at+=interval) CHECK(rear_poll(at,0,at,quality)==Action::Neutral);
+            for (unsigned i=0;i<8;++i,at+=interval) CHECK(rear_poll(at,1200,at,RangeQuality::Measured)==Action::Neutral);
+            CHECK(moves==cycle+1);
+            for (unsigned i=0;i<8;++i,at+=interval) CHECK(rear_poll(at,600,at,RangeQuality::Measured)==Action::Neutral);
+            for (unsigned i=0;i<8;++i,at+=interval) CHECK(rear_poll(at,749,at,RangeQuality::Measured)==Action::Neutral);
+            const auto cached=at;
+            for (unsigned i=0;i<4;++i,at+=interval) CHECK(rear_poll(at,900,cached,RangeQuality::Measured)==Action::Neutral);
+            const auto until=at+4000000;
+            for (;at<until;at+=interval) rear_poll(at,900,at,RangeQuality::Measured);
+            CHECK(moves==cycle+2 && previous==Action::Neutral && avoid.active());
+        }
+        std::printf("cycle rear initial_missing=%u moves=%u expected=5\n",unsigned(initial_missing),moves);
     }
 
     // Short front clear/fail-open excursions must not create a new encounter
