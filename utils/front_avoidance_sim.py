@@ -192,6 +192,19 @@ def verified_drive_and_lease(native):
     expired = first_command(long, lambda row: row[1] == "lease_expired")
     assert expired and expired[0] == 700 and expired[3:6] == (0, 0, 0), long
     assert all(row[3:6] == (0, 0, 0) for row in long if row[0] >= expired[0]), long
+    ack_zero=first_command(long,lambda row:row[0]>=expired[0] and row[6:8]==(0,0))
+    assert ack_zero and ack_zero[0]-expired[0]<=5,long
+    _, plain=simulate(native,replace(base,avoid_enabled=False,disconnect_at=500),1100)
+    plain_zero=first_command(plain,lambda row:row[0]>=500 and row[3:6]==(0,0,0))
+    assert plain_zero and plain_zero[0]==950,plain
+    # Hold through spin, reverse and survey with an actual 200 ms reception
+    # gap (last 850, next 1050); all stages retain the same reflex lease.
+    recovery=replace(base,change_at=475,obstructed=(400,900,900),heartbeat_gap=(900,1050))
+    _, phases=simulate(native,recovery,4000)
+    assert {'search_step','search_reverse','search_settle'}<=set(row[1] for row in phases),phases
+    assert not any(row[1]=='lease_expired' for row in phases),phases
+    return dict(reflex_last_receive_ms=450,reflex_zero_ms=expired[0],reflex_ack_zero_ms=ack_zero[0],
+                plain_last_receive_ms=450,plain_zero_ms=plain_zero[0],short_recovery_gap_ms=200)
 
 
 def verified_action_switch(native):
@@ -557,7 +570,7 @@ def verified_missing_during_motion(native):
 def run(output):
     native = Native()
     missing_cases = verified_missing_during_motion(native)
-    verified_drive_and_lease(native)
+    lease_timing=verified_drive_and_lease(native)
     action_switch_sweeps = verified_action_switch(native)
     clearance_results, rear_sweeps, spin_sweeps = verified_clearance(native)
     results = list(clearance_results)
@@ -610,6 +623,7 @@ def run(output):
         "model": "Native FrontAvoidance, UltrasonicSchedule and Control driven by synthetic events",
         "nominal_slot_ms": native.slot_ms, "sweeps": delays,
         "search_cases": len(search_results), "search_release_phases": release_cases,
+        "lease_timing": lease_timing,
         "reverse_startup": reverse_startup,
         "spin_startup": spin_startup,
         "missing_during_motion_cases": missing_cases,
@@ -620,6 +634,7 @@ def run(output):
     }
     (output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"scenarios_passed": len(results), "search_cases": len(search_results),
+                      "lease_timing": lease_timing,
                       "reverse_startup_cases": len(reverse_results), "reverse_startup": reverse_startup,
                       "spin_startup_cases": len(spin_results), "spin_startup": spin_startup,
                       "search_release_phases": release_cases, "sweeps": delays,

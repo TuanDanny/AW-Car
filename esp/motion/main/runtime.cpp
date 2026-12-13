@@ -69,17 +69,29 @@ void Runtime::mode(simple::Mode mode) {
 void Runtime::disconnect() {
     portENTER_CRITICAL(&mux_);pending_.disconnected=true;portEXIT_CRITICAL(&mux_);wake();
 }
-void Runtime::drive(simple::Action action,uint8_t speed,uint32_t probe_token,uint32_t generation,bool avoid) {
+void Runtime::drive(simple::Action action,uint8_t speed,uint32_t probe_token,uint32_t generation,bool avoid,
+                    uint64_t received_us,uint32_t hold_seq,uint32_t client_ms) {
     portENTER_CRITICAL(&mux_);
+    if (!received_us) received_us=us();
     if(action==simple::Action::Neutral || !speed) {
-        pending_.neutral=true;pending_.source=Source::None;pending_.command_us=us();
+        pending_.neutral=true;pending_.source=Source::None;pending_.command_us=received_us;
+        pending_.hold={};
         portEXIT_CRITICAL(&mux_);wake();return;
     }
     const bool retain=!probe_token && pending_.probe_token && pending_.source==Source::Manual &&
         pending_.action==action && pending_.speed==speed && pending_.avoid==avoid && pending_.drive_generation==generation;
     // Heartbeat freshness and latency-probe origin are different clocks in
     // the mailbox: retaining a probe must never retain an old lease timestamp.
-    pending_.command_us=us();
+    if (pending_.source!=Source::Manual || pending_.drive_generation!=generation || pending_.avoid!=avoid)
+        pending_.hold={};
+    pending_.hold.append(received_us);
+    pending_.hold_seq=hold_seq;
+    pending_.command_us=received_us;
+    ++snapshot_.hold.received;
+    snapshot_.hold.rx_us=received_us;
+    snapshot_.hold.seq=hold_seq;
+    snapshot_.hold.client_ms=client_ms;
+    snapshot_.hold.generation=generation;
     if(!retain) { pending_.probe_token=probe_token;pending_.probe_us=pending_.command_us; }
     pending_.source=Source::Manual;pending_.action=action;pending_.speed=speed;
     pending_.avoid=avoid;pending_.drive_generation=generation;
@@ -134,7 +146,13 @@ void Runtime::accept(const simple::Frame& f) {
     if(simple::parse_brain_state(f,brain)) {
         portENTER_CRITICAL(&mux_);pending_.brain=true;pending_.brain_state=brain;pending_.brain_at=us()/1000;portEXIT_CRITICAL(&mux_);wake();
     } else if(simple::parse_ai_move(f,ai)) {
-        portENTER_CRITICAL(&mux_);pending_.source=Source::Ai;pending_.ai=ai;pending_.command_us=us();portEXIT_CRITICAL(&mux_);wake();
+        portENTER_CRITICAL(&mux_);
+        // A command that cannot own the current mode must not overwrite a
+        // queued Manual heartbeat. Control still validates AI again on consume.
+        if (snapshot_.car.mode==simple::Mode::Ai && ai.generation==snapshot_.car.generation) {
+            pending_.source=Source::Ai;pending_.ai=ai;pending_.command_us=us();pending_.hold={};
+        } else ++snapshot_.rejected;
+        portEXIT_CRITICAL(&mux_);wake();
     } else if(f.type==simple::Type::Stop && f.size==0) stop();
     else { portENTER_CRITICAL(&mux_);++snapshot_.uart_errors;portEXIT_CRITICAL(&mux_); }
 }
@@ -150,11 +168,15 @@ void Runtime::control_loop() {
     bool avoidance_zero_ack = false;
     uint64_t last_spi_ack_us = 0;
     uint64_t last_spi_end_us = 0;
+    uint32_t consumed_hold_seq=0, consumed_hold_generation=0;
     for(;;) {
         ulTaskNotifyTake(pdTRUE,pdMS_TO_TICKS(5));
-        const uint64_t now=us()/1000;
+        portENTER_CRITICAL(&mux_);const auto inputs=pending_;pending_=Pending{};
+        const uint64_t lease_now=us();portEXIT_CRITICAL(&mux_);
+        const uint64_t now=lease_now/1000;
         control_at_=uint32_t(now);
-        portENTER_CRITICAL(&mux_);const auto inputs=pending_;pending_=Pending{};portEXIT_CRITICAL(&mux_);
+        const auto previous_phase=avoidance.phase();
+        const auto previous_hold_us=avoidance.last_input_us();
         const bool requested=maintenance_requested_.load();
         const bool transition=core_.maintaining()!=requested;
         if(transition) {
@@ -166,7 +188,7 @@ void Runtime::control_loop() {
         if (change_clearance) clearance_mm = inputs.clearance_mm;
         if (requested || transition || inputs.stop || inputs.neutral || inputs.mode || inputs.disconnected || change_clearance)
             avoidance.cancel();
-        bool rejected=false;
+        bool rejected=false, renew_attempted=false;
         if(requested || transition) rejected=inputs.source!=Source::None || inputs.mode;
         else if(inputs.stop || change_clearance) core_.stop(inputs.stop ? inputs.stop_reason : simple::Reason::Stop);
         else {
@@ -180,14 +202,16 @@ void Runtime::control_loop() {
                 rejected = inputs.disconnected || inputs.mode ||
                     (inputs.drive_generation && inputs.drive_generation != before.generation);
                 if (!rejected && inputs.avoid) {
-                    rejected = !have_tx || !core_.fpga_connected(now) || before.mode != simple::Mode::Manual ||
-                        !avoidance.renew(inputs.command_us, inputs.speed, inputs.action);
+                    renew_attempted = have_tx && core_.fpga_connected(now) && before.mode == simple::Mode::Manual;
+                    rejected = !renew_attempted || !avoidance.renew(inputs.hold, inputs.speed, inputs.action);
                     if (rejected) core_.manual(simple::Action::Neutral,0,now);
                 } else if (!rejected) {
                     avoidance.cancel();
                     rejected = !core_.manual(inputs.action,inputs.speed,now);
                 }
                 if(!rejected) {
+                    consumed_hold_seq=inputs.hold_seq;
+                    consumed_hold_generation=inputs.drive_generation;
                     const bool changed=before.action!=inputs.action || before.speed!=inputs.speed;
                     if(changed || inputs.probe_token) armed_probe=inputs.probe_token;
                     if(changed) intent_us=inputs.command_us;
@@ -224,7 +248,7 @@ void Runtime::control_loop() {
                 }
                 const auto& rear = search.rear_observation;
                 search.rear = guard_sample(rear.mm, int64_t(rear.at_us), rear.mm != 0, clearance_mm, sensor_now);
-                const auto action = avoidance.update(sensor_now, ranges, avoidance_zero_ack, last_spi_ack_us, search, clearance_mm);
+                const auto action = avoidance.update(sensor_now, ranges, avoidance_zero_ack, last_spi_ack_us, search, clearance_mm, lease_now);
                 core_.manual(action, avoidance.duty(), now, avoidance.boost_allowed());
             }
         }
@@ -235,6 +259,7 @@ void Runtime::control_loop() {
         const auto state=core_.state();
         const bool enable=core_.driver_enabled();
         ESP_ERROR_CHECK(gpio_set_level(kDriver,enable?1:0));
+        const auto output_us=us();
         const auto tx=simple::encode_spi_command({++seq,state.left,state.right});simple::SpiBytes rx{};
         spi_transaction_t transaction{};transaction.length=256;transaction.rxlength=256;
         transaction.tx_buffer=tx.data();transaction.rx_buffer=rx.data();
@@ -274,6 +299,34 @@ void Runtime::control_loop() {
         snapshot_.front_avoidance = avoidance.phase();
         snapshot_.clearance_mm = clearance_mm;
         snapshot_.blocked_ranges = avoidance.blocked_ranges();
+        auto& hold=snapshot_.hold;
+        if (inputs.source==Source::Manual && inputs.hold.count) {
+            ++hold.consumed;
+            hold.coalesced+=inputs.hold.count-1;
+            hold.max_batch=std::max(hold.max_batch,inputs.hold.count);
+            hold.last_batch=inputs.hold.count;
+            hold.consume_seq=inputs.hold_seq;
+            hold.consume_us=lease_now;
+            hold.consume_rx_us=inputs.hold.last_us;
+            hold.queue_us=lease_now>=inputs.hold.last_us ? lease_now-inputs.hold.last_us : 0;
+            const auto oldest_age=lease_now>=inputs.hold.first_us ? lease_now-inputs.hold.first_us : 0;
+            hold.max_queue_us=std::max(hold.max_queue_us,oldest_age);
+        }
+        if (previous_phase!=FrontAvoidance::Phase::LeaseExpired && avoidance.phase()==FrontAvoidance::Phase::LeaseExpired) {
+            ++hold.expiry_count;
+            hold.expiry_phase=previous_phase;
+            hold.expiry_reason=avoidance.lease_failure();
+            hold.expiry_previous_us=previous_hold_us;
+            hold.expiry_first_us=renew_attempted ? inputs.hold.first_us : 0;
+            hold.expiry_last_us=renew_attempted && inputs.hold.count ? inputs.hold.last_us : previous_hold_us;
+            const auto boundary_gap=renew_attempted && previous_hold_us && inputs.hold.first_us>=previous_hold_us
+                ? inputs.hold.first_us-previous_hold_us : 0;
+            hold.expiry_gap_us=renew_attempted ? std::max(inputs.hold.max_gap_us,boundary_gap) : 0;
+            hold.expiry_seq=renew_attempted ? inputs.hold_seq : consumed_hold_seq;
+            hold.expiry_generation=renew_attempted ? inputs.drive_generation : consumed_hold_generation;
+            hold.expiry_at_us=lease_now;
+            hold.expiry_zero_us=!enable && !state.left && !state.right ? output_us : 0;
+        }
         snapshot_.brain_connected=core_.brain_connected(now);
         if(!have_tx) ++snapshot_.spi_startup;
         else if(valid) {

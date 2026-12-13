@@ -83,6 +83,14 @@ def run(url, output):
             assert s['max_drive_gap_us']<250000 and not s['collision_seen'],s
             release('w')
             save('long_hold_6s')
+            reset(avoid=False,throttle=1)
+            press('w')
+            wait(lambda:state()['action']=='forward' and state()['pwm'][0]>0,'plain Manual long hold begins')
+            page.wait_for_timeout(6000)
+            s=state()
+            assert s['action']=='forward' and s['pwm'][0]>0 and not seen('lease_expired'),s
+            release('w')
+            save('long_hold_manual_off_6s')
             reset(ASYMMETRIC)
             s=state()
             assert s['sensors'][1]>s['sensors'][2]>500 and s['sensors'][0]<=500,s
@@ -252,6 +260,10 @@ def run(url, output):
             settings(faults={'hold':True})
             wait(lambda:seen('lease_expired'),'lease expiry recorded')
             wait(stopped,'lease expiry cuts duty')
+            expired=next(r for r in rows() if r['phase']=='lease_expired')
+            lease_cut_us=max(1000,int(expired['elapsed_ms'])*1000)-int(expired['receive_us'])
+            assert 250000<=lease_cut_us<=300000 and all(int(expired[k])==0 for k in ('left','right','driver')),expired
+            print('SIM last receive to zero command/driver:',lease_cut_us,'us',flush=True)
             s=state()
             assert s['spi_errors']==errors and s['dropped_holds']>0,s
             settings(faults={'hold':False})

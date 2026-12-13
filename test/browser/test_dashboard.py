@@ -870,6 +870,29 @@ class DashboardTests(unittest.TestCase):
         self.pointer_down();self.wait(lambda:self.sim_state()['left']>0)
         self.page.mouse.up();self.wait_zero()
 
+    def test_53_hold_timer_gap_is_not_replayed(self):
+        for avoid, pause in ((True, 300), (False, 550)):
+            toggle=self.page.locator('#avoidance-toggle')
+            if (toggle.get_attribute('aria-pressed')=='true') != avoid:
+                toggle.click()
+            self.pointer_down()
+            self.wait(lambda:self.sim_state()['left']>0)
+            # A transient event-loop stall still within the actual lease.
+            self.page.evaluate("() => { const until=performance.now()+100; while(performance.now()<until) {} }")
+            self.page.wait_for_timeout(100)
+            self.assertTrue(self.page.locator('#forward').evaluate("e=>e.classList.contains('is-held')"))
+            self.page.evaluate("ms => { const until=performance.now()+ms; while(performance.now()<until) {} }",pause)
+            self.wait(lambda:not self.page.locator('#forward').evaluate("e=>e.classList.contains('is-held')"))
+            trace=self.page.evaluate('window.awcarHoldDiagnostics()')
+            self.assertEqual(trace['lastEnd']['reason'],'send_gap',trace)
+            self.assertTrue(any(e['event']=='send' and e['seq']>0 for e in trace['events']),trace)
+            marker=len(self.probe.sent)
+            self.page.wait_for_timeout(300)
+            self.assertFalse(self.probe.commands('drive',marker),'Delayed timer must not replay')
+            self.wait_zero();self.page.mouse.up()
+            self.pointer_down();self.wait(lambda:self.sim_state()['left']>0)
+            self.page.mouse.up();self.wait_zero()
+
     def test_21_touch_hold_through_status_updates(self):
         self.page.set_viewport_size({'width':390,'height':844})
         self.page.locator('#forward').scroll_into_view_if_needed()

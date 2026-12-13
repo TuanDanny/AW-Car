@@ -9,6 +9,16 @@
 #include "driver/spi_master.h"
 
 namespace motion {
+struct HoldDiagnostics {
+    uint32_t received{}, consumed{}, coalesced{}, max_batch{};
+    uint32_t seq{}, client_ms{}, generation{};
+    uint32_t consume_seq{}, last_batch{};
+    uint64_t rx_us{}, consume_us{}, consume_rx_us{}, queue_us{}, max_queue_us{};
+    uint32_t expiry_count{}, expiry_seq{}, expiry_generation{};
+    FrontAvoidance::Phase expiry_phase{};
+    FrontAvoidance::LeaseFailure expiry_reason{};
+    uint64_t expiry_previous_us{}, expiry_first_us{}, expiry_last_us{}, expiry_gap_us{}, expiry_at_us{}, expiry_zero_us{};
+};
 struct Snapshot {
     simple::MotionState car{};
     simple::BrainState brain{};
@@ -27,6 +37,7 @@ struct Snapshot {
     uint32_t uart_rx{},uart_errors{},uart_tx_errors{},spi_ok{},spi_errors{},rejected{};
     uint32_t spi_io_errors{},spi_frame_errors{},spi_ack_errors{},spi_startup{};
     uint32_t latency_count{},latency_max_us{};
+    HoldDiagnostics hold{};
     std::array<uint32_t,256> latency_us{};
 };
 class Runtime {
@@ -37,7 +48,8 @@ public:
     void stop(simple::Reason reason=simple::Reason::Stop);
     void mode(simple::Mode mode);
     void disconnect();
-    void drive(simple::Action action,uint8_t speed,uint32_t probe_token=0,uint32_t generation=0,bool avoid=false);
+    void drive(simple::Action action,uint8_t speed,uint32_t probe_token=0,uint32_t generation=0,bool avoid=false,
+               uint64_t received_us=0,uint32_t hold_seq=0,uint32_t client_ms=0);
     void set_clearance(uint16_t mm);
     void sensor_updated() { if (avoidance_receives_samples_.load(std::memory_order_relaxed)) wake(); }
     bool listen(bool enabled);
@@ -61,6 +73,8 @@ private:
         simple::BrainState brain_state{};
         uint64_t brain_at{},command_us{},probe_us{},stop_us{};
         uint32_t probe_token{},drive_generation{};
+        HoldBatch hold{};
+        uint32_t hold_seq{};
     };
     void accept(const simple::Frame& frame);
     void control_loop();
@@ -85,6 +99,7 @@ void start_web();
 void notify_web_probe();
 struct WebDiagnostics {
     uint32_t opened, closed, status_requests, status_replies, send_errors, recv_errors;
+    uint32_t send_max_us;
 };
 WebDiagnostics web_diagnostics();
 } // namespace motion

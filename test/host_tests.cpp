@@ -265,6 +265,61 @@ void front_avoidance() {
     CHECK(!avoid.renew(2450000, 64, Action::Backward));
     avoid.cancel();
     CHECK(avoid.renew(2460000, 64, Action::Backward)); // explicit release permits a new hold
+    // Reproduce the old mailbox loss of continuity: actual receives every
+    // 50 ms, but only the final timestamp is passed to the scalar renew.
+    avoid.cancel();
+    CHECK(avoid.renew(100000, 64));
+    CHECK(!avoid.renew(350000, 64));
+    CHECK(avoid.phase() == FrontAvoidance::Phase::LeaseExpired);
+    // The identical arrival sequence must survive coalescing, even though
+    // the overall span is >= lease. Only actual gaps and final age matter.
+    avoid.cancel();
+    CHECK(avoid.renew(100000, 64));
+    motion::HoldBatch batch;
+    for (uint64_t t=150000;t<=350000;t+=50000) batch.append(t);
+    CHECK(batch.count==5 && batch.first_us==150000 && batch.last_us==350000 && batch.max_gap_us==50000);
+    CHECK(avoid.renew(batch,64));
+    CHECK(avoid.last_input_us()==350000 && avoid.active());
+    CHECK(avoid.update(350001,{range(900,350),{},{}},false,350000)==Action::Forward);
+    // Late observation after the snapshot must neither drive on stale input
+    // nor latch before a queued heartbeat has had a chance to be consumed.
+    CHECK(avoid.update(600000,{range(900,600),{},{}},false,600000,{},motion::kDefaultClearanceMm,599999)==Action::Neutral);
+    CHECK(avoid.active());
+    CHECK(avoid.update(600000,{range(900,600),{},{}},false,600000)==Action::Neutral);
+    CHECK(avoid.lease_failure()==FrontAvoidance::LeaseFailure::ReceiveAge);
+    CHECK(!avoid.renew(600001,64));
+    avoid.cancel();
+    CHECK(avoid.renew(100000,64));
+    batch={};batch.append(349999);batch.append(400000);
+    CHECK(avoid.renew(batch,64)); // 249999 us: tolerated
+    batch={};batch.append(650000);batch.append(700000);
+    CHECK(!avoid.renew(batch,64)); // boundary gap exactly 250000 us
+    CHECK(avoid.lease_failure()==FrontAvoidance::LeaseFailure::ReceiveGap);
+    avoid.cancel();
+    CHECK(avoid.renew(100000,64));
+    batch={};batch.append(150000);batch.append(400000);batch.append(450000);
+    CHECK(!avoid.renew(batch,64)); // real gap within coalesced batch
+    CHECK(avoid.lease_failure()==FrontAvoidance::LeaseFailure::ReceiveGap);
+    avoid.cancel();
+    CHECK(avoid.renew(100000,64));
+    batch={};batch.append(150000);batch.append(140000);
+    CHECK(!avoid.renew(batch,64));
+    CHECK(avoid.lease_failure()==FrontAvoidance::LeaseFailure::InvalidTimestamp);
+    avoid.cancel();
+    CHECK(avoid.renew(100000,64));
+    CHECK(!avoid.renew(99999,64));
+    CHECK(avoid.lease_failure()==FrontAvoidance::LeaseFailure::InvalidTimestamp);
+    avoid.cancel();
+    CHECK(avoid.renew(100000,64));
+    CHECK(avoid.update(99999,{},false,99999)==Action::Neutral);
+    CHECK(avoid.lease_failure()==FrontAvoidance::LeaseFailure::InvalidTimestamp);
+    // Continuous receives are not permission to ignore independent SPI loss.
+    avoid.cancel();
+    CHECK(avoid.renew(100000,64));
+    batch={};for(uint64_t t=150000;t<=350000;t+=50000) batch.append(t);
+    CHECK(avoid.renew(batch,64));
+    CHECK(avoid.update(350000,{range(900,350),{},{}},false,100000)==Action::Neutral);
+    CHECK(avoid.phase()==FrontAvoidance::Phase::AckLost);
 }
 
 void search_requires_fresh_acquisition() {

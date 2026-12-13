@@ -32,6 +32,10 @@ class Lab(simulator.Native):
         dll.avoid_control.restype = ct.c_void_p
         dll.avoid_cancel.argtypes = [ct.c_void_p]
         dll.avoid_cancel.restype = None
+        dll.avoid_queue_hold.argtypes = [ct.c_void_p,ct.c_uint64]
+        dll.avoid_queue_hold.restype = None
+        dll.avoid_clear_hold_batch.argtypes = [ct.c_void_p]
+        dll.avoid_clear_hold_batch.restype = None
         dll.avoid_reset_schedule.argtypes = [ct.c_void_p]
         dll.avoid_reset_schedule.restype = None
         dll.avoid_step_quality.argtypes = dll.avoid_step.argtypes + [ct.POINTER(ct.c_uint8), ct.c_uint64]
@@ -164,6 +168,12 @@ class Lab(simulator.Native):
             if self.last_drive_us:
                 self.max_drive_gap_us = max(self.max_drive_gap_us, self.received_us-self.last_drive_us)
             self.last_drive_us = self.received_us
+            if self.last_input <= 0 or self.avoid != obj.get('avoid', False):
+                self.reflex.dll.avoid_clear_hold_batch(self.fixture)
+            if speed > 0:
+                self.reflex.dll.avoid_queue_hold(self.fixture,self.received_us)
+            else:
+                self.reflex.dll.avoid_clear_hold_batch(self.fixture)
             self.intent = action
             self.avoid = obj.get('avoid', False)
             self.last_input = speed
@@ -179,6 +189,7 @@ class Lab(simulator.Native):
                 self.intent = None
                 self.last_input = -1
                 self.last_drive_us = 0
+                self.reflex.dll.avoid_clear_hold_batch(self.fixture)
             # C++ fixture consumes the changed setting and performs one STOP.
             return {'t':'result','ok':True,'reason':'clearance_received'}
         if obj.get('t') == 'neutral':

@@ -419,6 +419,17 @@
       let lastStatusAt = 0, staleEpisode = false, awaitingMode = null;
       let reconnectTimer = null, reconnectDelay = 500, allowReconnect = true;
       let held = null, heldTimer = null, avoidanceEnabled = false, avoidanceStopNote = "";
+      // Bounded, local-only trace: no credentials, addresses or raw frames.
+      let holdSequence = 0, lastHoldEnd = null;
+      const holdTrace = [];
+      function traceHold(event, extra = {}) {
+        const entry = { event, ms: Math.round(performance.now()), generation: status?.generation ?? 0, seq: holdSequence, ...extra };
+        if (holdTrace.length === 256) holdTrace.shift();
+        holdTrace.push(entry);
+        if (event === 'end') lastHoldEnd = entry;
+      }
+      window.awcarHoldDiagnostics = () => ({ events: holdTrace.map(e => ({...e})),
+        lastEnd: lastHoldEnd && {...lastHoldEnd}, motion: status?.hold_diag ?? null });
       const activeInputs = new Map();
       const keysDown = new Set();
       // Remember physically held direction keys across a same-tab navigation.
@@ -543,8 +554,9 @@
       function editable(target) {
         return target instanceof Element && Boolean(target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'));
       }
-      function clearHeld(neutral = false) {
+      function clearHeld(neutral = false, reason = 'ui_change') {
         const hadHeld = held !== null;
+        if (hadHeld) traceHold('end', { reason, neutral, lastSendMs: held.lastSentAt });
         activeInputs.forEach(input => input.element.classList.remove('is-held'));
         activeInputs.clear();
         held = null;
@@ -562,30 +574,39 @@
         clearTimeout(heldTimer);
         heldTimer = null;
         if (!held) return;
-        if (!canDrive()) { clearHeld(true); return; }
+        if (!canDrive()) { clearHeld(true, 'not_ready'); return; }
         const now = performance.now();
+        // A throttled/frozen browser must not replay the old physical hold
+        // when its timer finally runs. No catch-up burst or deadline extension.
+        if (held.lastSentAt !== null && now - held.lastSentAt >= (avoidanceEnabled ? 250 : 500)) {
+          clearHeld(true, 'send_gap'); notify('Nhịp giữ bị gián đoạn. Đã dừng; nhấn lại để chạy.', true); return;
+        }
         // Skip brief backpressure without queuing MOVE or losing the held input.
         // A long gap still cancels the hold; draining later must not revive it.
         const busy = socket.bufferedAmount !== 0;
         if (busy && held.blockedAt === null) held.blockedAt = now;
         if (held.blockedAt !== null && now - held.blockedAt >= 150) {
-          clearHeld(true); notify('Đường gửi lệnh bị chậm. Đã hủy giữ; nhấn lại để chạy.', true); return;
+          clearHeld(true, 'backpressure'); notify('Đường gửi lệnh bị chậm. Đã hủy giữ; nhấn lại để chạy.', true); return;
         }
         if (busy) {
+          traceHold('skip_busy', { buffered: socket.bufferedAmount });
           heldTimer = setTimeout(sendHeld, held.sent ? 50 : 8);
           return;
         }
         held.blockedAt = null;
-        const command = { t: 'drive', action: held.action, speed: manualDutyPercent() };
+        const command = { t: 'drive', action: held.action, speed: manualDutyPercent(), hold_seq: ++holdSequence,
+          hold_ms: Math.floor(now) % 2147483647 };
         if (Number.isInteger(status?.clearance_cm)) {
           command.avoid = avoidanceEnabled;
           command.generation = status.generation;
         }
         if (!send(command)) {
-          clearHeld(false);
+          clearHeld(false, 'send_failed');
           return;
         }
         held.sent = true;
+        traceHold('send', { gapMs: held.lastSentAt === null ? null : Math.round(now - held.lastSentAt), action: held.action });
+        held.lastSentAt = now;
         heldTimer = setTimeout(sendHeld, 50);
       }
       function press(owner, action, element) {
@@ -611,17 +632,17 @@
         const legacyAvoidance = !Number.isInteger(status?.clearance_cm) && avoidanceEnabled;
         const drivingAction = legacyAvoidance && (combined === 'forward' || combined.startsWith('forward_')) ? 'avoid_front' : combined;
         if (probe && probe.action !== drivingAction) cancelProbe();
-        held = { action: drivingAction, blockedAt: held?.blockedAt ?? null, sent: false };
+        held = { action: drivingAction, blockedAt: held?.blockedAt ?? null, sent: false, lastSentAt: held?.lastSentAt ?? null };
         sendHeld();
       }
-      function release(owner) {
+      function release(owner, reason = 'release') {
         const released = activeInputs.get(owner);
         if (!released) return;
         activeInputs.delete(owner);
         if (![...activeInputs.values()].some(input => input.element === released.element)) released.element.classList.remove('is-held');
         // Releasing a pedal stops the car; it must not turn in place unexpectedly.
         if (released.action === 'forward' || released.action === 'backward' || activeInputs.size === 0) {
-          clearHeld(true); return;
+          clearHeld(true, reason); return;
         }
         const next = [...activeInputs.entries()][0];
         activeInputs.delete(next[0]);
@@ -629,7 +650,7 @@
       }
       function toggleAvoidance() {
         if (!canDrive() || !status?.front_avoidance) return;
-        clearHeld(true);
+        clearHeld(true, 'avoidance_toggle');
         if (probe) cancelProbe();
         avoidanceEnabled = !avoidanceEnabled;
         avoidanceStopNote = "";
@@ -637,7 +658,7 @@
       }
       function openSettings() {
         if (!manualReady() || !Number.isInteger(status?.clearance_cm)) return;
-        clearHeld(true);
+        clearHeld(true, 'settings');
         if (probe) cancelProbe();
         $('clearance-select').value = String(status.clearance_cm);
         setText('settings-state', '');
@@ -725,14 +746,14 @@
         setAttr('telemetry', 'data-fresh', fresh);
       }
       function stop() {
-        clearHeld(false);
+        clearHeld(false, 'stop');
         awaitingMode = 'manual';
         const sent = send({ t: 'stop' });
         notify(sent ? 'Đã gửi STOP. Chờ phản hồi Motion.' : 'Chưa gửi được STOP: WebSocket đang ngắt.', !sent);
         controls();
       }
       function mode(modeName) {
-        clearHeld(true);
+        clearHeld(true, 'mode');
         awaitingMode = modeName;
         if (!send({ t: 'mode', mode: modeName })) { awaitingMode = null; notify('Chưa gửi được yêu cầu đổi chế độ.', true); }
         controls();
@@ -840,14 +861,14 @@
       }
       function onStatus(data) {
         if (data.mode !== 'manual' && data.mode !== 'ai') return;
-        if (received && (data.maintenance || data.mode !== status.mode || data.generation !== status.generation)) clearHeld(false);
+        if (received && (data.maintenance || data.mode !== status.mode || data.generation !== status.generation)) clearHeld(false, 'mode_or_generation');
         if (data.mode !== 'manual' || data.maintenance || !data.front_avoidance) {
           avoidanceEnabled = false;
           avoidanceStopNote = "";
         }
         if (held && avoidanceEnabled &&
             (data.front_avoidance === 'lease_expired' || data.front_avoidance === 'ack_lost')) {
-          clearHeld(true);
+          clearHeld(true, data.front_avoidance);
           avoidanceStopNote = data.front_avoidance === 'ack_lost' ? 'Mất ACK · nhấn lại' : 'Lệnh giữ quá hạn · nhấn lại';
           notify(data.front_avoidance === 'ack_lost' ? 'FPGA mất phản hồi. Đã dừng lượt né.' : 'Lệnh giữ đã quá hạn. Đã dừng lượt né.', true);
         }
@@ -877,7 +898,7 @@
         avoidanceEnabled = false;
         if (probe) cancelProbe();
         // One neutral per stale episode, only in Manual. Motion owns the 500 ms deadline.
-        clearHeld(false);
+        clearHeld(false, 'status_stale');
         if (received && status?.mode === 'manual') send({ t: 'neutral' });
         fresh = false;
         unknownLinks();
@@ -911,7 +932,7 @@
       }
       function connect() {
         if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) return;
-        clearHeld(false); suspendKeys(); received = false; fresh = false; awaitingMode = null; staleEpisode = false;
+        clearHeld(false, 'reconnect'); suspendKeys(); received = false; fresh = false; awaitingMode = null; staleEpisode = false;
         avoidanceEnabled = false;
         unknownLinks();
         chip('connection', 'Đang kết nối', 'warn');
@@ -941,7 +962,7 @@
           else if (data.t === 'result') {
             if (data.ok === false) {
               if (settingsPending !== null) finishSetting('Motion từ chối cài đặt.');
-              clearHeld(false); awaitingMode = null; controls();
+              clearHeld(false, 'server_reject'); awaitingMode = null; controls();
               notify('Motion từ chối yêu cầu. Kiểm tra kết nối và trạng thái.', true);
             } else if (data.reason !== 'received') notify('Motion đã nhận yêu cầu. Xem trạng thái phản hồi.');
             // No raw result echo: a server error must not disclose Wi-Fi credentials.
@@ -950,7 +971,7 @@
         ws.addEventListener('close', (event) => {
           if (socket !== ws) return;
           if (probe) cancelProbe();
-          clearHeld(false); suspendKeys(); fresh = false; awaitingMode = null;
+          clearHeld(false, 'socket_close'); suspendKeys(); fresh = false; awaitingMode = null;
           if (settingsPending !== null) finishSetting('Đã mất kết nối Motion.');
           avoidanceEnabled = false;
           unknownLinks();
@@ -971,7 +992,7 @@
         });
         ws.addEventListener('error', () => {
           if (socket !== ws) return;
-          clearHeld(false); fresh = false; avoidanceEnabled = false; controls();
+          clearHeld(false, 'socket_error'); fresh = false; avoidanceEnabled = false; controls();
         });
       }
 
@@ -984,14 +1005,14 @@
           startProbe(event, button.dataset.action);
           press('pointer:' + event.pointerId, button.dataset.action, button);
         });
-        button.addEventListener('lostpointercapture', (event) => release('pointer:' + event.pointerId));
+        button.addEventListener('lostpointercapture', (event) => release('pointer:' + event.pointerId, 'lost_capture'));
         button.addEventListener('contextmenu', (event) => event.preventDefault());
         button.addEventListener('click', (event) => event.preventDefault());
       });
-      window.addEventListener('pointerup', (event) => release('pointer:' + event.pointerId));
+      window.addEventListener('pointerup', (event) => release('pointer:' + event.pointerId, 'pointerup'));
       window.addEventListener('pointercancel', (event) => {
         if (!activeInputs.has('pointer:' + event.pointerId)) return;
-        clearHeld(true);
+        clearHeld(true, 'pointercancel');
         if (probe) cancelProbe();
       });
       $('primitives').addEventListener('toggle', () => {
@@ -1013,20 +1034,20 @@
       window.addEventListener('keyup', (event) => {
         if (!keyActions[event.code]) return;
         keysDown.delete(event.code); inheritedKeys.delete(event.code); saveHeldKeys();
-        release('key:' + event.code);
+        release('key:' + event.code, 'keyup');
       });
-      window.addEventListener('blur', () => { clearHeld(true); suspendKeys(); if (probe) cancelProbe(); });
+      window.addEventListener('blur', () => { clearHeld(true, 'blur'); suspendKeys(); if (probe) cancelProbe(); });
       document.addEventListener('visibilitychange', () => {
-        if (document.hidden) { clearHeld(true); suspendKeys(); if (probe) cancelProbe(); }
+        if (document.hidden) { clearHeld(true, 'hidden'); suspendKeys(); if (probe) cancelProbe(); }
         else if (!fresh && !open()) scheduleReconnect(reconnectDelay);
       });
       document.addEventListener('focusin', (event) => {
-        if (editable(event.target) && event.target !== $('cockpit-speed')) clearHeld(true);
+        if (editable(event.target) && event.target !== $('cockpit-speed')) clearHeld(true, 'editable_focus');
       });
       window.addEventListener('pagehide', () => {
         allowReconnect = false;
         clearTimeout(reconnectTimer); reconnectTimer = null;
-        clearHeld(true); suspendKeys();
+        clearHeld(true, 'pagehide'); suspendKeys();
         if (open()) socket.close(1000, 'page_exit');
       });
       window.addEventListener('pageshow', (event) => {

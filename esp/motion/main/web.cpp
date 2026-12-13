@@ -27,11 +27,15 @@ int64_t next_sensor_report_us{};
 std::atomic<TaskHandle_t> probe_task{};
 uint32_t armed_web_probe{},armed_web_generation{};
 std::atomic<uint32_t> opened{},closed{},send_errors{},recv_errors{},status_requests{},status_replies{};
+std::atomic<uint32_t> send_max_us{};
 using Json=std::unique_ptr<cJSON,decltype(&cJSON_Delete)>;
 esp_err_t send_text(httpd_req_t* request,const char* text) {
     httpd_ws_frame_t frame{};frame.type=HTTPD_WS_TYPE_TEXT;
     frame.payload=reinterpret_cast<uint8_t*>(const_cast<char*>(text));frame.len=std::strlen(text);
+    const auto started=esp_timer_get_time();
     const auto result=httpd_ws_send_frame(request,&frame);
+    const auto elapsed=uint32_t(std::min<int64_t>(esp_timer_get_time()-started,UINT32_MAX));
+    if (elapsed>send_max_us.load()) send_max_us.store(elapsed);
     if(result!=ESP_OK) { ++send_errors;ESP_LOGW("simple_web","send_failed fd=%d err=%s",httpd_req_to_sockfd(request),esp_err_to_name(result)); }
     return result;
 }
@@ -95,6 +99,35 @@ esp_err_t status(httpd_req_t* request) {
     cJSON_AddNumberToObject(d,"uptime_ms",double(esp_timer_get_time()/1000));
     cJSON_AddNumberToObject(d,"ws_opened",opened.load());cJSON_AddNumberToObject(d,"ws_closed",closed.load());
     cJSON_AddNumberToObject(d,"ws_send_errors",send_errors.load());cJSON_AddNumberToObject(d,"ws_receive_errors",recv_errors.load());
+    cJSON_AddNumberToObject(d,"ws_send_max_us",send_max_us.load());
+    const auto& h=s.hold;
+    auto* hold=cJSON_AddObjectToObject(r,"hold_diag");
+    cJSON_AddNumberToObject(hold,"rx",h.received);
+    cJSON_AddNumberToObject(hold,"batches",h.consumed);
+    cJSON_AddNumberToObject(hold,"coalesced",h.coalesced);
+    cJSON_AddNumberToObject(hold,"max_batch",h.max_batch);
+    cJSON_AddNumberToObject(hold,"seq",h.seq);
+    cJSON_AddNumberToObject(hold,"client_ms",h.client_ms);
+    cJSON_AddNumberToObject(hold,"generation",h.generation);
+    cJSON_AddNumberToObject(hold,"rx_us",double(h.rx_us));
+    cJSON_AddNumberToObject(hold,"consume_seq",h.consume_seq);
+    cJSON_AddNumberToObject(hold,"last_batch",h.last_batch);
+    cJSON_AddNumberToObject(hold,"consume_rx_us",double(h.consume_rx_us));
+    cJSON_AddNumberToObject(hold,"consume_us",double(h.consume_us));
+    cJSON_AddNumberToObject(hold,"queue_us",double(h.queue_us));
+    cJSON_AddNumberToObject(hold,"max_queue_us",double(h.max_queue_us));
+    cJSON_AddNumberToObject(hold,"expired",h.expiry_count);
+    auto* expiry=cJSON_AddObjectToObject(hold,"expiry");
+    cJSON_AddNumberToObject(expiry,"seq",h.expiry_seq);
+    cJSON_AddNumberToObject(expiry,"generation",h.expiry_generation);
+    cJSON_AddStringToObject(expiry,"phase",FrontAvoidance::phase_name(h.expiry_phase));
+    cJSON_AddNumberToObject(expiry,"reason",unsigned(h.expiry_reason));
+    cJSON_AddNumberToObject(expiry,"previous_us",double(h.expiry_previous_us));
+    cJSON_AddNumberToObject(expiry,"first_us",double(h.expiry_first_us));
+    cJSON_AddNumberToObject(expiry,"last_us",double(h.expiry_last_us));
+    cJSON_AddNumberToObject(expiry,"gap_us",double(h.expiry_gap_us));
+    cJSON_AddNumberToObject(expiry,"at_us",double(h.expiry_at_us));
+    cJSON_AddNumberToObject(expiry,"zero_us",double(h.expiry_zero_us));
     const auto now = esp_timer_get_time();
     if (now >= next_sensor_report_us) {
         add_sensor_status(r);
@@ -147,7 +180,7 @@ bool integer(cJSON* object,const char* key,int min,int max,int& value) {
     if(!cJSON_IsNumber(p) || !std::isfinite(p->valuedouble) || std::floor(p->valuedouble)!=p->valuedouble || p->valuedouble<min || p->valuedouble>max) return false;
     value=int(p->valuedouble);return true;
 }
-esp_err_t message(httpd_req_t* request,cJSON* json) {
+esp_err_t message(httpd_req_t* request,cJSON* json,uint64_t received_us) {
     const char* type=string(json,"t");if(!type) return result(request,false,"invalid_type");
     auto& runtime=Runtime::get();
     if(std::strcmp(type,"status")==0) { ++status_requests; return status(request); }
@@ -204,8 +237,11 @@ esp_err_t message(httpd_req_t* request,cJSON* json) {
             armed_web_probe=uint32_t(token);
             armed_web_generation=s.car.generation;
         }
+        int hold_seq=0,client_ms=0;
+        integer(json,"hold_seq",1,INT32_MAX,hold_seq);
+        integer(json,"hold_ms",0,INT32_MAX,client_ms);
         runtime.drive(action,uint8_t(speed),uint32_t(token),generation ? uint32_t(generation->valuedouble) : s.car.generation,
-                      legacy_avoid || cJSON_IsTrue(flag));
+                      legacy_avoid || cJSON_IsTrue(flag),received_us,uint32_t(hold_seq),uint32_t(client_ms));
         return result(request,true,"received");
     }
     if(std::strcmp(type,"listen")==0) {
@@ -277,9 +313,10 @@ esp_err_t ws_handler(httpd_req_t* request) {
     if(frame.type==HTTPD_WS_TYPE_PING) { frame.type=HTTPD_WS_TYPE_PONG;return httpd_ws_send_frame(request,&frame); }
     if(frame.type==HTTPD_WS_TYPE_PONG) return ESP_OK;
     if(frame.type!=HTTPD_WS_TYPE_TEXT || frame.fragmented || !frame.final) return result(request,false,"invalid_frame");
+    const auto received_us=uint64_t(esp_timer_get_time());
     Json json(cJSON_ParseWithLength(bytes,frame.len),cJSON_Delete);
     if(!json || !cJSON_IsObject(json.get())) return result(request,false,"invalid_json");
-    return message(request,json.get());
+    return message(request,json.get(),received_us);
 }
 esp_err_t index(httpd_req_t* request) {
     if(!request_on_ap(request)) return httpd_resp_send_err(request,HTTPD_403_FORBIDDEN,"Dashboard is available on AW-CAR / 192.168.4.1 only");
@@ -292,7 +329,7 @@ esp_err_t index(httpd_req_t* request) {
 }
 }
 WebDiagnostics web_diagnostics() {
-    return {opened.load(),closed.load(),status_requests.load(),status_replies.load(),send_errors.load(),recv_errors.load()};
+    return {opened.load(),closed.load(),status_requests.load(),status_replies.load(),send_errors.load(),recv_errors.load(),send_max_us.load()};
 }
 void notify_web_probe() {
     if(const auto task=probe_task.load()) xTaskNotifyGive(task);
