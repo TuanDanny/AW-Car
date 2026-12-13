@@ -50,10 +50,10 @@ Xem [reflex README](../../esp/motion/main/reflex/README.md). Khi bật Né trán
 Tiến bị chặn ở ngưỡng, dừng chờ ACK 0/gyro yên >=250 ms, thu mẫu mới rồi chọn
 bên hợp lệ xa nhất trên ngưỡng, tiếp đến bên không có số đo dùng được nếu cần.
 Trước và trong bước tự xoay, chỉ mẫu hợp lệ bên cùng hướng <= ngưỡng
-chung chặn/cắt bước; bên đối diện không veto. Riêng trước hợp lệ <=200 mm
-vẫn chặn/cắt xoay. Mẫu không dùng được bị bỏ qua theo chính sách thử nghiệm.
+chung chặn/cắt bước; bên đối diện, trước và VL không veto, kể cả U19 <=200 mm.
+Mẫu không dùng được bị bỏ qua theo chính sách thử nghiệm.
 Mỗi bước xoay có deadline thử 200 ms từ entry, dùng đề-pa Manual; đánh giá lại
-sau dừng. U19 xa hoặc không dùng được trong bước không tự cắt xoay. Log lưu
+sau dừng. Mọi số đo/trạng thái U19 trong bước không tự cắt xoay. Log lưu
 thêm các cạnh đổi dấu/zero PWM, driver và ACK giữa hai mẫu định kỳ 50 ms.
 Sáu cảnh xoay trái/phải tại ga 1/50/100 ghi góc mô hình tại mốc cắt PWM;
 không phải góc đo trên xe thật.

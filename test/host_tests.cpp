@@ -398,8 +398,7 @@ void search_requires_fresh_acquisition() {
                 auto rear = range(600, at);
                 if (sensor < 3) readings[sensor] = fault;
                 else rear = fault;
-                // Front must first trigger a stopped recovery; for a side
-                // probe, leave enough valid front clearance to spin.
+                // Front must first trigger a stopped recovery.
                 if (sensor == 1 || sensor == 2) {
                     readings[0] = range(350, at);
                     readings[3-sensor] = range(900, at);
@@ -715,15 +714,27 @@ void recovery_directional_thresholds() {
             CHECK(a.active() && a.phase()==Phase::SearchSettle);
             ++cases;
         }
-        // Front-only minimum is inclusive, independent of the side threshold.
-        for (uint32_t front : {199U, 200U, 201U}) {
+        // U19 is never a spin guard: both directions, measured/probe, all
+        // old front boundaries, opposite and rear blocked throughout.
+        for (unsigned side : {1U,2U}) for (uint32_t front : {199U,200U,201U})
+            for (unsigned kind = 0; kind <= 5; ++kind) {
             FrontAvoidance a; begin(a);
             auto r = clear(decision); r[0] = good(front, decision);
-            CHECK(tick(a, decision, r, good(limit+100, decision)) == (front > 200 ? Action::Left : Action::Neutral));
-            if (front>200) {
-                r[0]=good(200,decision+5000);
-                CHECK(tick(a,decision+5000,r,good(limit+100,decision+5000))==Action::Neutral);
+            r[3-side] = good(limit,decision);
+            r[side] = kind==5 ? good(limit+1,decision) : bad(kind,decision);
+            const Action turn=side==1?Action::Left:Action::Right;
+            CHECK(tick(a,decision,r,good(20,decision))==turn);
+            CHECK(a.phase()==(kind==5?Phase::SearchStep:Phase::SearchProbe));
+            for (auto delta : {5000U,10000U,15000U,199000U}) {
+                const auto now=decision+delta;
+                r[0]=good(delta==5000?199:delta==10000?200:201,now);
+                if (delta==15000) r[0]={0,now,RangeQuality::NoEcho};
+                r[side]=kind==5?good(limit+1,now):bad(kind,now);
+                r[3-side]=good(20,now);
+                CHECK(tick(a,now,r,good(20,now))==turn);
             }
+            CHECK(tick(a,decision+200000,r,good(20,decision+200000))==Action::Neutral);
+            CHECK(a.phase()==Phase::SearchSettle && a.active());
             ++cases;
         }
     }

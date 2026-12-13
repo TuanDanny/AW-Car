@@ -34,9 +34,9 @@ không ECHO có thể do ngoài tầm, mất nguồn hoặc tuột dây; xe có 
    U20 khi xoay trái hoặc U21 khi xoay phải được xét theo ngưỡng 300–700 mm:
    mẫu hợp lệ cùng hướng bằng hoặc dưới ngưỡng chặn/cắt bước. Bên đối diện
    không veto; mẫu cùng hướng không dùng được cho phép probe. Mặt nạ cơ hội
-   khi đứng chờ cũng tách từng bên. Ngoại lệ bảo vệ độc lập được giữ lại để
-   review: U19 hợp lệ <=200 mm chặn/cắt cả hai hướng tự xoay, không áp dụng
-   ngưỡng 300–700 mm cho U19 trong bước xoay. Điều kiện tiến lại không đổi.
+   khi đứng chờ cũng tách từng bên. U19 và VL phía sau không chặn/cắt xoay
+   tại chỗ, kể cả U19 <=200 mm. U19 vẫn quyết định dừng Tiến và tiến lại
+   sau khảo sát lúc dừng; VL vẫn quyết định bước lùi.
 3. Nếu hết đường xoay, xét lùi một bước khi VL53L0X không có số đo dùng được
    hoặc mẫu mới hợp lệ lớn hơn ngưỡng đã chọn cộng 100 mm. Motion kiểm lại VL
    trong lúc lùi và cắt dừng nếu số đo hợp lệ không còn đủ khoảng cách;

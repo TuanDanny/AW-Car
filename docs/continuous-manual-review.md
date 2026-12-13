@@ -12,7 +12,8 @@ Không OTA, flash, push, merge hay thử motor thật.
 - Tiến đơn: tự né. Tiến+rẽ: ưu tiên ý định người lái, kiểm trước và bên
   cùng hướng. Nhả rẽ khi vẫn giữ Tiến trả về tự né. Xoay tay tại chỗ chỉ
   kiểm bên cùng hướng. Tại baseline `20d8835` tự xoay vẫn kiểm cả hai bên;
-  bản sửa P1 sau đó thay bằng kiểm cùng hướng (giữ U19 <=200 mm độc lập).
+  `3c4c19e` tách hai bên nhưng giữ U19 <=200 mm; review sau đã yêu cầu bỏ
+  guard U19 để chỉ kiểm bên cùng hướng, xem mục cuối.
 - `guard_blocked`, `search_timeout`, `search_blocked` là các pha chờ còn
   hiệu lực giữ, không phải lỗi lease. Chỉ `lease_expired` và `ack_lost` là
   pha yêu cầu nhả/thao tác mới; STOP, mất kết nối và nhả vẫn hủy lệnh.
@@ -98,7 +99,7 @@ không có mẫu dùng được (không ghi thành số đo). Nếu cả hai bê
 để lùi hoặc chờ. Không xóa lịch sử bước khi hết 3 s; giữ lease/ACK/MPU,
 ga, envelope, 200 ms xoay, 150 ms lùi, settle và Manual không né như cũ.
 
-**Điểm cần review:** giữ bảo vệ độc lập U19 có mẫu hợp lệ <=200 mm khi
+**Lịch sử `3c4c19e` (không đạt review):** giữ bảo vệ độc lập U19 có mẫu hợp lệ <=200 mm khi
 tự xoay, kể cả nếu bên được chọn trống. U19 >200 mm không veto xoay theo
 ngưỡng bên. Mẫu U19 không hợp lệ bị bỏ qua; U19 xa/no-echo trong bước
 không làm kết thúc sớm chỉ để tiến. Không thay đổi quy tắc xoay tay.
@@ -136,3 +137,56 @@ không chạy lại RTL/Gowin ở bản P1 (baseline trước RTL 4/4 gồm watc
 Không push, OTA, flash hay thử xe thật. Log/timing nằm trong
 `build/front-avoidance-directional-review`, `build/vehicle-directional-review`,
 `build/dashboard-directional-review`.
+
+## Review tiếp theo trên baseline `3c4c19e`: chỉ xét bên cùng hướng
+
+Theo yêu cầu chốt, bỏ hẳn `kMinSpinClearanceMm` và kiểm U19 trong `can_spin`.
+Hàm này chỉ nhận **một** `UltrasonicRange`, là U20 khi xoay trái, U21 khi
+xoay phải. Cả ba đường `opportunities`, `choose_turn`, `SearchStep`/`SearchProbe`
+đều truyền mẫu riêng bên đó. Mẫu hợp lệ <= ngưỡng chặn/cắt; không ECHO,
+yếu, lỗi, thiếu hoặc quá hạn không chặn và không biến thành số đo. U19,
+VL và bên đối diện không veto xoay. U19 vẫn dùng để dừng Tiến, quyết định
+tiến lại sau survey; VL vẫn guard lùi. Không bỏ ACK 0, settle >=250 ms,
+hai mẫu gyro yên, survey mới, STOP/nhả/lease/ACK/MPU/budget. Survey có thể
+đợi đủ các mẫu hoặc tới deadline 250 ms; đây không phải guard khoảng cách
+U19 cho xoay. Giữ lịch sử mỗi bên một lần trước/sau tối đa một bước lùi,
+deadline 200 ms xoay và 150 ms lùi, không gia hạn vì ACK/wake.
+
+| Kiểm thử | Kết quả |
+|---|---|
+| Host C++ | 117944 assertions, 785 ca ma trận recovery |
+| Native | 160 kịch bản, 40 ca tìm lối, 197 mốc nhả |
+| Sa bàn | 81/81 ca thông thường, 1 hazard fail-open dự kiến |
+| Dashboard | 53/53 PASS |
+| Unittest | 59 PASS, 1 skip opt-in đã chạy riêng |
+| RTL | 4/4 PASS, gồm watchdog 13.5 triệu clock (500 ms) |
+| Motion | build PASS `simplev1-7a39ee5c71cb`, 1172640 bytes |
+| Brain | build PASS `simplev1-ce867c8e8f1c` |
+
+Host kiểm U19 199/200/201 mm ở cả hai hướng và mọi mức ngưỡng; chọn hướng
+đo được hoặc probe với 5 dạng mẫu không dùng được, VL và bên đối diện gần,
+U19 đổi/mất ECHO giữa bước, dừng đúng 200 ms. Native kiểm 12 ca tương ứng
+và mở riêng trái/phải sau 5.5 s khi U19 vẫn 199/200 mm, giữ Tiến liên tục,
+không nhấn lại, không lặp trên cảnh cố định. Sa bàn thêm 12 ca hình học
+199/200/201 mm (đo được và no-echo hai hướng) và 6 ca tiêm U19 vào bước
+đang có PWM. Mẫu tiêm không mô phỏng thời gian thu echo.
+
+| Mẫu tiêm giữa bước | Trái: entry -> zero | Phải: entry -> zero |
+|---|---:|---:|
+| U19 199 mm | 205 ms | 201 ms |
+| U19 200 mm | 212 ms | 202 ms |
+| U19 201 mm | 203 ms | 202 ms |
+| Bên đối diện 500 mm | 204 ms | 202 ms |
+| Bên cùng hướng 500 mm | 16 ms | 15 ms |
+
+Ở cả 6 ca U19, mẫu tiêm tới sau entry 15–23 ms, vẫn có PWM sau mẫu;
+deadline 200 ms, sa bàn localhost quan sát trễ 1–12 ms do nhịp tick/jitter,
+không thay đổi deadline. Mẫu cùng hướng cắt về zero ở tick tiêm mẫu.
+Native deadline quan sát trong 200–205 ms; host kiểm đúng biên 200 ms.
+Mất heartbeat tới zero trong sa bàn 256 ms, native 250 ms. Hồi quy nhả,
+STOP, ACK, MPU, reload/reconnect, Manual không né và lệnh kết hợp đạt.
+Không coi vùng bên trống là đủ khoảng hở cả thân xe; bỏ guard U19 theo
+yêu cầu đồng nghĩa có thể xoay sát vật trước. Không đo xe thật, không
+push/OTA/flash. Không sửa RTL, không chạy lại tổng hợp Gowin. Log local ở
+`build/front-avoidance-side-only-review`, `build/vehicle-side-only-review`,
+`build/dashboard-side-only-review`.

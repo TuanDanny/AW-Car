@@ -18,12 +18,9 @@ bool front_released(const UltrasonicRange& sample, uint64_t now, uint64_t since,
            !measured(sample, now);
 }
 
-bool can_spin(const UltrasonicRanges& observations, unsigned side, uint64_t now, uint16_t clearance) {
-    // Retain the independent front minimum; only the intended turn side
-    // uses the selected clearance. The opposite side never vetoes this turn.
-    const auto& front = observations[0];
-    if (measured(front, now) && front.mm <= kMinSpinClearanceMm) return false;
-    const auto& sample = observations[side];
+bool can_spin(const UltrasonicRange& sample, uint64_t now, uint16_t clearance) {
+    // Only the intended side is supplied: neither front nor opposite nor rear
+    // range can veto a spin. Unusable samples are permission, not distance.
     return !measured(sample, now) || sample.mm > clearance;
 }
 
@@ -36,8 +33,8 @@ TurnChoice choose_turn(const UltrasonicRanges& observations, uint8_t eligible,
                        uint64_t now, uint64_t since, uint16_t clearance) {
     unsigned measured_side = 0, probe_side = 0;
     for (unsigned side = 1; side <= 2; ++side) {
-        if (!(eligible & (1U << side)) || !can_spin(observations, side, now, clearance)) continue;
         const auto& sample = observations[side];
+        if (!(eligible & (1U << side)) || !can_spin(sample, now, clearance)) continue;
         if (measured(sample, now, since) && sample.mm > clearance) {
             if (!measured_side || sample.mm > observations[measured_side].mm) measured_side = side;
         } else if (!probe_side && !measured(sample, now)) {
@@ -60,7 +57,7 @@ uint8_t opportunities(const SearchSensors& search, uint64_t now, uint16_t cleara
     if (!search.gyro_at_us || search.gyro_at_us > now || now-search.gyro_at_us > kGyroFreshUs) return 0;
     uint8_t result = 0;
     for (unsigned side = 1; side <= 2; ++side)
-        if (can_spin(search.observations, side, now, clearance)) result |= uint8_t(1U << side);
+        if (can_spin(search.observations[side], now, clearance)) result |= uint8_t(1U << side);
     if (!measured(search.rear_observation, now) || search.rear_observation.mm > clearance+kReverseMarginMm)
         result |= Rear;
     return result;
@@ -101,11 +98,11 @@ simple::Action FrontAvoidance::update_search(uint64_t now, bool zero_ack, uint64
         return Action::Neutral;
     }
     if (phase_ == Phase::SearchStep || phase_ == Phase::SearchProbe) {
-        // A transient clear/no-echo front reading while turning is not a
-        // completed survey. Finish the bounded pulse unless a guard cuts it;
+        // Any front reading while turning is not a completed survey.
+        // Finish the bounded pulse unless the intended side or safety cuts it;
         // only decide to advance from the stopped, post-settle survey below.
         const unsigned side = turn_ == Action::Left ? 1 : 2;
-        if (gyro_fresh && can_spin(observations, side, now, clearance) &&
+        if (gyro_fresh && can_spin(observations[side], now, clearance) &&
             now - step_since_us_ < kSearchStepUs) return turn_;
         begin_scan();
         return Action::Neutral;

@@ -289,10 +289,11 @@ class Lab(simulator.Native):
             injected = False
             if (self.turn_injection and PHASES[self.output[0]] in ('search_step','search_probe')
                     and self.output[2]*self.output[3] < 0):
-                i = NAMES.index(self.turn_injection)
+                name, mm = self.turn_injection
+                i = NAMES.index(name)
                 # Inject one fresh measured obstacle at publication, not a
                 # simulated claim about acoustic acquisition latency.
-                self.publish((now,i,self.clearance_cm*10,0,us,0),us)
+                self.publish((now,i,mm,0,us,0),us)
                 self.turn_injected_us = us
                 self.turn_injection = None
                 injected = True
@@ -376,9 +377,11 @@ async def settings(request):
     obj = await request.json()
     if 'reset' in obj: lab.reset_world()
     if 'turn_injection' in obj:
-        if obj['turn_injection'] not in ('left','right'):
+        name = obj['turn_injection']
+        mm = obj.get('turn_injection_mm', lab.clearance_cm*10)
+        if name not in ('front','left','right') or type(mm) is not int or not 20 <= mm <= 4000:
             raise web.HTTPBadRequest(text='invalid turn injection')
-        lab.turn_injection = obj['turn_injection']
+        lab.turn_injection = (name, mm)
     if 'faults' in obj:
         for key in lab.faults:
             if key in obj['faults']:

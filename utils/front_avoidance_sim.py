@@ -264,8 +264,8 @@ def verified_search(native):
         (replace(base, name="rear_just_above_limit", obstructed=(400, 400, 400), rear_mm=601), "search_timeout", [reverse]),
         (replace(base, name="rear_stale", obstructed=(400, 400, 400), rear_mm=900, rear_freeze_at=501), "search_timeout", [reverse]),
         (replace(base, name="rear_only_reverse_once", obstructed=(400, 400, 400), rear_mm=900), "search_timeout", [reverse]),
-        (replace(base, name="front_too_close_reverse_then_open", obstructed=(180, 900, 900), rear_mm=900, recovery_at=1200),
-         "forward", [reverse]),
+        (replace(base, name="front_180_spin_then_open", obstructed=(180, 900, 900), rear_mm=900, recovery_at=1200),
+         "forward", [turn_left]),
         (replace(base, name="too_close_opposite_corner", obstructed=(400, 900, 200), rear_mm=900), "search_timeout", [turn_left, reverse, turn_left]),
         (replace(base, name="settle_then_open", recovery_at=spin + 10), "forward", [turn_left]),
         (replace(base, name="no_echo_front_after_spin", no_echo_after=spin + 10), "forward", [turn_left]),
@@ -277,6 +277,12 @@ def verified_search(native):
         (replace(base, name="spi_ack_lost_during_step", ack_gap=(powered + 8, stopped + 100)), "ack_lost", [turn_left]),
         (replace(base, name="full_duty_without_boost", duty=100), "search_timeout", [turn_left, turn_right]),
     ]
+    for mm in (199,200,201):
+        for direction, step, probe in ((1,turn_left,probe_left),(2,turn_right,probe_right)):
+            for distance, expected in ((900,step),(0,probe)):
+                ranges=[mm,400,400]; ranges[direction]=distance
+                cases.append((replace(base,name=f'front_{mm}_{expected[1]}_{distance}',obstructed=tuple(ranges),rear_mm=100),
+                              'search_timeout',[expected]))
     results = []
     for case, final_phase, expected_steps in cases:
         events, trace = simulate(native, case, 4000)
@@ -497,7 +503,7 @@ def verified_clearance(native):
         assert bool(moved) == allowed, (case, trace)
         results.append((case, events, trace, None, None))
     # Explicit manual spins check only the requested side. Automatic
-    # recovery spins also check the intended side, plus the independent front minimum.
+    # Recovery spins also check only the intended side.
     for requested in (3, 4):
         for bad_side in (1, 2):
             for value in (500,):
@@ -579,8 +585,8 @@ def verified_continuous_hold(native):
     base=Scenario('wait_front_opens',obstructed=(400,400,400),rear_mm=600,
                   recovery_at=5500,recovered_ranges=(1200,400,400))
     cases=[base,
-           replace(base,name='wait_side_opens',recovered_ranges=(400,900,400)),
-           replace(base,name='wait_right_opens',recovered_ranges=(400,400,900)),
+           replace(base,name='wait_side_opens',obstructed=(199,400,400),recovered_ranges=(199,900,400)),
+           replace(base,name='wait_right_opens',obstructed=(200,400,400),recovered_ranges=(200,400,900)),
            replace(base,name='wait_static_reverse_once',recovery_at=10000,rear_mm=0),
            replace(base,name='wait_gyro_recovers',obstructed=(400,900,900),recovery_at=10000,
                    gyro_fails_at=1,gyro_recovers_at=5000),

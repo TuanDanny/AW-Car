@@ -22,6 +22,5 @@ constexpr uint64_t kSearchStepUs = 200000;
 // Not calibrated on loaded motors; never extend for wake/reversal/ACK.
 constexpr uint64_t kReverseStepUs = 150000;
 constexpr uint64_t kGyroFreshUs = 150000;
-constexpr uint32_t kMinSpinClearanceMm = 200; // Independent front minimum for automatic turns.
 constexpr uint32_t kReverseMarginMm = 100; // Added to the selected clearance.
 } // namespace motion::reflex_timing

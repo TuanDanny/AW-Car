@@ -67,8 +67,9 @@ hoặc góc tối thiểu; nếu guard cắt sớm hay motor kẹt, hướng có
 Nếu sau survey front vẫn chặn, thử bên còn lại, xét lùi một lần, rồi thử lại
 trong ngân sách. Nếu tiến lại và lại gặp vật, lượt tìm mới vẫn có thể xảy ra.
 Không coi fail-open là bảo vệ va chạm, kể cả mất ECHO khi đang xoay.
-Sau bản sửa P1 của `20d8835`, guard bên chỉ kiểm hướng đang xoay, không
-kiểm bên đối diện. U19 <=200 mm và các điều kiện thời gian/gyro/ACK vẫn giữ.
+Sau bản sửa P1 `3c4c19e`, guard bên chỉ kiểm hướng đang xoay, không kiểm bên
+đối diện. Review tiếp theo bỏ cả guard U19 <=200 mm theo yêu cầu chốt;
+U19 chỉ dùng cho Tiến và survey khi dừng. Giữ thời gian/gyro/ACK/lease.
 
 `sensor_telemetry.cpp`: I2C1 GPIO6/7, 100 kHz; thử địa chỉ 0x68/69,
 MPU6050 ID 0x68 hoặc MPU6515 0x74; register 0x1a=3 (DLPF), gyro ±250 deg/s,

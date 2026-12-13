@@ -16,7 +16,8 @@ Ma trận 1.400 ca chất lượng/tuổi mẫu riêng kiểm cả pivot, biên
 với timestamp xác định để kiểm nội dung dashboard ngay trước/đúng/sau ba mốc.
 Ma trận recovery riêng kiểm cả hai bên tại năm ngưỡng, mẫu mất/không ECHO/yếu/
 lỗi/quá hạn, biên dưới/bằng/trên ngưỡng trước và trong xoay, cả hai mất mẫu,
-biên trước 200 mm và tự lùi với VL lỗi rồi có mẫu gần.
+biên U19 199/200/201 mm không chặn xoay cả hai hướng (kể cả probe), U19
+đổi giữa bước, và tự lùi với VL lỗi rồi có mẫu gần.
 `host_tests.cpp` kiểm thêm 12 ca tự lùi/abort và 3 ca đảo chiều trực tiếp;
 `front_avoidance_sim.py` đo 6 cửa sổ PWM/ACK tổng hợp ở ga 1/50/100 và 5 ca
 cắt tự lùi. `tb_spi` kiểm 5 setpoint âm bằng nhau, số tick IN2 và ACK về 0.

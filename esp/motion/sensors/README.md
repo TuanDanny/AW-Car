@@ -122,27 +122,28 @@ Các quy tắc dưới đây mô tả bản thử trên nhánh cảm biến.
   tự động để thoát vật cản cho phép VL không có mẫu dùng được; nếu có mẫu hợp
   lệ thì cần mẫu mới trên ngưỡng cộng 100 mm. Trong bước lùi, mẫu hợp lệ bằng
   hoặc dưới biên này cắt/chốt dừng; mất mẫu không tự cắt bước.
-- Khi bật Né tránh: xoay tại chỗ do người lái yêu cầu kiểm **cả hai bên**, không dùng trước/sau;
+- Khi bật Né tránh: xoay tại chỗ chỉ kiểm **bên cùng hướng**, không dùng trước/sau;
   tiến cong kiểm trước và bên rẽ; lùi cong kiểm sau và bên đuôi quét tới
   (đầu trái → đuôi phải, đầu phải → đuôi trái). Quay quanh một bánh theo tay
-  dùng trước và bên rẽ. Mẫu hợp lệ ở ngưỡng hoặc thấp hơn sẽ chặn và yêu cầu
-  nhả nút; khi không có mẫu dùng được, hướng đó được bỏ qua.
+  dùng trước và bên rẽ. Mẫu hợp lệ ở ngưỡng hoặc thấp hơn sẽ chặn; lệnh giữ
+  hợp lệ có thể tiếp tục khi hướng không còn bị chặn. Mẫu không dùng được bị bỏ qua.
   Nhả nút trong lúc chờ hủy lệnh. Lùi dùng thanh ga và đề-pa như lái tay.
   Đổi ngưỡng sẽ dừng và hủy lệnh trước đó.
 
 ## Bản build thử — xoay từng bước để tìm lối
 
 Motion ưu tiên bên có số đo mới xa nhất trên ngưỡng, rồi xét bên không có
-mẫu dùng được. Cả khi chọn trái/phải và trong bước xoay, bất kỳ mẫu hợp lệ
-nào của U20 hoặc U21 bằng hoặc dưới ngưỡng chung 300–700 mm đều chặn/cắt xoay.
-Một bên mất mẫu không miễn kiểm bên còn lại; cả hai mất mẫu thì vẫn xét
-xoay theo các điều kiện khác. Riêng U19 hợp lệ <=200 mm chặn/cắt xoay;
+mẫu dùng được. Khi chọn và duy trì bước xoay, chỉ U20 (trái) hoặc U21 (phải)
+cùng hướng có mẫu hợp lệ <= ngưỡng chung 300–700 mm mới chặn/cắt xoay.
+Bên đối diện, U19 (kể cả <=200 mm) và VL không veto. Mẫu cùng hướng không
+dùng được cho phép thử xoay, không phải số đo khoảng cách;
 tiếp tục tiến sau dừng dùng mẫu mới >= ngưỡng +50 mm hoặc trước không có mẫu
 dùng được. Nếu vẫn bí, xét lùi một bước khi VL không có mẫu dùng được hoặc
 có mẫu mới hợp lệ > ngưỡng +100 mm. Xe dừng, đo lại và có thể xét lại hai bên.
 Đây là fail-open thử nghiệm, không chứng minh có đủ khoảng hở thực tế.
 Nếu chưa có hướng phù hợp mà người lái vẫn giữ Tiến, Motion tiếp tục đo
-trong ngân sách 3 giây. Hết ngân sách thì dừng cho tới lượt nhấn mới.
+trong ngân sách mỗi đợt 3 giây. Hết ngân sách vẫn đứng đo tiếp khi lease còn
+hợp lệ, hướng chưa thử vừa mở có thể tiếp tục; giữ lịch sử để tránh lặp.
 
 Xem cấu hình từng bước, điều kiện dừng và cách đo trong
 [README phản xạ](../main/reflex/README.md).
@@ -202,8 +203,8 @@ Trước khi duyệt quay trên mặt sàn, cần đo góc mỗi bước, góc t
 độ xê dịch và kiểm vùng khuất ở các mức pin và mặt sàn. Bắt đầu với thanh ga
 thấp nhất, thử với xe được giữ an toàn. Tốc độ xoay phụ thuộc thanh ga; ở mức
 cao, xung thử 200 ms có đề-pa có thể khiến xe xoay nhanh hơn và trôi xa hơn.
-U19 báo xa hoặc mất ECHO trong lúc xoay không tự kết thúc bước; mẫu hợp lệ
-<=200 mm vẫn cắt. Cần đo góc thật, không suy từ ACK hoặc timer. Trong thời gian tìm lối, xe có thể chỉ quét
+Mọi số đo/trạng thái U19 trong lúc xoay không tự kết thúc bước, kể cả <=200 mm.
+Cần đo góc thật, không suy từ ACK hoặc timer. Trong thời gian tìm lối, xe có thể chỉ quét
 được một phần xung quanh.
 
 Thông số đối chiếu từ [HC-SR04 ElecFreaks](https://cdn.sparkfun.com/datasheets/Sensors/Proximity/HCSR04.pdf)

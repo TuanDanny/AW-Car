@@ -253,9 +253,9 @@ def run(url, output):
                 # Test-only fresh sample publication during a powered turn.
                 # The other cases above use the regular ray/sonar acquisition.
                 scene=ASYMMETRIC if side=='left' else [[x,3-y-h,w,h] for x,y,w,h in ASYMMETRIC]
-                for injected_side in (side,other):
+                for injected_side, mm in [(side,500),(other,500),('front',199),('front',200),('front',201)]:
                     reset(scene,throttle=1)
-                    settings(turn_injection=injected_side)
+                    settings(turn_injection=injected_side,turn_injection_mm=mm)
                     press('w')
                     wait(lambda:seen('search_step'),'auto step for injected sample')
                     wait(lambda:any(int(r['turn_injected_us']) for r in rows()),'sample published during powered turn')
@@ -265,14 +265,30 @@ def run(url, output):
                     entry=log[start]; assert entry['action']==side,entry
                     injected=next(r for r in log[start:] if int(r['turn_injected_us']))
                     end=next(r for r in log[start+1:] if r['phase']!='search_step')
-                    assert int(injected[injected_side+'_raw_mm'])==500 and injected[injected_side+'_control_valid']=='True',injected
+                    assert int(injected[injected_side+'_raw_mm'])==mm and injected[injected_side+'_control_valid']=='True',injected
                     dt=int(end['elapsed_ms'])-int(entry['elapsed_ms'])
                     assert all(int(end[k])==0 for k in ('left','right','driver')),end
                     if injected_side==side:
                         assert injected['phase']=='search_settle' and end==injected and dt<200,(entry,injected,end)
                     else:
                         assert injected['phase']=='search_step' and int(injected['left'])*int(injected['right'])<0 and 200<=dt<=240,(entry,injected,end)
-                    save('auto_'+side+'_injected_'+injected_side)
+                    save('auto_'+side+'_injected_'+injected_side+('_'+str(mm) if injected_side=='front' else ''))
+                # Geometry: a wall <=200 mm in front intersects the opposite
+                # diagonal only. Check measured selection and fail-open probe.
+                for mm in (199,200,201):
+                    wall=[[1+mm/1000,1.06,.10,.49]] if side=='left' else [[1+mm/1000,1.45,.10,.49]]
+                    for probe in (False,True):
+                        reset(wall,{side:True} if probe else {},throttle=1)
+                        s=state()
+                        assert s['sensors'][0]==mm and 0<s['sensors'][3-i]<=500,s
+                        assert (s['sensors'][i] is None if probe else s['sensors'][i]>500),s
+                        press('w')
+                        expected='search_probe' if probe else 'search_step'
+                        wait(lambda:seen(expected),'front boundary permits intended turn')
+                        first=next(r for r in rows() if r['phase']==expected)
+                        assert first['action']==side and int(first['front_raw_mm'])==mm,first
+                        release('w')
+                        save(f'auto_{side}_front_{mm}_'+('probe' if probe else 'measured'))
             reset(BLOCKED,{'rear':True})
             press('w')
             wait(lambda:phase('search_settle'),'blocked search')
