@@ -18,16 +18,13 @@ bool front_released(const UltrasonicRange& sample, uint64_t now, uint64_t since,
            !measured(sample, now);
 }
 
-bool can_spin(const UltrasonicRanges& observations, uint64_t now, uint16_t clearance) {
-    // The front has a separate minimum; BOTH sides use the selected clearance
-    // regardless of which side is being tried or whether the other is usable.
+bool can_spin(const UltrasonicRanges& observations, unsigned side, uint64_t now, uint16_t clearance) {
+    // Retain the independent front minimum; only the intended turn side
+    // uses the selected clearance. The opposite side never vetoes this turn.
     const auto& front = observations[0];
     if (measured(front, now) && front.mm <= kMinSpinClearanceMm) return false;
-    for (unsigned side = 1; side <= 2; ++side) {
-        const auto& sample = observations[side];
-        if (measured(sample, now) && sample.mm <= clearance) return false;
-    }
-    return true;
+    const auto& sample = observations[side];
+    return !measured(sample, now) || sample.mm > clearance;
 }
 
 struct TurnChoice {
@@ -35,11 +32,11 @@ struct TurnChoice {
     bool probe{};
 };
 
-TurnChoice choose_turn(const UltrasonicRanges& observations, uint8_t tried,
+TurnChoice choose_turn(const UltrasonicRanges& observations, uint8_t eligible,
                        uint64_t now, uint64_t since, uint16_t clearance) {
     unsigned measured_side = 0, probe_side = 0;
     for (unsigned side = 1; side <= 2; ++side) {
-        if (tried & (1U << side)) continue;
+        if (!(eligible & (1U << side)) || !can_spin(observations, side, now, clearance)) continue;
         const auto& sample = observations[side];
         if (measured(sample, now, since) && sample.mm > clearance) {
             if (!measured_side || sample.mm > observations[measured_side].mm) measured_side = side;
@@ -57,11 +54,13 @@ bool sampled_since(const UltrasonicRanges& observations, uint64_t since, uint64_
     return true;
 }
 
-// Opportunity bits are not distance measurements. Keep the old two-side
-// automatic turn guard, unlike explicitly requested manual spins.
+// Opportunity bits are not distance measurements. Track each turn direction
+// independently, including while parked waiting for an untried opening.
 uint8_t opportunities(const SearchSensors& search, uint64_t now, uint16_t clearance) {
     if (!search.gyro_at_us || search.gyro_at_us > now || now-search.gyro_at_us > kGyroFreshUs) return 0;
-    uint8_t result = can_spin(search.observations, now, clearance) ? Left | Right : 0;
+    uint8_t result = 0;
+    for (unsigned side = 1; side <= 2; ++side)
+        if (can_spin(search.observations, side, now, clearance)) result |= uint8_t(1U << side);
     if (!measured(search.rear_observation, now) || search.rear_observation.mm > clearance+kReverseMarginMm)
         result |= Rear;
     return result;
@@ -105,7 +104,8 @@ simple::Action FrontAvoidance::update_search(uint64_t now, bool zero_ack, uint64
         // A transient clear/no-echo front reading while turning is not a
         // completed survey. Finish the bounded pulse unless a guard cuts it;
         // only decide to advance from the stopped, post-settle survey below.
-        if (gyro_fresh && can_spin(observations, now, clearance) &&
+        const unsigned side = turn_ == Action::Left ? 1 : 2;
+        if (gyro_fresh && can_spin(observations, side, now, clearance) &&
             now - step_since_us_ < kSearchStepUs) return turn_;
         begin_scan();
         return Action::Neutral;
@@ -146,8 +146,9 @@ simple::Action FrontAvoidance::update_search(uint64_t now, bool zero_ack, uint64
         return Action::Forward;
     }
 
-    if (can_spin(observations, now, clearance) && (!parked || (parked_new_ & (Left|Right)))) {
-        const auto choice = choose_turn(observations, tried_sides_, now, scan_since_us_, clearance);
+    const uint8_t eligible = (parked ? parked_new_ : open) & (Left|Right) & ~tried_sides_;
+    if (eligible) {
+        const auto choice = choose_turn(observations, eligible, now, scan_since_us_, clearance);
         if (choice.side && (parked || kSearchUs - elapsed >= kSearchStepUs)) {
             if (parked) search_started_us_ = now;
             blocked_ranges_ = 0;

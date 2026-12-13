@@ -48,7 +48,8 @@ Không có hàng đợi MOVE hoặc khôi phục thao tác sau STOP/đổi mode.
 Bật công tắc khi Manual đang kết nối, sau đó giữ Tiến hoặc phím W để Motion
 tự chọn hướng né. Lệnh tiến kết hợp Trái/Phải ưu tiên hướng người lái,
 kiểm trước và bên tương ứng. Nhả hướng nhưng vẫn giữ Tiến thì trở lại tự né.
-Xoay tại chỗ bằng tay chỉ kiểm bên cùng hướng; bước tự xoay vẫn kiểm hai bên.
+Xoay tại chỗ bằng tay và tự xoay đều kiểm riêng bên cùng hướng; tự xoay
+còn giữ bảo vệ độc lập U19 hợp lệ <=200 mm.
 Khi chưa có lối, xe đứng đo tiếp và có thể tự đi lại mà không cần nhả/bấm
 nếu heartbeat còn hợp lệ. Hết lease hoặc mất ACK vẫn phải thao tác mới.
 Đổi công tắc hủy lần giữ hiện tại. Nhả ga hoặc bấm STOP để dừng. Trang đặt

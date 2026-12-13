@@ -219,18 +219,29 @@ def run(url, output):
                         pwm_ms=int(powered[0]['elapsed_ms']),ack_ms=int(ack['elapsed_ms']),zero_ms=int(zero['elapsed_ms']),
                         first_duty=[int(powered[0]['left']),int(powered[0]['right'])],angle_at_zero_deg=delta))
                     save(f'spin_startup_{direction}_{throttle}')
-            # A missing side must not waive a valid obstacle on the other side.
+            # Each auto-turn direction is independent, including a missing
+            # intended side with a measured obstacle on the opposite side.
             for side, other in [('left','right'),('right','left')]:
-                reset(TIGHT, {side:True})
-                wait(lambda:state()['sensor_status']['ultrasonic'][side]['status']=='no_echo', 'side no echo')
-                s=state()
-                assert 200<s['sensors'][0]<=500 and 200<s['sensors'][2 if other=='right' else 1]<=500,s
+                # Front obstacle intersects only the opposite diagonal ray.
+                wall=[[1.30,1.06,.10,.49]] if side=='left' else [[1.30,1.45,.10,.49]]
+                reset(wall,throttle=1)
+                s=state(); i=1 if side=='left' else 2
+                assert 200<s['sensors'][0]<=500 and s['sensors'][i]>500 and s['sensors'][3-i]<=500,s
                 press('w')
-                wait(lambda:seen('search_reverse'),'opposite near: reverse, not spin')
-                wait(lambda:phase('search_timeout'),'opposite near: bounded timeout',5)
-                assert stopped() and not seen('search_step') and not seen('search_probe')
+                wait(lambda:seen('search_step'),'measured side opens despite opposite obstacle')
+                assert next(r['action'] for r in rows() if r['phase']=='search_step')==side
                 release('w')
-                save('missing_'+side+'_opposite_near_blocks_spin')
+                save('auto_'+side+'_opposite_near')
+                for fault, status in ((True,'no_echo'),('weak','weak_signal'),('unavailable','unavailable')):
+                    reset(TIGHT,{side:fault},throttle=1)
+                    s=state()
+                    assert 200<s['sensors'][0]<=500 and s['sensors'][3-i]<=500,s
+                    assert s['sensor_status']['ultrasonic'][side]['status']==status and s['sensors'][i] is None,s
+                    press('w')
+                    wait(lambda:seen('search_probe'),'opposite near permits intended probe')
+                    assert next(r['action'] for r in rows() if r['phase']=='search_probe')==side
+                    release('w')
+                    save(status+'_'+side+'_opposite_near_probe')
                 reset(ASYMMETRIC, {side:True})
                 wait(lambda:state()['sensor_status']['ultrasonic'][side]['status']=='no_echo', 'side no echo')
                 assert state()['sensors'][2 if other=='right' else 1]>500
@@ -239,6 +250,29 @@ def run(url, output):
                 assert next(row['action'] for row in rows() if row['phase']=='search_step')==other
                 release('w')
                 save('missing_'+side+'_opposite_clear_turn')
+                # Test-only fresh sample publication during a powered turn.
+                # The other cases above use the regular ray/sonar acquisition.
+                scene=ASYMMETRIC if side=='left' else [[x,3-y-h,w,h] for x,y,w,h in ASYMMETRIC]
+                for injected_side in (side,other):
+                    reset(scene,throttle=1)
+                    settings(turn_injection=injected_side)
+                    press('w')
+                    wait(lambda:seen('search_step'),'auto step for injected sample')
+                    wait(lambda:any(int(r['turn_injected_us']) for r in rows()),'sample published during powered turn')
+                    wait(lambda:phase('search_settle') and stopped(),'bounded step stops')
+                    release('w')
+                    log=rows(); start=next(i for i,r in enumerate(log) if r['phase']=='search_step')
+                    entry=log[start]; assert entry['action']==side,entry
+                    injected=next(r for r in log[start:] if int(r['turn_injected_us']))
+                    end=next(r for r in log[start+1:] if r['phase']!='search_step')
+                    assert int(injected[injected_side+'_raw_mm'])==500 and injected[injected_side+'_control_valid']=='True',injected
+                    dt=int(end['elapsed_ms'])-int(entry['elapsed_ms'])
+                    assert all(int(end[k])==0 for k in ('left','right','driver')),end
+                    if injected_side==side:
+                        assert injected['phase']=='search_settle' and end==injected and dt<200,(entry,injected,end)
+                    else:
+                        assert injected['phase']=='search_step' and int(injected['left'])*int(injected['right'])<0 and 200<=dt<=240,(entry,injected,end)
+                    save('auto_'+side+'_injected_'+injected_side)
             reset(BLOCKED,{'rear':True})
             press('w')
             wait(lambda:phase('search_settle'),'blocked search')

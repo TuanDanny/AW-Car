@@ -11,7 +11,8 @@ Không OTA, flash, push, merge hay thử motor thật.
 
 - Tiến đơn: tự né. Tiến+rẽ: ưu tiên ý định người lái, kiểm trước và bên
   cùng hướng. Nhả rẽ khi vẫn giữ Tiến trả về tự né. Xoay tay tại chỗ chỉ
-  kiểm bên cùng hướng; tự xoay vẫn kiểm cả hai bên và U19 <=200 mm.
+  kiểm bên cùng hướng. Tại baseline `20d8835` tự xoay vẫn kiểm cả hai bên;
+  bản sửa P1 sau đó thay bằng kiểm cùng hướng (giữ U19 <=200 mm độc lập).
 - `guard_blocked`, `search_timeout`, `search_blocked` là các pha chờ còn
   hiệu lực giữ, không phải lỗi lease. Chỉ `lease_expired` và `ack_lost` là
   pha yêu cầu nhả/thao tác mới; STOP, mất kết nối và nhả vẫn hủy lệnh.
@@ -86,3 +87,52 @@ Kết quả chi tiết dưới `build/front-avoidance-continuous-review`,
 Sa bàn tái hiện va chạm dự kiến khi cảm biến trước mất mẫu: fail-open có
 rủi ro thực tế, đặc biệt khi dây tuột, góc mù hoặc vật ngoài tầm. Cần đo MPU,
 thời gian nhận mẫu/ACK, gia tốc, góc và quãng trôi trên xe trước nghiệm thu.
+
+## Review P1 trên baseline `20d8835`
+
+`can_spin` xét từng hướng; `choose_turn` lọc mặt nạ hướng khả dụng và chưa
+thử, `opportunities` theo dõi riêng hai bên khi đứng chờ. Khi đang tự xoay,
+chỉ mẫu hợp lệ cùng hướng <= ngưỡng được dùng để chặn/cắt theo ngưỡng bên.
+Bên đối diện không veto. Ưu tiên mẫu mới hợp lệ xa nhất, sau đó probe hướng
+không có mẫu dùng được (không ghi thành số đo). Nếu cả hai bên gần, xét VL
+để lùi hoặc chờ. Không xóa lịch sử bước khi hết 3 s; giữ lease/ACK/MPU,
+ga, envelope, 200 ms xoay, 150 ms lùi, settle và Manual không né như cũ.
+
+**Điểm cần review:** giữ bảo vệ độc lập U19 có mẫu hợp lệ <=200 mm khi
+tự xoay, kể cả nếu bên được chọn trống. U19 >200 mm không veto xoay theo
+ngưỡng bên. Mẫu U19 không hợp lệ bị bỏ qua; U19 xa/no-echo trong bước
+không làm kết thúc sớm chỉ để tiến. Không thay đổi quy tắc xoay tay.
+Host kiểm biên U19 199/200/201 mm và cắt bước khi mẫu trở về 200 mm.
+Hai mẫu MPU yên, ACK 0, settle và survey mới vẫn cần trước bước tiếp.
+
+| Kiểm thử P1 | Kết quả |
+|---|---|
+| C++ host | 113484 assertions; 620 ca ma trận tự xoay từng hướng |
+| Native reflex | 148 kịch bản, 28 ca tìm lối, 197 pha nhả |
+| Dashboard | 53/53 PASS |
+| Sa bàn | 63/63 PASS, 1 hazard fail-open dự kiến |
+| Unittest | 59 PASS, 1 skip opt-in browser đã chạy riêng |
+| Motion build | PASS `simplev1-3a0edb88c249` (1172720 bytes) |
+| Brain build | PASS `simplev1-ce867c8e8f1c` |
+
+Sa bàn dùng hình học ray cho vật trước + bên đối diện, mất ECHO/yếu/lỗi
+đối xứng; thêm fixture `turn_injection` chỉ local để tiêm mẫu hợp lệ
+500 mm ngay khi đã có PWM tự xoay, ghi `turn_injected_us` vào CSV. Không
+đánh đồng phép tiêm tại publication với thời gian thu mẫu siêu âm.
+
+| Ca | Entry -> mẫu tiêm | Entry -> zero |
+|---|---:|---:|
+| Trái, vật trái | 16 ms | 16 ms |
+| Trái, vật phải | 16 ms | 201 ms |
+| Phải, vật phải | 21 ms | 21 ms |
+| Phải, vật trái | 22 ms | 200 ms |
+
+Native kiểm mở riêng trái/phải sau 5.5 s, không nhấn lại và không lặp
+bước trên cảnh cố định; host kiểm mở lần lượt từng bên đến 14 s. Mất
+heartbeat đến zero: native 250 ms, sa bàn 258 ms. ACK, STOP, nhả, reload,
+reconnect và Manual tắt né hồi quy đạt. Mốc 200/201 ms là lượng tử tick,
+không gia hạn deadline. Các kết quả không đo motor thật. Không sửa RTL;
+không chạy lại RTL/Gowin ở bản P1 (baseline trước RTL 4/4 gồm watchdog).
+Không push, OTA, flash hay thử xe thật. Log/timing nằm trong
+`build/front-avoidance-directional-review`, `build/vehicle-directional-review`,
+`build/dashboard-directional-review`.

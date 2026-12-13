@@ -251,9 +251,10 @@ def verified_search(native):
         (replace(base, name="measured_then_no_echo", obstructed=(400, 900, 0)), "search_timeout", [turn_left, probe_right]),
         (replace(base, name="left_no_echo_then_probes", obstructed=(400, 0, 900)), "search_timeout", [turn_right, probe_left]),
         (replace(base, name="no_echo_both_candidates", obstructed=(400, 0, 0)), "search_timeout", [probe_left, probe_right]),
-        (replace(base, name="no_echo_left_opposite_near", obstructed=(400, 0, 499)), "search_timeout", []),
-        (replace(base, name="no_echo_right_opposite_equal", obstructed=(400, 500, 0)), "search_timeout", []),
-        (replace(base, name="measured_opposite_equal", obstructed=(400, 900, 500)), "search_timeout", []),
+        (replace(base, name="no_echo_left_opposite_near", obstructed=(400, 0, 499)), "search_timeout", [probe_left]),
+        (replace(base, name="no_echo_right_opposite_equal", obstructed=(400, 500, 0)), "search_timeout", [probe_right]),
+        (replace(base, name="measured_opposite_equal", obstructed=(400, 900, 500)), "search_timeout", [turn_left]),
+        (replace(base, name="measured_left_equal", obstructed=(400, 500, 900)), "search_timeout", [turn_right]),
         (replace(base, name="spin_then_probe_then_reverse", obstructed=(400, 900, 0), rear_mm=900),
          "search_timeout", [turn_left, probe_right, reverse, turn_left]),
         (replace(base, name="side_opens_while_held", obstructed=(400, 350, 350), recovery_at=1550,
@@ -265,7 +266,7 @@ def verified_search(native):
         (replace(base, name="rear_only_reverse_once", obstructed=(400, 400, 400), rear_mm=900), "search_timeout", [reverse]),
         (replace(base, name="front_too_close_reverse_then_open", obstructed=(180, 900, 900), rear_mm=900, recovery_at=1200),
          "forward", [reverse]),
-        (replace(base, name="too_close_opposite_corner", obstructed=(400, 900, 200), rear_mm=900), "search_timeout", [reverse]),
+        (replace(base, name="too_close_opposite_corner", obstructed=(400, 900, 200), rear_mm=900), "search_timeout", [turn_left, reverse, turn_left]),
         (replace(base, name="settle_then_open", recovery_at=spin + 10), "forward", [turn_left]),
         (replace(base, name="no_echo_front_after_spin", no_echo_after=spin + 10), "forward", [turn_left]),
         (replace(base, name="stale_front_after_spin", freeze_after=spin + 10), "forward", [turn_left]),
@@ -496,7 +497,7 @@ def verified_clearance(native):
         assert bool(moved) == allowed, (case, trace)
         results.append((case, events, trace, None, None))
     # Explicit manual spins check only the requested side. Automatic
-    # recovery spins retain their independent both-side + front guard.
+    # recovery spins also check the intended side, plus the independent front minimum.
     for requested in (3, 4):
         for bad_side in (1, 2):
             for value in (500,):
@@ -578,7 +579,8 @@ def verified_continuous_hold(native):
     base=Scenario('wait_front_opens',obstructed=(400,400,400),rear_mm=600,
                   recovery_at=5500,recovered_ranges=(1200,400,400))
     cases=[base,
-           replace(base,name='wait_side_opens',recovered_ranges=(400,900,850)),
+           replace(base,name='wait_side_opens',recovered_ranges=(400,900,400)),
+           replace(base,name='wait_right_opens',recovered_ranges=(400,400,900)),
            replace(base,name='wait_static_reverse_once',recovery_at=10000,rear_mm=0),
            replace(base,name='wait_gyro_recovers',obstructed=(400,900,900),recovery_at=10000,
                    gyro_fails_at=1,gyro_recovers_at=5000),
@@ -603,8 +605,8 @@ def verified_continuous_hold(native):
             assert first_command(phases,lambda r:r[1]=='search_timeout'),phases
             if case.name=='wait_front_opens':
                 assert not moves and trace[-1][2]=='forward' and trace[-1][5],phases
-            elif case.name=='wait_side_opens':
-                assert len(moves)==2 and moves[0][0]>=case.recovery_at and trace[-1][3:6]==(0,0,0),phases
+            elif case.name in ('wait_side_opens','wait_right_opens'):
+                assert len(moves)==1 and moves[0][0]>=case.recovery_at and moves[0][2]==('left' if case.name=='wait_side_opens' else 'right') and trace[-1][3:6]==(0,0,0),phases
             elif case.name=='wait_static_reverse_once':
                 assert len(moves)==1 and moves[0][1]=='search_reverse' and trace[-1][3:6]==(0,0,0),phases
             elif case.name=='wait_gyro_recovers':

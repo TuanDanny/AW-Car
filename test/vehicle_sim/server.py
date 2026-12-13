@@ -79,6 +79,9 @@ class Lab(simulator.Native):
         self.log = deque(maxlen=12000)
         self.collision = False
         self.collision_seen = False
+        # Test-only publication at a known point inside a powered auto turn.
+        self.turn_injection = None
+        self.turn_injected_us = 0
 
     def event(self, kind, a=0, b=0, duration=0, generation=0):
         if kind in (2, 3, 4, 8) and hasattr(self, "intent"):
@@ -95,6 +98,8 @@ class Lab(simulator.Native):
         self.wheels = [0.0, 0.0]
         self.collision = False
         self.collision_seen = False
+        self.turn_injection = None
+        self.turn_injected_us = 0
         self.log.clear()
         self.intent = None
         self.last_input = 0
@@ -281,6 +286,16 @@ class Lab(simulator.Native):
                 self.next_gyro = now+.1
             inp, self.last_input = self.last_input, -1
             action = simulator.ACTION.get(self.intent, 1)
+            injected = False
+            if (self.turn_injection and PHASES[self.output[0]] in ('search_step','search_probe')
+                    and self.output[2]*self.output[3] < 0):
+                i = NAMES.index(self.turn_injection)
+                # Inject one fresh measured obstacle at publication, not a
+                # simulated claim about acoustic acquisition latency.
+                self.publish((now,i,self.clearance_cm*10,0,us,0),us)
+                self.turn_injected_us = us
+                self.turn_injection = None
+                injected = True
             self.reflex.dll.avoid_step_quality(self.fixture, us, inp, spi_ok, self.distance,
                 self.stamps, self.last_gyro, self.prev_quiet, action, self.avoid, self.clearance_cm * 10,
                 self.output, self.quality, self.received_us)
@@ -308,7 +323,7 @@ class Lab(simulator.Native):
             edge = not self.log or any(
                 ((self.log[-1][name] > 0) - (self.log[-1][name] < 0)) != ((value > 0) - (value < 0))
                 for name,value in zip(('left','right','driver','ack_left','ack_right'),self.output[2:7]))
-            if edge or inp != -1 or self.log[-1]['command_serial'] != self.command_serial or self.log[-1]['phase'] != PHASES[self.output[0]] or now-self.log[-1]['time'] >= .05:
+            if injected or edge or inp != -1 or self.log[-1]['command_serial'] != self.command_serial or self.log[-1]['phase'] != PHASES[self.output[0]] or now-self.log[-1]['time'] >= .05:
                 self.log.append({'time':now, 'elapsed_ms':self.now(), 'phase':PHASES[self.output[0]],
                     'action':ACTIONS[self.output[1]], 'left':self.output[2], 'right':self.output[3],
                     'ack_left':self.output[5], 'ack_right':self.output[6],
@@ -325,6 +340,7 @@ class Lab(simulator.Native):
                     'max_drive_gap_us':self.max_drive_gap_us, 'ack_age_us':us-self.ack_us if self.ack_us else -1,
                     'spi_errors':self.spi_errors, 'spi_ok':self.spi_ok_count, 'ack_seq':self.spi_seq,
                     'dropped_holds':self.dropped_holds, 'driver':self.output[4],
+                    'turn_injected_us':self.turn_injected_us,
                     'x':self.pose[0], 'y':self.pose[1], 'heading':self.pose[2], 'collision':self.collision,
                     'collision_seen':self.collision_seen})
             await asyncio.sleep(.005)
@@ -359,6 +375,10 @@ async def settings(request):
     lab = request.app['native']
     obj = await request.json()
     if 'reset' in obj: lab.reset_world()
+    if 'turn_injection' in obj:
+        if obj['turn_injection'] not in ('left','right'):
+            raise web.HTTPBadRequest(text='invalid turn injection')
+        lab.turn_injection = obj['turn_injection']
     if 'faults' in obj:
         for key in lab.faults:
             if key in obj['faults']:

@@ -88,9 +88,9 @@ Không thêm thời gian chờ mẫu riêng khi đổi hướng. STOP, nhả nú
 và mất ACK FPGA vẫn có hiệu lực.
 
 Motion ưu tiên xoay về bên có số đo mới xa nhất trên ngưỡng, rồi thử bên
-không có mẫu dùng được. Cả hai bên phải không có mẫu hợp lệ <= ngưỡng chung
-trước và trong bước xoay, kể cả bên đối diện; mẫu trước hợp lệ <=200 mm cũng
-chặn/cắt xoay. Nếu còn bí, Motion xét tự lùi một bước khi VL không có mẫu dùng
+không có mẫu dùng được. Chỉ bên cùng hướng tự xoay có mẫu hợp lệ <= ngưỡng
+chung mới chặn/cắt bước; bên đối diện không veto. Giữ bảo vệ độc lập U19
+hợp lệ <=200 mm cho tự xoay (điểm cần review). Nếu còn bí, Motion xét tự lùi một bước khi VL không có mẫu dùng
 được hoặc mẫu mới hợp lệ trên ngưỡng cộng 100 mm. Trong bước lùi, mẫu hợp lệ
 <= biên này cắt dừng. Sau đó xe dừng và
 đo lại. Xoay dùng duty thanh ga, envelope đề-pa Manual, mốc cắt thử 200 ms.

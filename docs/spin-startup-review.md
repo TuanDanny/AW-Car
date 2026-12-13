@@ -56,7 +56,7 @@ không mở rộng budget, không xoay/lùi liên tục.
 
 ## Khảo sát sau dừng và gyro
 
-Xoay đủ deadline trừ khi guard cắt: bất kỳ bên hợp lệ <= ngưỡng chung,
+Ở mốc thử cũ, xoay đủ deadline trừ khi guard cắt: bất kỳ bên hợp lệ <= ngưỡng chung,
 U19 hợp lệ <=200 mm, mất gyro, STOP/release/lease/ACK/budget. Mẫu không dùng
 được bỏ qua theo trial. Không lấy U19 xa/no-echo trong bước làm lý do cắt sớm;
 đợi zero ACK, >=250 ms, 2 mẫu gyro yên, rồi acquisition sau settle. Sau survey
@@ -67,6 +67,8 @@ hoặc góc tối thiểu; nếu guard cắt sớm hay motor kẹt, hướng có
 Nếu sau survey front vẫn chặn, thử bên còn lại, xét lùi một lần, rồi thử lại
 trong ngân sách. Nếu tiến lại và lại gặp vật, lượt tìm mới vẫn có thể xảy ra.
 Không coi fail-open là bảo vệ va chạm, kể cả mất ECHO khi đang xoay.
+Sau bản sửa P1 của `20d8835`, guard bên chỉ kiểm hướng đang xoay, không
+kiểm bên đối diện. U19 <=200 mm và các điều kiện thời gian/gyro/ACK vẫn giữ.
 
 `sensor_telemetry.cpp`: I2C1 GPIO6/7, 100 kHz; thử địa chỉ 0x68/69,
 MPU6050 ID 0x68 hoặc MPU6515 0x74; register 0x1a=3 (DLPF), gyro ±250 deg/s,

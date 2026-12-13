@@ -30,12 +30,13 @@ không ECHO có thể do ngoài tầm, mất nguồn hoặc tuột dây; xe có 
    thử trái trước. Mỗi bên đủ điều kiện được thử tối đa một lần trước khi xét lùi.
 2. Nếu hết bên có số đo phù hợp, xét bên chưa thử không có số đo dùng được.
    HC-SR04 hiện có trạng thái không ECHO; tín hiệu yếu là chất lượng dành cho
-   nguồn mẫu có thể phân loại riêng. Trước và trong mỗi bước xoay, cả U20 và
-   U21 được kiểm theo ngưỡng chung 300–700 mm: bất kỳ bên nào có số đo hợp lệ
-   bằng hoặc dưới ngưỡng đều chặn/cắt bước, kể cả bên đối diện hướng xoay.
-   Mẫu không dùng được ở một hoặc cả hai bên bị bỏ qua, không miễn kiểm bên
-   còn lại. Riêng U19 phía trước vẫn có giới hạn tối thiểu: mẫu hợp lệ <=200 mm
-   chặn/cắt xoay; điều kiện tiếp tục tiến ở trên không thay đổi.
+   nguồn mẫu có thể phân loại riêng. Trước và trong mỗi bước tự xoay, chỉ
+   U20 khi xoay trái hoặc U21 khi xoay phải được xét theo ngưỡng 300–700 mm:
+   mẫu hợp lệ cùng hướng bằng hoặc dưới ngưỡng chặn/cắt bước. Bên đối diện
+   không veto; mẫu cùng hướng không dùng được cho phép probe. Mặt nạ cơ hội
+   khi đứng chờ cũng tách từng bên. Ngoại lệ bảo vệ độc lập được giữ lại để
+   review: U19 hợp lệ <=200 mm chặn/cắt cả hai hướng tự xoay, không áp dụng
+   ngưỡng 300–700 mm cho U19 trong bước xoay. Điều kiện tiến lại không đổi.
 3. Nếu hết đường xoay, xét lùi một bước khi VL53L0X không có số đo dùng được
    hoặc mẫu mới hợp lệ lớn hơn ngưỡng đã chọn cộng 100 mm. Motion kiểm lại VL
    trong lúc lùi và cắt dừng nếu số đo hợp lệ không còn đủ khoảng cách;
