@@ -6,7 +6,9 @@ AI sang Motion qua UART. Manual hoạt động qua AW-CAR tại `192.168.4.1`.
 Wi-Fi router phục vụ Xiaozhi, OTA và log.
 
 [Bản hiện hành, mốc nghiệm thu và phần cứng chờ bổ sung](docs/current-release.md)
-ghi mã nguồn và mã firmware của cả ba board. `main` là nhánh chính thức.
+ghi Motion đã OTA trên nhánh cảm biến và các mốc lịch sử của ba board;
+[ghi nhận giữ Tiến thực tế ngày 13/12/2026](docs/continuous-manual-review.md#ghi-nhận-thử-thực-tế-motion-eaff7db31aa8)
+không phải nghiệm thu toàn bộ xe. `main` là nhánh chính thức.
 `prototype-v1` và `prototype-v2` là hai mốc phục hồi.
 
 | Thư mục | Nội dung |

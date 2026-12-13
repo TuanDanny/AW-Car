@@ -1,5 +1,10 @@
 # Điều tra lease Manual của Motion (bản review, chưa OTA)
 
+Đây là hồ sơ review lịch sử. Ghi nhận sau OTA Motion `simplev1-eaff7db31aa8`
+ngày 13/12/2026 nằm tại [review Manual](continuous-manual-review.md#ghi-nhận-thử-thực-tế-motion-eaff7db31aa8);
+không gộp số đếm lease giữa các boot/firmware hoặc kết luận nguyên nhân từ
+các mẫu log thiếu timeline đồng bộ.
+
 ## Bằng chứng và giới hạn
 
 Log cục bộ `build/outputs/manual-0c04640/live-test.ndjson` của firmware

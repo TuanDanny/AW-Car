@@ -58,10 +58,14 @@ Bản thử hiển thị pha xoay từng bước, tìm đường/đo lại và �
 cả trang chính và màn hình ngang. `search_timeout` là tên wire tương thích
 của trạng thái đứng chờ, không phải mất lệnh; `lease_expired`/`ack_lost` vẫn
 báo lỗi thật và yêu cầu thao tác mới. Xem chính sách thử lại trong
-[review Manual](continuous-manual-review.md#review-trên-baseline-5347d4b-thử-lại-có-bằng-chứng).
+[review Manual: quyền theo chu kỳ đóng/mở](continuous-manual-review.md#review-trên-baseline-b793241-quyền-theo-chu-kỳ-đóngmở).
 Số đo cảm biến gửi mỗi 500 ms. Phản hồi trạng thái điều khiển vẫn mỗi 100 ms.
-Bản thử Motion `simplev1-9695e541ea89` đã OTA và xác nhận khởi động hợp lệ;
-xoay, tự né và tìm đường theo điều kiện mới còn cần kiểm tra trên xe.
+Mốc Motion mới `simplev1-eaff7db31aa8` (source `92b3881`, 13/12/2026) đã OTA;
+người dùng báo giữ Tiến không thấy nút tự nhả hoặc dashboard báo hết hạn trước
+khi nhả. Log vẫn có `lease_expired`, chưa xác định nguyên nhân hay thời điểm
+tay nhả. Xem [ghi nhận thực tế và giới hạn](continuous-manual-review.md#ghi-nhận-thử-thực-tế-motion-eaff7db31aa8).
+Không coi quan sát đó là xác nhận đầy đủ xoay, lùi, tự né và các chu kỳ mới
+trên xe. `simplev1-9695e541ea89` là mốc OTA lịch sử.
 Nút **Cài đặt** ở cả hai giao diện mở cùng một hộp chọn **30 / 40 / 50 / 60 / 70 cm**.
 Mặc định 50 cm khi Motion khởi động. Đổi mức sẽ dừng lượt đang giữ và chỉ
 hiển thị đã áp dụng sau khi Motion trả STATUS với ngưỡng mới. **Tắt Né tránh**

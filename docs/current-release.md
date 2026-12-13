@@ -1,8 +1,20 @@
-> Nhánh cảm biến, ngày 13/12/2026: Motion `simplev1-7a39ee5c71cb` đã OTA và
-> người dùng xác nhận giữ Tiến giúp xe tự dò, thoát góc chết. Xem [ghi nhận và
-> giới hạn](continuous-manual-review.md#ghi-nhận-thử-trên-xe-ngày-13122026).
-> Thông tin Brain và FPGA trong tài liệu này vẫn là mốc lịch sử, chưa được
-> đối chiếu lại tại lượt thử đó.
+> **Motion hiện tại trên nhánh cảm biến, 13/12/2026:** OTA
+> `simplev1-eaff7db31aa8`, source `92b3881`, SHA-256 app
+> `11c32686acaeb1c72bcbb9b108cd492f70e75b04e9ad97a8dc36cd37dd3f123b`.
+> Người dùng đã giữ Tiến và báo không thấy nút tự nhả hoặc dashboard báo hết
+> hạn trước khi nhả. Log vẫn ghi `lease_expired`; sự kiện gần nhất có khoảng
+> cách hai lệnh 253,4 ms trong `search_settle`, bộ đếm sau đó từng lên 19 từ
+> boot. Chưa xác định thời điểm nhả hay nguyên nhân, không quy tất cả vào một
+> lượt giữ. SPI IO/frame/ACK bằng 0 tại lần kiểm tra, không phải nghiệm thu
+> toàn bộ flow. Xem [ghi nhận thực tế và giới hạn](continuous-manual-review.md#ghi-nhận-thử-thực-tế-motion-eaff7db31aa8)
+> và [hồi quy phần mềm](continuous-manual-review.md#review-trên-baseline-b793241-quyền-theo-chu-kỳ-đóngmở).
+> Fail-open vẫn có nguy cơ va chạm; chưa có số đo motor/góc/độ trễ thực tế
+> hay xác nhận đầy đủ các bước tự né trên firmware mới.
+>
+> Mốc Motion `simplev1-7a39ee5c71cb` (`7e11a83`) và quan sát tự dò/thoát góc chết
+> thuộc [lượt thử trước](continuous-manual-review.md#ghi-nhận-thử-trên-xe-ngày-13122026).
+> Brain và FPGA bên dưới vẫn là mốc lịch sử, chưa được đối chiếu lại tại lượt
+> thử mới; manifest ba board ngày 19/11 giữ nguyên, không phải manifest OTA mới.
 >
 > Cập nhật phần cứng ngày 29/11/2026: [PCB ủi V4 đã được người dùng chế tạo và đang hàn linh kiện](pcb-etch-status.md). Bằng chứng firmware dưới đây là mốc lịch sử, không phải kết quả kiểm tra Flash mới.
 >
@@ -12,7 +24,7 @@
 
 # Mốc tích hợp AW-Car ngày 19/11/2026
 
-## Firmware đang chạy
+## Firmware tại mốc lịch sử 19/11/2026
 
 | Board | Firmware | Bằng chứng đối chiếu |
 | --- | --- | --- |
@@ -40,7 +52,7 @@ với 0 vi phạm setup và hold tại 27 MHz. Chạy lại báo cáo Gowin bằ
 Khi cần tái tạo mốc này, checkout commit chứa bản manifest ngày 19/11/2026
 rồi làm theo [hướng dẫn build](build.md).
 
-## Phạm vi hiện tại
+## Phạm vi tại mốc lịch sử
 
 - Người dùng xác nhận xe chạy với đề-pa hàm mũ hệ số **1,40** và **150 ms**.
   Bản thử trên nhánh này đặt Thanh ga mặc định **1%**, gửi duty mục tiêu **64%**.

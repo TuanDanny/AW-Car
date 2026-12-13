@@ -1,6 +1,43 @@
 # Review: Manual giữ liên tục khi bật Né tránh
 
+## Ghi nhận thử thực tế Motion eaff7db31aa8
+
+Ngày 13/12/2026, trên nhánh `codex/ultrasonic-sensors`, Motion đã được OTA
+firmware `simplev1-eaff7db31aa8`, tương ứng source commit `92b3881`
+(`92b38819440c4d4c2d001eb6957398246dc9f95a`). SHA-256 app:
+`11c32686acaeb1c72bcbb9b108cd492f70e75b04e9ad97a8dc36cd37dd3f123b`.
+Đây là mốc Motion mới hơn, không phải xác nhận lại phiên bản Brain hoặc FPGA.
+Build được thực hiện trước commit source; không dùng riêng chuỗi Git nhúng
+để xác định nội dung firmware.
+
+| Bằng chứng của lượt thử/kiểm tra | Phạm vi kết luận |
+|---|---|
+| Người dùng đã giữ Tiến và báo không thấy nút tự nhả hoặc dashboard báo hết hạn trước khi nhả | Quan sát thực tế của người dùng, không phải timeline đầy đủ của sự kiện input/WebSocket |
+| Log có `lease_expired`; sự kiện gần nhất ghi khoảng cách giữa hai lệnh 253,4 ms trong `search_settle` | Có ghi nhận hết lease; khoảng cách vượt lease 250 ms, không xác định được thời điểm tay nhả hoặc nguyên nhân |
+| Bộ đếm expiry sau đó từng lên 19 từ boot | Bộ đếm tích lũy, không quy cả 19 lần vào một lượt giữ Tiến |
+| Bộ đếm SPI IO/frame/ACK đều 0 tại lần kiểm tra | Không ghi nhận lỗi thuộc các bộ đếm đó tại mẫu kiểm tra; không chứng minh toàn bộ flow hoặc độ ổn định SPI mọi thời điểm |
+
+Hai loại bằng chứng (quan sát trên dashboard và log) được giữ độc lập: không
+đủ timeline đồng bộ để kết luận hết lease xảy ra trước hay sau khi người dùng
+nhả, hoặc quy lỗi cho browser, mạng, mailbox hay firmware. Không kết luận
+lease đã hết lỗi; không thay đổi deadline chỉ từ ghi nhận này. Xem
+[review lease](hold-lease-review.md) để biết cách thu chẩn đoán.
+
+Phạm vi thử thực tế được ghi nhận ở đây chỉ là giữ Tiến và quan sát nút/trạng
+thái dashboard như trên; không có dữ liệu xác nhận riêng từng nhánh tự né,
+chu kỳ đóng/mở, xoay, lùi, STOP/ACK/watchdog, hay số đo motor, góc, quãng dừng,
+độ trễ Wi-Fi/SPI trên xe. Các kết quả hồi quy và build tại
+[review quyền theo chu kỳ](#review-trên-baseline-b793241-quyền-theo-chu-kỳ-đóngmở)
+là bằng chứng phần mềm/mô phỏng, không thay thế thử phần cứng. Mẫu không dùng
+được vẫn fail-open, không phải bằng chứng đường trống; xoay chỉ xét bên cùng
+hướng nên không bảo đảm khoảng hở toàn thân xe. Hysteresis 150 mm/100 ms chưa
+hiệu chuẩn; nhiễu dài tạo chuỗi acquisition giống vật chuyển vẫn có thể cấp
+quyền bước mới. Không khẳng định đã nghiệm thu an toàn tránh va chạm.
+
 ## Ghi nhận thử trên xe ngày 13/12/2026
+
+Mốc lịch sử trước firmware `simplev1-eaff7db31aa8`; không gộp quan sát thoát
+góc chết ở mốc này với lần giữ Tiến trên firmware mới.
 
 - Nhánh `codex/ultrasonic-sensors`, source Motion `7e11a83`, firmware
   `simplev1-7a39ee5c71cb`. OTA Motion đã xác nhận image SHA-256
@@ -33,7 +70,7 @@ mốc thử sau OTA ở đầu tài liệu để biết trạng thái mới hơn
   cùng hướng. Nhả rẽ khi vẫn giữ Tiến trả về tự né. Xoay tay tại chỗ chỉ
   kiểm bên cùng hướng. Tại baseline `20d8835` tự xoay vẫn kiểm cả hai bên;
   `3c4c19e` tách hai bên nhưng giữ U19 <=200 mm; review sau đã yêu cầu bỏ
-  guard U19 để chỉ kiểm bên cùng hướng, xem mục cuối.
+  guard U19 để chỉ kiểm bên cùng hướng, xem các mục review bên dưới.
 - `guard_blocked`, `search_timeout`, `search_blocked` là các pha chờ còn
   hiệu lực giữ, không phải lỗi lease. Chỉ `lease_expired` và `ack_lost` là
   pha yêu cầu nhả/thao tác mới; STOP, mất kết nối và nhả vẫn hủy lệnh.
@@ -42,7 +79,9 @@ mốc thử sau OTA ở đầu tài liệu để biết trạng thái mới hơn
   vật cản. Sau 3 s, tiếp tục khảo sát; hướng chưa thử vừa khả dụng có thể
   mở đợt mới. Không tự xóa lịch sử chỉ vì thời gian trôi qua. Nếu mọi hướng
   đã thử, chờ trước thông thoáng hoặc người lái thay đổi ý định; không có
-  bản đồ/định vị để bảo đảm tìm được mọi đường khả thi.
+  bản đồ/định vị để bảo đảm tìm được mọi đường khả thi. Giới hạn số lần thử
+  ở đây là thiết kế lịch sử; bản `92b3881` thay bằng
+  [quyền theo chu kỳ](#review-trên-baseline-b793241-quyền-theo-chu-kỳ-đóngmở).
 - Giữ tự xoay 200 ms, lùi 150 ms, ACK 0, settle tối thiểu 250 ms, hai mẫu
   MPU yên; khảo sát tối đa 250 ms. MPU mới tối đa 150 ms, poll 100 ms.
   Mất MPU cắt bước tự né và không cho tiếp tục từ pha khảo sát đến khi đủ
@@ -343,4 +382,5 @@ không nhận dạng source chỉ bằng chuỗi Git nhúng.
 Kết quả local: `build/front-avoidance-cycles-review/summary.json`,
 `build/dashboard-cycles-review`, `build/vehicle-cycles-review/summary.json`,
 `build/fpga/build-report.json`. Không chạy tổng hợp Gowin vì RTL không đổi.
-Không push, merge, OTA, flash, truy cập board hoặc điều khiển xe thật.
+Trong đợt kiểm thử/build này không push, merge, OTA, flash, truy cập board
+hoặc điều khiển xe thật. Xem [ghi nhận thực tế sau đó](#ghi-nhận-thử-thực-tế-motion-eaff7db31aa8).
