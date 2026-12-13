@@ -70,3 +70,15 @@ cockpit, xoay dọc cảm ứng/STOP, SSID và IP độc lập, mất UART/STA/S
 chọn tên không gửi Wi-Fi, xóa mật khẩu, chỉ lưu tên mạng, giới hạn 10, xóa,
 reload, dữ liệu lưu hỏng và Storage bị chặn. Telemetry Wi-Fi fixture là giả
 lập, không kiểm kết nối Wi-Fi hoặc NVS của phần cứng.
+
+Ca59–61 kiểm popup dừng giữ, khóa điều khiển và không replay, STOP cố định
+khi cuộn, telemetry U19/U20/U21/VL hợp lệ/thiếu/yếu/quá hạn, không hiện số đo
+của mẫu lỗi; kiểm hit-test nút ở 844×390, 667×375 và 568×320. Ảnh
+`cockpit-sensors-*.png` và `cockpit-settings-small.png` dùng số liệu fixture.
+Ca60 kiểm bảng một cột, bốn hàng không chồng nhau, rộng không quá 240 px,
+ẩn số đo lỗi, các nút chính cao ít nhất 44 px. Ca61 dùng CDP đa chạm: ngón 1
+giữ Tiến, ngón 2 mở bánh răng, STOP tùy nhánh, đóng popup trước khi nhả ngón 1;
+không drive lại sau neutral, chỉ lần chạm mới được phép lái. Trước sửa ca61
+không mở được popup (timeout); sau sửa pointerdown cả hai nhánh PASS.
+Ca48 vẫn kiểm giữ dài và cancel không liên quan; đổi ga khi giữ không còn
+được phép tiếp tục lượt cũ theo yêu cầu mới.

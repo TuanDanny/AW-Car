@@ -7,6 +7,11 @@ Render kiểm giá trị text/attribute trước khi ghi, tái dùng Intl.Number
 Không đổi cadence20Hz/STATUS10Hz hoặc dời xử lý quyền/STOP sang lịch vẽ.
 
 Trang tổng quan không phát lệnh hướng; mở cockpit mới lái bằng nút/phím.
+Cockpit có bảng khoảng cách một cột bốn hàng, bốn mũi tên và ba nút bánh răng/STOP/X.
+Popup chứa chế độ, né, ngưỡng, ga; STOP luôn truy cập được ở tiêu đề popup.
+Mở/đóng popup hoặc đổi ga hủy thao tác giữ, không khôi phục lệnh cũ.
+Bánh răng và đóng popup nhận pointerdown kể cả ngón phụ, với click bàn phím
+làm dự phòng; không khởi động lại lệnh khi nhả ngón cũ.
 Điện thoại dọc yêu cầu xoay, hủy giữ; desktop vẫn dùng cockpit. Lịch sử Wi-Fi
 chỉ lưu tối đa 10 SSID đã quan sát kết nối thành công trên trình duyệt, không
 lưu mật khẩu; không thay NVS hay giao thức. Xem giới hạn trong docs/dashboard.md.

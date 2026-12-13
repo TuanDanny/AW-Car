@@ -218,6 +218,19 @@ class DashboardTests(unittest.TestCase):
         if self.page.locator('#cockpit').is_hidden():
             self.page.locator('#open-cockpit').click()
 
+    def open_popup(self):
+        self.page.locator('#cockpit-settings').click()
+        self.page.locator('#drive-settings').wait_for()
+
+    def close_popup(self):
+        self.page.locator('#settings-close').click()
+        self.page.wait_for_function("!document.querySelector('#drive-settings').open")
+
+    def cockpit_avoidance(self):
+        self.open_popup()
+        self.page.locator('#cockpit-avoidance').click()
+        self.close_popup()
+
     def close_cockpit(self):
         if self.page.locator('#cockpit').is_visible():
             self.page.locator('#close-cockpit').click()
@@ -318,10 +331,10 @@ class DashboardTests(unittest.TestCase):
         cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
         self.wait_zero()
 
-    def test_48_cockpit_long_hold_survives_unrelated_cancel_and_throttle(self):
+    def test_48_cockpit_long_hold_survives_unrelated_cancel(self):
         self.page.set_viewport_size({'width': 844, 'height': 390})
         self.page.locator('#open-cockpit').click()
-        self.page.locator('#cockpit-avoidance').click()
+        self.cockpit_avoidance()
         cdp = self.context.new_cdp_session(self.page)
         cdp.send('Emulation.setTouchEmulationEnabled', {'enabled': True, 'maxTouchPoints': 5})
         forward = self.page.locator('#cockpit [data-action="forward"]')
@@ -330,10 +343,7 @@ class DashboardTests(unittest.TestCase):
         cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [point]})
         self.wait(lambda: self.probe.latest.get('action') == 'forward')
         marker = len(self.probe.sent)
-        slider = self.page.locator('#cockpit-speed')
-        slider.focus()
-        slider.evaluate("el => { el.value = '37'; el.dispatchEvent(new Event('input', {bubbles:true})); }")
-        slider.dispatch_event('pointercancel', {'pointerId': 98, 'bubbles': True, 'pointerType': 'touch'})
+        self.page.locator('#cockpit').dispatch_event('pointercancel', {'pointerId': 98, 'bubbles': True, 'pointerType': 'touch'})
         self.page.wait_for_timeout(6000)
         self.assertTrue(forward.evaluate("el => el.classList.contains('is-held')"))
         self.assertFalse(self.probe.commands('neutral', marker))
@@ -347,7 +357,7 @@ class DashboardTests(unittest.TestCase):
     def test_49_cockpit_reports_reflex_stop_and_requires_new_touch(self):
         self.page.set_viewport_size({'width': 844, 'height': 390})
         self.page.locator('#open-cockpit').click()
-        self.page.locator('#cockpit-avoidance').click()
+        self.cockpit_avoidance()
         cdp = self.context.new_cdp_session(self.page)
         cdp.send('Emulation.setTouchEmulationEnabled', {'enabled': True, 'maxTouchPoints': 5})
         forward = self.page.locator('#cockpit [data-action="forward"]')
@@ -395,7 +405,7 @@ class DashboardTests(unittest.TestCase):
         self.assertIn('Hết lease từ boot: 1', self.page.locator('#avoidance-controls').inner_text())
         self.page.set_viewport_size({'width': 844, 'height': 390})
         self.page.locator('#open-cockpit').click()
-        self.assertIn('Hết lease từ boot: 1', self.page.locator('.cockpit-name').inner_text())
+        self.assertIn('Hết lease từ boot: 1', self.page.locator('#cockpit-lease-history').inner_text())
         self.assert_no_drive(marker)
         self.assertFalse(self.probe.commands('neutral', marker))
         # Repeated history or a delayed prior-hold event is not a live fault
@@ -412,7 +422,7 @@ class DashboardTests(unittest.TestCase):
         self.assertFalse(self.probe.commands('neutral', marker))
         self.assertGreaterEqual(len(self.probe.commands('drive', marker)), 1)
         self.assertEqual(self.sim_state()['action'], 'forward')
-        self.assertIn('Hết lease từ boot: 2', self.page.locator('.cockpit-name').inner_text())
+        self.assertIn('Hết lease từ boot: 2', self.page.locator('#cockpit-lease-history').inner_text())
         self.page.keyboard.up('w')
         self.mute_status = False
         self.wait_zero()
@@ -420,7 +430,7 @@ class DashboardTests(unittest.TestCase):
     def test_55_cockpit_client_gap_notice(self):
         self.page.set_viewport_size({'width': 844, 'height': 390})
         self.page.locator('#open-cockpit').click()
-        self.page.locator('#cockpit-avoidance').click()
+        self.cockpit_avoidance()
         self.page.keyboard.down('w')
         self.wait(lambda: self.sim_state()['action'] == 'forward')
         self.page.evaluate('() => { const end=performance.now()+300; while(performance.now()<end) {} }')
@@ -433,10 +443,11 @@ class DashboardTests(unittest.TestCase):
     def test_36_cockpit_throttle_and_exit(self):
         self.page.set_viewport_size({'width': 844, 'height': 390})
         self.page.locator('#open-cockpit').click()
+        self.open_popup()
         self.page.locator('#cockpit-speed').evaluate("el => { el.value = '37'; el.dispatchEvent(new Event('input', {bubbles:true})); }")
         self.assertEqual(self.page.locator('#speed').input_value(), '37')
         self.assertEqual(self.page.locator('#cockpit-value').inner_text(), '37%')
-        self.assertEqual(self.page.locator('#cockpit-header-gas').inner_text(), '37%')
+        self.close_popup()
         self.page.keyboard.down('w')
         self.wait(lambda: self.probe.latest.get('action') == 'forward')
         self.page.locator('#close-cockpit').click()
@@ -514,7 +525,7 @@ class DashboardTests(unittest.TestCase):
         self.wait(lambda: any(c.get('avoid') and c['action'] == 'backward'
                               for c in self.probe.commands('drive')))
         marker = len(self.probe.sent)
-        self.page.locator('#cockpit-avoidance').click()
+        self.cockpit_avoidance()
         self.wait(lambda: bool(self.probe.commands('neutral', marker)))
         # Playwright may wait for actionability while the old hold is still
         # active. Only repeats BEFORE the terminal neutral are legitimate.
@@ -537,6 +548,7 @@ class DashboardTests(unittest.TestCase):
     def test_37_cockpit_mode_and_status(self):
         self.page.set_viewport_size({'width': 844, 'height': 390})
         self.page.locator('#open-cockpit').click()
+        self.open_popup()
         self.assertEqual(self.page.locator('#cockpit-manual').get_attribute('aria-pressed'), 'true')
         self.page.locator('#cockpit-ai').click()
         self.wait_mode('ai')
@@ -546,6 +558,7 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(self.page.locator('#cockpit-pwm').inner_text(), '0 / 0')
         self.page.locator('#cockpit-manual').click()
         self.wait_mode('manual')
+        self.close_popup()
 
     def test_01_immediate_hold_release_pointer_capture(self):
         self.assertEqual(self.page.get_by_role("slider", name="Thanh ga").input_value(), "1")
@@ -748,6 +761,123 @@ class DashboardTests(unittest.TestCase):
         self.page.keyboard.up('w')
         cdp.detach()
 
+    def test_59_popup_stops_and_blocks_held_keys(self):
+        self.page.set_viewport_size({'width': 667, 'height': 375})
+        self.open_cockpit()
+        self.page.keyboard.down('w')
+        self.wait(lambda: self.sim_state()['left'] > 0)
+        self.open_popup()
+        self.wait_zero()
+        marker = len(self.probe.sent)
+        self.page.locator('#cockpit-speed').evaluate("e=>{e.value='42';e.dispatchEvent(new Event('input',{bubbles:true}));}")
+        self.page.locator('#cockpit-avoidance').click()
+        self.page.locator('#drive-settings').evaluate("e=>e.scrollTop=e.scrollHeight")
+        stop = self.page.locator('#settings-stop')
+        self.assertTrue(stop.evaluate("e=>{const r=e.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===e;}"))
+        stop.click()
+        self.wait(lambda: bool(self.probe.commands('stop', marker)))
+        self.close_popup()
+        self.assert_no_drive(marker)
+        self.page.keyboard.up('w')
+        self.page.keyboard.down('w')
+        self.wait(lambda: self.sim_state()['left'] > 0)
+        self.page.keyboard.up('w')
+        self.wait_zero()
+
+    def test_61_multitouch_settings_stops_without_replay(self):
+        self.page.set_viewport_size({'width': 844, 'height': 390})
+        self.open_cockpit()
+        self.cockpit_avoidance()
+        cdp = self.context.new_cdp_session(self.page)
+        cdp.send('Emulation.setTouchEmulationEnabled', {'enabled': True, 'maxTouchPoints': 5})
+        def point(selector, identifier):
+            box = self.page.locator(selector).bounding_box()
+            return {'x': box['x']+box['width']/2, 'y': box['y']+box['height']/2, 'id': identifier}
+        def touch(kind, points):
+            cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': points})
+        for stop_first in (False, True):
+            with self.subTest(stop_first=stop_first):
+                forward = point('#forward', 1)
+                gear = point('#cockpit-settings', 2)
+                touch('touchStart', [forward])
+                self.wait(lambda: self.sim_state()['left'] > 0)
+                marker = len(self.probe.sent)
+                touch('touchStart', [forward, gear])
+                touch('touchEnd', [forward])
+                self.page.wait_for_function("document.querySelector('#drive-settings').open", timeout=2000)
+                self.wait(lambda: bool(self.probe.commands('neutral', marker)))
+                terminal = self.after_command('neutral', marker)
+                self.wait_zero()
+                self.assert_no_drive(terminal, duration=300)
+                if stop_first:
+                    stop = point('#settings-stop', 3)
+                    marker = len(self.probe.sent)
+                    touch('touchStart', [forward, stop])
+                    touch('touchEnd', [forward])
+                    self.wait(lambda: bool(self.probe.commands('stop', marker)))
+                    self.wait_zero()
+                close = point('#settings-close', 4)
+                touch('touchStart', [forward, close])
+                touch('touchEnd', [forward])
+                self.page.wait_for_function("!document.querySelector('#drive-settings').open", timeout=2000)
+                self.assert_no_drive(terminal, duration=300)
+                touch('touchEnd', [])
+                self.assert_no_drive(terminal, duration=300)
+                touch('touchStart', [point('#forward', 5)])
+                self.wait(lambda: self.sim_state()['left'] > 0)
+                touch('touchEnd', [])
+                self.wait_zero()
+        cdp.detach()
+
+    def test_60_cockpit_sensor_table_and_small_layout(self):
+        self.sim_event({'event':'sensors','sensors':{'tof_status':0,'tof_mm':640,
+            'ultrasonic':{'front':{'status':'ok','mm':420},'left':{'status':'no_echo','mm':999},
+                          'right':{'status':'weak_signal','mm':888}}}})
+        self.open_cockpit()
+        self.wait(lambda: self.page.locator('#cockpit-front-mm').inner_text() == '420 mm')
+        self.assertEqual(self.page.locator('#cockpit-rear-mm').inner_text(),'640 mm')
+        self.assertEqual(self.page.locator('#cockpit-left-mm').inner_text(),'—')
+        self.assertEqual(self.page.locator('#cockpit-left-state').inner_text(),'Mất ECHO')
+        self.assertEqual(self.page.locator('#cockpit-right-mm').inner_text(),'—')
+        self.assertEqual(self.page.locator('#cockpit-right-state').inner_text(),'Tín hiệu yếu')
+        self.assertEqual(self.page.locator('.cockpit-top button').count(),3)
+        self.assertTrue(self.page.locator('#cockpit-speed').is_hidden())
+        output=prepare_output()
+        for w,h in [(844,390),(667,375),(568,320)]:
+            self.page.set_viewport_size({'width':w,'height':h})
+            rows = [self.page.locator('#cockpit-'+side).bounding_box() for side in ['front','left','right','rear']]
+            for previous, current in zip(rows, rows[1:]):
+                self.assertAlmostEqual(previous['x'], current['x'], delta=1)
+                self.assertGreaterEqual(current['y'], previous['y']+previous['height']-1)
+            self.assertLessEqual(rows[0]['width'], 240)
+            self.assertTrue(self.page.locator('#cockpit-front-mm').is_visible())
+            self.assertTrue(self.page.locator('#cockpit-left-state').is_visible())
+            self.assertTrue(self.page.locator('#cockpit-left-mm').is_hidden())
+            for selector in ['#cockpit-stop','#cockpit-settings','#close-cockpit','#forward','#backward','#left','#right']:
+                box=self.page.locator(selector).bounding_box()
+                self.assertIsNotNone(box)
+                self.assertGreaterEqual(box['x'],0)
+                self.assertGreaterEqual(box['y'],0)
+                self.assertLessEqual(box['x']+box['width'],w+1)
+                self.assertLessEqual(box['y']+box['height'],h+1)
+                self.assertGreaterEqual(box['height'],44)
+                self.assertTrue(self.page.locator(selector).evaluate("e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}"))
+            self.page.screenshot(path=str(output/f'cockpit-sensors-{w}x{h}.png'))
+        self.open_popup()
+        self.page.screenshot(path=str(output/'cockpit-settings-small.png'))
+        self.close_popup()
+        self.sim_event({'event':'sensors','sensors':{'tof_status':2,'tof_mm':777,
+            'ultrasonic':{'front':{'status':'stale','mm':500},'left':{'status':'unavailable'}}}})
+        self.wait(lambda: self.page.locator('#cockpit-rear-state').inner_text()=='Tín hiệu yếu')
+        for side in ['front','left','right','rear']:
+            self.assertEqual(self.page.locator('#cockpit-'+side+'-mm').inner_text(),'—')
+        self.assertEqual(self.page.locator('#cockpit-right-state').inner_text(),'Chưa có dữ liệu')
+        self.mute_status=True
+        self.page.wait_for_selector('#telemetry[data-fresh="false"]')
+        for side in ['front','left','right','rear']:
+            self.assertEqual(self.page.locator('#cockpit-'+side+'-state').inner_text(),'Chưa có dữ liệu')
+        self.mute_status=False
+
     def test_57_wifi_history_and_independent_status(self):
         key = 'awcar-wifi-history-v1'
         self.wait(lambda: self.page.locator('#motion-wifi-name').inner_text() == 'Demo-Motion')
@@ -852,7 +982,7 @@ class DashboardTests(unittest.TestCase):
         self.page.keyboard.down("w")
         self.page.wait_for_timeout(100)
         second, second_probe = self.new_page()
-        self.page.wait_for_selector("#cockpit-reconnect:not([hidden])")
+        self.page.wait_for_selector("#cockpit-connection-note:not([hidden])")
         marker = len(self.probe.sent)
         note = self.page.locator("#connection-note").inner_text()
         self.assertIn("1001", note)
@@ -864,6 +994,7 @@ class DashboardTests(unittest.TestCase):
         self.assert_no_drive(marker)
         self.page.keyboard.up("w")
         self.page.bring_to_front()
+        self.open_popup()
         self.page.locator("#cockpit-reconnect").click()
         self.page.wait_for_selector('#telemetry[data-fresh="true"]')
         self.assertEqual(self.probe.socket_count, 2)
@@ -1018,7 +1149,7 @@ class DashboardTests(unittest.TestCase):
             self.page.evaluate("window.scrollTo(0, 0)")
             self.open_cockpit()
             self.assertTrue(self.page.locator('#cockpit-simulator').is_visible())
-            for selector in ['#cockpit-stop', '#forward', '#backward', '#left', '#right', '#cockpit-speed']:
+            for selector in ['#cockpit-stop', '#forward', '#backward', '#left', '#right', '#cockpit-settings', '#close-cockpit']:
                 box = self.page.locator(selector).bounding_box()
                 self.assertIsNotNone(box)
                 self.assertGreaterEqual(box['x'], 0)
@@ -1100,7 +1231,7 @@ class DashboardTests(unittest.TestCase):
         for avoid, pause in ((True, 300), (False, 550)):
             toggle=self.page.locator('#cockpit-avoidance')
             if (toggle.get_attribute('aria-pressed')=='true') != avoid:
-                toggle.click()
+                self.cockpit_avoidance()
             self.pointer_down()
             self.wait(lambda:self.sim_state()['left']>0)
             # A transient event-loop stall still within the actual lease.

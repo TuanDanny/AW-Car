@@ -16,13 +16,20 @@ HTTPS. AP Motion: `AW-CAR` / `123456789`, địa chỉ `http://192.168.4.1`.
   không có nút hướng và không gửi lệnh lái bằng W/S/A/D. Chọn **Mở điều khiển ngang**,
   sau đó giữ **Tiến**, **Lùi**, **Quay trái**, **Quay phải** hoặc W/S/A/D.
   Trái/phải quay tại chỗ. Trong cockpit:
-  Tiến/Lùi bên trái, Trái/Phải bên phải và thanh ga sát mép phải. Giữ Tiến/Lùi
+  Mũi tên Tiến/Lùi bên trái, Trái/Phải bên phải. Giữ Tiến/Lùi
   đồng thời Trái/Phải để rẽ. Điện thoại cần xoay ngang; thoát màn hình hoặc xoay
   về dọc hủy thao tác giữ. Điện thoại có con trỏ cảm ứng chính ở chế độ dọc chỉ
   hiện yêu cầu xoay, không giả xoay; desktop không bị khóa do tỷ lệ cửa sổ.
   Mở nhóm động tác bổ sung trong cockpit để dùng sáu động tác cung/pivot.
-  Thanh trên cùng có chọn Manual/AI, mức ga và PWM hai bên. Tốc độ thực ghi
-  chưa đo cho tới khi có đủ dữ liệu và hiệu chuẩn; phần trăm ga không phải km/h.
+  Góc trên trái có bảng nhỏ một cột bốn hàng: U19 trước, U20 trái, U21 phải và
+  VL sau. Mỗi hàng chỉ hiện mm nếu mẫu hợp lệ, nếu không thì hiện trạng thái
+  mất ECHO, tín hiệu yếu, quá hạn/lỗi/thiếu; không biến mẫu lỗi thành số đo.
+  Góc trên phải chỉ có bánh răng Cài đặt, STOP, X thoát. Popup chứa Manual/AI,
+  Né tránh, ngưỡng, thanh ga và giá trị ga, PWM và nối lại khi mất kết nối.
+  STOP trong tiêu đề popup luôn thao tác được khi cuộn. Mở/đóng popup hoặc
+  đổi ga hủy giữ; phải thao tác mới, không tự chạy lại. Phần trăm ga không phải km/h.
+  Bánh răng và nút đóng popup xử lý ngay pointerdown, kể cả ngón thứ hai khi
+  đang giữ Tiến; không chờ click tổng hợp. Vẫn hỗ trợ kích hoạt bằng bàn phím.
 - **Thanh ga** 0–100%, mặc định 1%. Ga 0% gửi duty mục tiêu 0%.
   Dải ga 1–100% được quy đổi tuyến tính sang duty mục tiêu 64–100% và làm tròn
   đến phần trăm nguyên. Ga 1% mới tương ứng ga 35% cũ. PWM trái/phải dùng thang ±1350
@@ -30,7 +37,7 @@ HTTPS. AP Motion: `AW-CAR` / `123456789`, địa chỉ `http://192.168.4.1`.
 - Nhấn **STOP** hoặc Space ngoài ô nhập để gửi STOP ngay. Motion chuyển
   Manual và đổi generation; Web chờ STATUS xác nhận, không tự báo đã dừng.
   Thanh STOP cố định dưới màn hình tổng quan; cockpit có STOP, thông báo lỗi và
-  nút nối lại riêng. Thoát cockpit hủy giữ; phím đang giữ phải nhả trước khi lái lại.
+  nút nối lại trong popup. Thoát cockpit hủy giữ; phím đang giữ phải nhả trước khi lái lại.
 - **AI** khóa bốn nút Manual. STOP, đổi mode, Bắt đầu nghe và Dừng nghe vẫn
   dùng được. Web không phân xử lệnh AI và không kéo dài thời lượng AI.
 - **Wi-Fi AI và quản trị** lưu mạng trên Motion và gửi tên mạng/mật khẩu tới Brain.
@@ -77,7 +84,7 @@ khi giữ một bàn đạp, hai hướng rẽ chồng nhau ưu tiên hướng n
 quay tại chỗ, hai hướng đối nhau vẫn hủy lệnh.
 Không có hàng đợi MOVE hoặc khôi phục thao tác sau STOP/đổi mode.
 
-**Bật né tránh** có trên trang chính và màn hình ngang khi Motion hỗ trợ.
+**Bật né tránh** có trên trang chính và trong popup màn hình ngang khi Motion hỗ trợ.
 Bật công tắc khi Manual đang kết nối, sau đó giữ Tiến hoặc phím W để Motion
 tự chọn hướng né. Lệnh tiến kết hợp Trái/Phải ưu tiên hướng người lái,
 kiểm trước và bên tương ứng. Nhả hướng nhưng vẫn giữ Tiến thì trở lại tự né.
@@ -171,6 +178,40 @@ commit. Demo xem ở localhost: chạy `python utils/simulator.py --port 8827` r
 mở `http://127.0.0.1:8827`; chỉ dùng SSID/IP giả lập. Không coi các kết quả
 này là nghiệm thu Wi-Fi, flash, NVS, motor hoặc xác định nguyên nhân lease hết hạn
 trên xe thật. Giữ lịch sử điều tra `a06a090` riêng.
+
+Review cockpit bốn hàng dọc (baseline `a08dd45`, chưa OTA): bảng cảm biến
+ở góc trái trên, ba nút góc phải, ga/chế độ trong popup. Ca đa chạm 61 tái hiện
+timeout mở popup trước sửa; sau khi chuyển bánh răng và đóng sang pointerdown,
+cả hai nhánh (có/không STOP trước khi đóng) PASS, không phát lại lệnh của ngón 1.
+Kiểm cả thao tác mới ngay sau khi đóng: việc hủy giữ diễn ra trước khi đóng,
+không nằm trong sự kiện close đến trễ. Ca60 kiểm bảng bốn hàng và hit-test ở
+844×390, 667×375, 568×320; desktop và portrait cũng được kiểm.
+
+| Kiểm thử | Kết quả |
+|---|---|
+| Browser chạy riêng cổng 8839 | 61/61 PASS, 135,601 s |
+| Sa bàn cột dọc | 82 cảnh PASS, 1 hazard fail-open dự kiến |
+| Host C++ / unittest | 123009 assertions PASS; 59 PASS, 1 skip browser opt-in |
+| Motion build | PASS `simplev1-f7a29b1946fd`, 1188496 bytes |
+| Brain build, RTL | PASS `simplev1-ce867c8e8f1c`, RTL 4/4 trong đợt cockpit trước chỉnh CSS/đa chạm; source Brain/RTL không đổi |
+| Kiểm tra repository / diff | PASS |
+
+Lượt browser chạy song song build/sa bàn đạt 60/61: ca01 đo 112,4 ms từ
+pointerdown tới drive đầu, vượt giới hạn 25 ms của fixture. Chạy lại riêng
+61/61 PASS, không thay code điều khiển hoặc nới assert giữa hai lượt. Không
+quy chắc chắn nguyên nhân lần FAIL cho tải máy và không coi rerun là chứng
+minh độ trễ realtime. Sa bàn đo 250000 us từ receipt cuối tới zero khi bỏ
+heartbeat; FIFO giả lập 262000 us, không hồi sinh hold đã hết lease. Đây vẫn
+là số liệu mô phỏng, không xác định nguyên nhân lease trên xe.
+
+SHA-256 Motion app `0051c117bc311812f3452076a74d67ed269ea0ae02f3f683bb5d4ba23bb76751`
+(build trước commit, đã đối chiếu file). Ảnh cuối trong
+`build/dashboard-paint-column-isolated/`, sa bàn trong
+`build/vehicle-paint-column-final/`; bằng chứng trước/sau đa chạm trong
+`build/dashboard-paint-touch-before/` và `build/dashboard-paint-touch-after/`.
+Demo hiện dùng `python utils/simulator.py --port 8837` và `http://127.0.0.1:8837`.
+Không commit build/log, không chạy lại Gowin vì RTL không đổi, không push,
+OTA, flash hay điều khiển xe thật. Hai README chỉnh dở ngoài phạm vi giữ nguyên.
 
 ```powershell
 python -m pip install -r test/browser/requirements.txt

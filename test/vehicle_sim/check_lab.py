@@ -65,10 +65,12 @@ def run(url, output):
                 page.wait_for_timeout(650)
                 if page.locator('#cockpit').is_hidden(): page.locator('#open-cockpit').click()
                 page.wait_for_function("!document.querySelector('#forward').disabled")
+                page.locator('#cockpit-settings').click()
                 toggle=page.locator('#cockpit-avoidance')
                 if (toggle.get_attribute('aria-pressed')=='true')!=avoid:
                     toggle.click()
                 page.locator('#cockpit-speed').evaluate("(el, value) => {el.value=String(value);el.dispatchEvent(new Event('input',{bubbles:true}));el.blur()}",throttle)
+                page.locator('#settings-close').click()
                 page.locator('#forward').focus()
             def press(keys):
                 for key in keys: page.keyboard.down(key)
