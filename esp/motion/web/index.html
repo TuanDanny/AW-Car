@@ -50,16 +50,10 @@
     .modes { display: flex; gap: 4px; background: var(--paper); padding: 4px; border-radius: 12px; }
     .modes button { border: 0; border-radius: 9px; padding: 9px 15px; font-size: 13px; font-weight: 650; color: var(--muted); background: transparent; }
     .modes button[aria-pressed="true"] { background: var(--ink); color: var(--white); }
-    .pad { display: grid; grid-template: repeat(3, 86px) / repeat(3, 1fr); gap: 10px; max-width: 392px; margin: 27px auto 15px; }
     .direction { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 6px; padding: 9px 4px; color: var(--blue); background: var(--pale); border: 1px solid transparent; border-radius: 16px; font-size: 13px; font-weight: 650; user-select: none; -webkit-user-select: none; touch-action: none; }
     .direction svg { width: 25px; height: 25px; stroke-width: 1.7; }
     .direction:not(:disabled):hover { border-color: #a5bce8; }
     .direction.is-held { background: var(--blue); color: var(--white); border-color: var(--blue); }
-    #forward { grid-area: 1 / 2; } #left { grid-area: 2 / 1; }
-    #right { grid-area: 2 / 3; } #backward { grid-area: 3 / 2; }
-    .pad-center { grid-area: 2 / 2; display: grid; place-items: center; color: var(--ink); }
-    .car { width: 44px; height: 70px; }
-    .pad-hint { text-align: center; min-height: 22px; color: var(--muted); font-size: 12px; margin-bottom: 19px; }
     .primitive-pad { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0; }
     .primitive-pad .direction { min-height: 62px; }
     #primitives { margin: 0 0 18px; }
@@ -126,7 +120,6 @@
       .intro { align-items: flex-start; margin: 6px 0 20px; flex-direction: column; gap: 12px; }
       .intro p { font-size: 13px; } .layout { grid-template-columns: 1fr; gap: 16px; }
       .panel { padding: 21px; border-radius: 19px; } .right-stack { gap: 16px; }
-      .pad { max-width: 350px; margin-top: 18px; grid-template-rows: repeat(3, 70px); gap: 8px; }
       .direction { font-size: 12px; border-radius: 14px; } .modes button { padding: 9px 13px; }
       .telemetry { margin-top: 16px; } .metrics { grid-template-columns: 1fr 1fr; gap: 20px; }
       .diagnostics { grid-template-columns: 1fr 1fr; } .stop-dock { padding-top: 12px; }
@@ -137,7 +130,7 @@
     @media (max-width: 350px) {
       .panel { padding: 16px; } .top { align-items: flex-start; }
       .brand { gap: 8px; } .brand-mark { width: 29px; }
-      .session { max-width: 130px; } .pad { gap: 7px; } .direction { font-size: 11px; }
+      .session { max-width: 130px; } .direction { font-size: 11px; }
       .form-bottom { align-items: flex-start; flex-direction: column; } #stop { width: 43%; }
     }
     .enter-drive { margin-top: 16px; width: 100%; font-size: 15px; }
@@ -186,11 +179,66 @@
       .cockpit-modes button { padding: 7px 6px; }
       .cockpit-exit, .cockpit-stop { padding: 9px 10px; }
     }
-    @media (orientation: portrait) {
+    @media (orientation: portrait) and (pointer: coarse) {
       .cockpit-controls { display: none; }
       .cockpit-stats { display: none; }
       .rotate-note { position: absolute; inset: 0; display: grid; place-content: center; padding: 28px; text-align: center; color: #d6ebf7; line-height: 1.6; pointer-events: none; }
       .cockpit-top { z-index: 1; }
+    }
+    /* Compact overview and an isolated landscape driving surface. */
+    .wrap { width: min(1100px, calc(100% - 32px)); }
+    .top { padding: 20px 0 14px; }
+    .intro { margin: 4px 0 16px; }
+    .layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 16px; }
+    .panel { padding: 20px; border-radius: 16px; }
+    .sub, .chip, .notice, .listen-state, .field label, .metric .label,
+    .metric .unit, summary, dt, dd, .last-status, .footnote,
+    .form-bottom .sub, .motion-state span { font-size: 14px; }
+    h2, .telemetry-head h2 { font-size: 19px; }
+    .button, .modes button, .direction { font-size: 15px; }
+    .enter-drive { min-height: 60px; font-size: 18px; }
+    #avoidance-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+    #avoidance-controls p { flex-basis: 100%; margin: 0; }
+    .network-cards { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin: 16px 0; }
+    .network-board { display: grid; gap: 5px; padding: 12px; background: var(--paper); border-radius: 10px; overflow-wrap: anywhere; min-width: 0; font-size: 15px; }
+    .network-board .sub { margin: 0; }
+    .history-row { display: flex; gap: 8px; margin: 8px 0; }
+    .history-row button:first-child { flex: 1; min-width: 0; text-align: left; overflow-wrap: anywhere; }
+    #wifi-history-clear { margin-top: 8px; }
+    .cockpit { display: flex; flex-direction: column; padding: max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left)); background: #10263e; }
+    .cockpit::before { display: none; }
+    .cockpit-top { position: relative; inset: auto; flex: 0 0 auto; flex-wrap: wrap; gap: 8px; z-index: 2; }
+    .cockpit-name { flex: 1 1 140px; min-width: 0; }
+    .cockpit-name small { font-size: 13px; line-height: 1.2; letter-spacing: 0; overflow-wrap: anywhere; }
+    #cockpit-simulator { color: #ffd59a; font-weight: 700; }
+    .cockpit-stats { font-size: 12px; margin-right: 0; }
+    .cockpit-modes button, .cockpit-exit, .cockpit-stop { font-size: 14px; min-height: 40px; }
+    .cockpit-controls { position: relative; inset: auto; flex: 1; min-height: 0; grid-template-columns: auto minmax(0,1fr) auto 44px; align-items: center; margin-top: 10px; gap: 10px; }
+    .cockpit .direction { width: clamp(64px,12vw,112px); height: clamp(56px,19vh,108px); font-size: 15px; }
+    .cockpit-center { min-width: 0; width: 100%; max-height: 100%; overflow-y: auto; }
+    .cockpit-center strong { font-size: clamp(24px,5vw,42px); }
+    .cockpit-hint { font-size: 13px; margin: 4px 0; }
+    #cockpit-notice, #cockpit-connection-note { flex-basis: 100%; margin: 0; font-size: 14px; line-height: 1.3; overflow-wrap: anywhere; }
+    #cockpit-notice[data-error="true"], #cockpit-connection-note { color: #ffb9bf; }
+    .safety-note { color: var(--amber); }
+    .cockpit .safety-note { color: #ffd59a; }
+    #primitives { border: 0; padding: 4px; margin: 0; }
+    #primitives summary { padding: 8px 0; font-size: 14px; color: #c8deef; }
+    .primitive-pad { grid-template-columns: repeat(2,minmax(0,1fr)); margin: 8px 0; gap: 6px; }
+    .cockpit .primitive-pad .direction { width: 100%; min-height: 42px; height: auto; font-size: 13px; padding: 6px; }
+    @media (max-width: 760px) {
+      .layout { grid-template-columns: 1fr; }
+      .panel { padding: 16px; }
+      .network-cards { gap: 8px; }
+    }
+    @media (orientation: portrait) and (pointer: coarse) {
+      .cockpit-controls { display: none; }
+      .cockpit-stats { display: none; }
+    }
+    @media (max-width: 600px) and (orientation: portrait) and (pointer: fine) {
+      .cockpit-controls { grid-template-columns: 1fr 1fr 44px; grid-template-rows: minmax(0,1fr) auto; }
+      .cockpit-center { grid-column: 1 / -1; grid-row: 1; }
+      .pedals, .steering, .cockpit-gas { grid-row: 2; }
     }
   </style>
 </head>
@@ -198,7 +246,7 @@
   <header class="wrap top">
     <div class="brand">
       <svg class="brand-mark" viewBox="0 0 44 44" fill="none" aria-hidden="true"><rect x="10" y="3" width="24" height="38" rx="10" stroke="currentColor" stroke-width="2"/><path d="M16 18l6-6 6 6M22 12v18" stroke="currentColor" stroke-width="2"/><path d="M5 12v7m0 6v7m34-20v7m0 6v7" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
-      <div><div class="brand-name">AW-CAR</div><small>simplev1 / Motion</small></div>
+      <div class="brand-name">AW-CAR</div>
     </div>
     <div class="session">
       <span id="connection" class="chip" data-state="warn"><span class="dot"></span><span id="connection-label">Đang kết nối</span></span>
@@ -207,46 +255,27 @@
   </header>
   <main class="wrap">
     <div class="intro">
-      <div><h1>Điều khiển xe</h1><p>Giữ để di chuyển. Thả để về 0.</p></div>
+      <h1>Tổng quan xe</h1>
       <div id="simulator" class="sim" hidden>MÔ PHỎNG · Không phải xe thật</div>
     </div>
     <p id="connection-note" class="connection-note" role="status" hidden></p>
     <div class="layout">
+      <div class="right-stack">
       <section class="panel" aria-labelledby="drive-title">
         <div class="panel-head">
-          <h2 id="drive-title">Di chuyển</h2>
+          <h2 id="drive-title">Điều khiển</h2>
           <div class="modes" role="group" aria-label="Chế độ">
             <button id="manual-mode" type="button" aria-pressed="false" disabled>Manual</button>
             <button id="ai-mode" type="button" aria-pressed="false" disabled>AI</button>
           </div>
         </div>
         <p id="mode-hint" class="sub">Chờ trạng thái Motion trước khi điều khiển.</p>
-        <button id="open-cockpit" class="button primary enter-drive" type="button">Bật điều khiển ngang</button>
-        <div class="pad" role="group" aria-label="Giữ để di chuyển">
-          <button class="direction" id="forward" data-action="forward" aria-label="Tiến" aria-keyshortcuts="W" type="button" disabled><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" aria-hidden="true"><path d="M14 23V5m-7 7 7-7 7 7"/></svg><span>Tiến</span></button>
-          <button class="direction" id="left" data-action="left" aria-label="Quay trái" aria-keyshortcuts="A" type="button" disabled><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" aria-hidden="true"><path d="M8 7H4v8m0-8 6 5m-6-5a10 10 0 1 1-1 13"/></svg><span>Quay trái</span></button>
-          <div class="pad-center" aria-hidden="true"><svg class="car" viewBox="0 0 44 70" fill="none"><rect x="10" y="6" width="24" height="58" rx="9" stroke="currentColor" stroke-width="1.5"/><path d="M10 22h24M10 47h24m-18-9 6-8 6 8M22 30v15" stroke="currentColor" stroke-width="1.5"/><path d="M5 16v12m0 15v12m34-39v12m0 15v12" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg></div>
-          <button class="direction" id="right" data-action="right" aria-label="Quay phải" aria-keyshortcuts="D" type="button" disabled><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" aria-hidden="true"><path d="M20 7h4v8m0-8-6 5m6-5a10 10 0 1 0 1 13"/></svg><span>Quay phải</span></button>
-          <button class="direction" id="backward" data-action="backward" aria-label="Lùi" aria-keyshortcuts="S" type="button" disabled><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" aria-hidden="true"><path d="M14 5v18m-7-7 7 7 7-7"/></svg><span>Lùi</span></button>
-        </div>
-        <div class="pad-hint">Giữ Tiến hoặc Lùi cùng Trái/Phải để rẽ · <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></div>
-        <details id="primitives">
-          <summary>Rẽ cong &amp; quay quanh một bên</summary>
-          <p class="sub">Giữ để chạy, nhả về 0. Rẽ cong: ga bên trong bằng một nửa bên ngoài. Khi lùi, trái/phải là hướng đầu xe xoay.</p>
-          <div class="primitive-pad" role="group" aria-label="Động tác bổ sung">
-            <button class="direction" id="forward_left" data-action="forward_left" type="button" disabled>Tiến rẽ trái</button>
-            <button class="direction" id="forward_right" data-action="forward_right" type="button" disabled>Tiến rẽ phải</button>
-            <button class="direction" id="backward_left" data-action="backward_left" type="button" disabled>Lùi · đầu xoay trái</button>
-            <button class="direction" id="backward_right" data-action="backward_right" type="button" disabled>Lùi · đầu xoay phải</button>
-            <button class="direction" id="pivot_left" data-action="pivot_left" type="button" disabled>Quay quanh bên trái</button>
-            <button class="direction" id="pivot_right" data-action="pivot_right" type="button" disabled>Quay quanh bên phải</button>
-          </div>
-          <p class="sub">Quay quanh một bên: bên đó nhận ga 0, không phải phanh giữ bánh. Chưa điều khiển theo góc hoặc bán kính đo được.</p>
-        </details>
+        <button id="open-cockpit" class="button primary enter-drive" type="button">Mở điều khiển ngang</button>
         <div id="avoidance-controls" class="speed" hidden>
           <button id="avoidance-toggle" class="direction avoidance-toggle" type="button" aria-pressed="false" disabled>Bật né tránh</button>
           <button id="open-settings" class="direction avoidance-toggle" type="button" disabled>Cài đặt</button>
           <p id="avoidance-status" class="sub" role="status"></p>
+          <p class="sub safety-note">Mất mẫu cảm biến vẫn cho phép di chuyển.</p>
           <p id="lease-history" class="sub" role="status" hidden></p>
         </div>
         <div class="speed">
@@ -255,25 +284,32 @@
           <div class="range-ends"><span>0%</span><span>100%</span></div>
         </div>
       </section>
-      <div class="right-stack">
         <section class="panel" aria-labelledby="brain-title">
           <div class="panel-head"><h2 id="brain-title">Trò chuyện với Brain</h2><span id="brain-link" class="chip"><span class="dot"></span><span>Chưa có dữ liệu</span></span></div>
-          <p class="sub">Nghe và trò chuyện ở cả Manual lẫn AI.</p>
           <div class="links"><span id="wifi-link" class="chip"><span class="dot"></span><span>Wi-Fi —</span></span><span id="cloud-link" class="chip"><span class="dot"></span><span>Cloud —</span></span></div>
           <p id="listen-state" class="listen-state">Chưa có trạng thái nghe.</p>
           <div class="button-row"><button id="listen-start" class="button primary" type="button" disabled>Bắt đầu nghe</button><button id="listen-stop" class="button" type="button" disabled>Dừng nghe</button></div>
         </section>
+      </div>
         <section class="panel" aria-labelledby="wifi-title">
           <h2 id="wifi-title">Wi-Fi AI và quản trị</h2>
-          <p class="sub">Điện thoại vẫn kết nối với AP của Motion.</p>
+          <p class="sub">AP điều khiển: <strong>AW-CAR · 192.168.4.1</strong></p>
+          <div id="network-caption" class="network-cards">
+            <div class="network-board"><strong>Motion · STA</strong><span id="motion-wifi-name">Chưa có dữ liệu</span><span id="motion-wifi-ip">IP: —</span><span id="motion-wifi-state" class="sub">Chưa cập nhật</span></div>
+            <div class="network-board"><strong>Brain · STA</strong><span id="brain-wifi-name">Chưa có dữ liệu</span><span id="brain-wifi-ip">IP: —</span><span id="brain-wifi-state" class="sub">Chưa cập nhật</span></div>
+          </div>
+          <details id="wifi-history-panel" open><summary>Mạng đã kết nối</summary>
+            <p class="sub">Lưu tên mạng trên trình duyệt này. Chọn tên rồi nhập mật khẩu; không tự kết nối. Mạng đang nối có thể được ghi lại khi tải trang.</p>
+            <div id="wifi-history-list"></div>
+            <p id="wifi-history-state" class="sub" role="status"></p>
+            <button id="wifi-history-clear" class="button" type="button">Xóa lịch sử</button>
+          </details>
           <form id="wifi-form" autocomplete="off">
             <div class="field"><label for="ssid">Tên mạng (SSID)</label><input id="ssid" name="ssid" type="text" maxlength="32" placeholder="Tên Wi-Fi Internet" autocomplete="off" required></div>
-            <div class="field"><label for="password">Mật khẩu</label><input id="password" name="password" type="password" maxlength="64" placeholder="Để trống nếu mạng mở" autocomplete="new-password"></div>
-            <div class="form-bottom"><p class="sub">Cấu hình Brain và Motion. Lái xe vẫn qua AW-CAR.</p><button id="wifi-submit" class="button primary" type="submit" disabled>Kết nối Wi-Fi</button></div>
+            <div class="field"><label for="password">Mật khẩu</label><input id="password" name="password" type="password" maxlength="64" placeholder="Để trống nếu mạng mở" autocomplete="off"></div>
+            <div class="form-bottom"><p class="sub">Gửi cấu hình cho Motion và Brain.</p><button id="wifi-submit" class="button primary" type="submit" disabled>Kết nối Wi-Fi</button></div>
           </form>
-          <div id="network-caption" class="network-caption">Mạng hiện tại: —<br>IP Brain: —</div>
         </section>
-      </div>
     </div>
     <section id="latency-panel" class="panel telemetry" hidden aria-labelledby="latency-title">
       <h2 id="latency-title">Đo bấm → FPGA xác nhận</h2>
@@ -334,7 +370,7 @@
         </div>
       </div>
     </section>
-    <p class="footnote">PWM là lệnh điều khiển, không phải tốc độ đo. Encoder một OUT chỉ đếm cạnh, không xác định chiều.</p>
+    <p class="footnote">PWM không phải tốc độ đo. Encoder một OUT không xác định chiều.</p>
   </main>
   <footer class="stop-dock">
     <div class="wrap dock-inner">
@@ -344,11 +380,10 @@
   </footer>
   <section id="cockpit" class="cockpit" aria-label="Màn hình điều khiển ngang" hidden>
     <div class="cockpit-top">
-      <div class="cockpit-name">AW-CAR <small id="cockpit-link">Chờ kết nối</small><small id="cockpit-lease-history" hidden></small></div>
+      <div class="cockpit-name">AW-CAR <small id="cockpit-simulator" hidden>MÔ PHỎNG</small><small id="cockpit-link">Chờ kết nối</small><small id="cockpit-lease-history" hidden></small></div>
       <div class="cockpit-stats" aria-label="Thông số xe">
         <div>GA<strong id="cockpit-header-gas">1%</strong></div>
         <div>PWM TRÁI / PHẢI<strong id="cockpit-pwm">— / —</strong></div>
-        <div>TỐC ĐỘ THỰC<strong>Chưa đo</strong></div>
       </div>
       <div class="cockpit-modes" role="group" aria-label="Chế độ điều khiển">
         <button id="cockpit-manual" type="button" aria-pressed="false" disabled>Manual</button>
@@ -356,19 +391,35 @@
         <button id="cockpit-avoidance" type="button" aria-pressed="false" hidden disabled>Né tránh</button>
       </div>
       <button id="cockpit-settings" class="cockpit-exit" type="button" hidden disabled>Cài đặt</button>
+      <button id="cockpit-reconnect" class="cockpit-exit" type="button" hidden>Kết nối lại</button>
       <button id="cockpit-stop" class="cockpit-stop" type="button">STOP</button>
       <button id="close-cockpit" class="cockpit-exit" type="button">Thoát ✕</button>
+      <p id="cockpit-connection-note" role="status" hidden></p>
+      <p id="cockpit-notice" role="status" hidden></p>
     </div>
     <div class="rotate-note">↻<br>Xoay ngang điện thoại để bắt đầu điều khiển</div>
     <div class="cockpit-controls">
       <div class="pedals" role="group" aria-label="Tiến và lùi">
-        <button class="direction" data-action="forward" type="button" aria-label="Tiến" disabled><span>▲</span>Tiến</button>
-        <button class="direction" data-action="backward" type="button" aria-label="Lùi" disabled><span>▼</span>Lùi</button>
+        <button class="direction" id="forward" data-action="forward" type="button" aria-label="Tiến" disabled><span>▲</span>Tiến</button>
+        <button class="direction" id="backward" data-action="backward" type="button" aria-label="Lùi" disabled><span>▼</span>Lùi</button>
       </div>
-      <div class="cockpit-center">MỨC GA<strong id="cockpit-value">1%</strong>Giữ ga và hướng để rẽ</div>
+      <div class="cockpit-center">GA<strong id="cockpit-value">1%</strong><p class="cockpit-hint">W A S D · Space: STOP</p><p class="cockpit-hint safety-note" id="cockpit-fail-open" hidden>Né: mất mẫu vẫn cho đi.</p>
+        <details id="primitives">
+          <summary>Rẽ cong &amp; quay quanh một bên</summary>
+
+          <div class="primitive-pad" role="group" aria-label="Động tác bổ sung">
+            <button class="direction" id="forward_left" data-action="forward_left" type="button" disabled>Tiến rẽ trái</button>
+            <button class="direction" id="forward_right" data-action="forward_right" type="button" disabled>Tiến rẽ phải</button>
+            <button class="direction" id="backward_left" data-action="backward_left" type="button" disabled>Lùi · đầu xoay trái</button>
+            <button class="direction" id="backward_right" data-action="backward_right" type="button" disabled>Lùi · đầu xoay phải</button>
+            <button class="direction" id="pivot_left" data-action="pivot_left" type="button" disabled>Quay quanh bên trái</button>
+            <button class="direction" id="pivot_right" data-action="pivot_right" type="button" disabled>Quay quanh bên phải</button>
+          </div>
+        </details>
+</div>
       <div class="steering" role="group" aria-label="Điều hướng">
-        <button class="direction" data-action="left" type="button" aria-label="Trái" disabled><span>◀</span>Trái</button>
-        <button class="direction" data-action="right" type="button" aria-label="Phải" disabled><span>▶</span>Phải</button>
+        <button class="direction" id="left" data-action="left" type="button" aria-label="Trái" disabled><span>◀</span>Trái</button>
+        <button class="direction" id="right" data-action="right" type="button" aria-label="Phải" disabled><span>▶</span>Phải</button>
       </div>
       <div class="cockpit-gas"><label for="cockpit-speed">GA</label><input id="cockpit-speed" type="range" min="0" max="100" value="1" aria-label="Thanh ga màn hình ngang"><span>0–100%</span></div>
     </div>
@@ -533,9 +584,13 @@
       }
 
       function notify(message, error = false) {
-        if ($('notice').textContent === message && $('notice').dataset.error === String(error)) return;
-        $('notice').textContent = message;
-        $('notice').dataset.error = String(error);
+        setText('notice', message);
+        if ($('notice').dataset.error !== String(error)) $('notice').dataset.error = String(error);
+        if (!$('cockpit').hidden) {
+          setText('cockpit-notice', message);
+          $('cockpit-notice').dataset.error = String(error);
+          $('cockpit-notice').hidden = !error && !message.startsWith('Đã gửi STOP');
+        }
       }
       function open() { return socket && socket.readyState === WebSocket.OPEN; }
       function send(message) {
@@ -568,8 +623,12 @@
       function manualReady() {
         return open() && fresh && received && !status?.maintenance && status?.mode === 'manual' && awaitingMode === null && !document.hidden;
       }
-      function canDrive() {
+      function canConfigure() {
         return manualReady() && !settings.open && settingsPending === null;
+      }
+      const portraitTouch = matchMedia('(orientation: portrait) and (pointer: coarse)');
+      function canDrive() {
+        return canConfigure() && !$('cockpit').hidden && !portraitTouch.matches;
       }
       function sendHeld() {
         clearTimeout(heldTimer);
@@ -614,6 +673,7 @@
       }
       function press(owner, action, element) {
         if (!canDrive()) return;
+        $('cockpit-notice').hidden = true;
         if (holdStopNote) {
           holdStopNote = "";
           controls();
@@ -652,7 +712,7 @@
         press(next[0], next[1].action, next[1].element);
       }
       function toggleAvoidance() {
-        if (!canDrive() || !status?.front_avoidance) return;
+        if (!canConfigure() || !status?.front_avoidance) return;
         clearHeld(true, 'avoidance_toggle');
         if (probe) cancelProbe();
         avoidanceEnabled = !avoidanceEnabled;
@@ -686,19 +746,24 @@
         controls();
       }
       function controls() {
-        const drive = canDrive();
+        const drive = canDrive(), configure = canConfigure();
+        $('cockpit-reconnect').hidden = $('reconnect').hidden;
+        $('cockpit-connection-note').hidden = $('connection-note').hidden;
+        setText('cockpit-connection-note', $('connection-note').hidden ? '' : $('connection-note').textContent);
+        $('cockpit-fail-open').hidden = !avoidanceEnabled;
+        if (!fresh) renderNetworks(null);
         const hasAvoidance = Boolean(status?.front_avoidance);
         const hasSettings = Number.isInteger(status?.clearance_cm);
         for (const id of ['open-settings', 'cockpit-settings']) {
           $(id).hidden = !hasSettings;
-          $(id).disabled = !drive;
+          $(id).disabled = !configure;
         }
         $('settings-save').disabled = !manualReady() || settingsPending !== null;
         $('clearance-select').disabled = settingsPending !== null;
         $('avoidance-controls').hidden = !hasAvoidance;
         $('cockpit-avoidance').hidden = !hasAvoidance;
         for (const id of ['avoidance-toggle', 'cockpit-avoidance']) {
-          if ($(id).disabled !== !(drive && hasAvoidance)) $(id).disabled = !(drive && hasAvoidance);
+          if ($(id).disabled !== !(configure && hasAvoidance)) $(id).disabled = !(configure && hasAvoidance);
           setAttr(id, 'aria-pressed', avoidanceEnabled);
         }
         setText('avoidance-toggle', avoidanceEnabled ? 'Tắt né tránh' : 'Bật né tránh');
@@ -739,15 +804,15 @@
           search_settle: 'Tìm đường · đo lại', search_step: 'Tìm đường · xoay', search_probe: 'Tìm đường · thử lối',
           search_reverse: 'Đang lùi', search_timeout: 'Đang chờ lối', search_blocked: 'Đang chờ lối',
         })[status?.front_avoidance] : '');
-        $('cockpit-link').textContent = fresh && holdStopNote ? holdStopNote
+        setText('cockpit-link', fresh && holdStopNote ? holdStopNote
           : fresh && guardMessage ? 'Chặn · ' + blocked.join(', ')
           : fresh && recoveryState ? recoveryState
-          : !fresh ? 'Chưa kết nối' : awaitingMode !== null ? 'Đang đổi chế độ' : status?.mode === 'ai' ? 'AI đang bật' : drive ? 'Manual · sẵn sàng' : 'Chưa sẵn sàng';
+          : !fresh ? 'Chưa kết nối' : awaitingMode !== null ? 'Đang đổi chế độ' : status?.mode === 'ai' ? 'AI đang bật' : drive ? 'Manual · sẵn sàng' : 'Chưa sẵn sàng');
         const available = open() && fresh && received && !status?.maintenance;
         for (const id of ['manual-mode', 'ai-mode', 'cockpit-manual', 'cockpit-ai', 'listen-start', 'listen-stop', 'wifi-submit']) {
           if ($(id).disabled !== !available) $(id).disabled = !available;
         }
-        if ($('speed').disabled !== !drive) $('speed').disabled = !drive;
+        if ($('speed').disabled !== !configure) $('speed').disabled = !configure;
         if ($('cockpit-speed').disabled !== !drive) $('cockpit-speed').disabled = !drive;
         for (const mode of ['manual', 'ai']) {
           setAttr(mode + '-mode', 'aria-pressed', received && status?.mode === mode);
@@ -756,7 +821,7 @@
         setText('mode-hint', status?.maintenance ? 'Motion đang bảo trì OTA · điều khiển đã khóa.'
           : !available ? 'Chờ trạng thái Motion trước khi điều khiển.'
           : awaitingMode !== null ? 'Đang chờ Motion xác nhận chế độ.'
-          : status.mode === 'ai' ? 'AI điều khiển di chuyển. STOP luôn sẵn sàng.' : 'Manual · Giữ ga và hướng để rẽ.');
+          : status.mode === 'ai' ? 'AI đang điều khiển.' : 'Manual · Mở màn hình ngang để lái.');
         setAttr('telemetry', 'data-fresh', fresh);
       }
       function stop() {
@@ -784,7 +849,72 @@
         chip('cloud-link', 'Cloud —', 'warn');
         lastSensors = null;
         renderSensors();
+        renderNetworks(null);
       }
+      const historyKey = 'awcar-wifi-history-v1', historyLimit = 10;
+      const validSsid = value => typeof value === 'string' && !value.includes('\0') &&
+        new TextEncoder().encode(value).length >= 1 && new TextEncoder().encode(value).length <= 32;
+      const validIp = value => typeof value === 'string' && value !== '0.0.0.0' &&
+        /^(?:\d{1,3}\.){3}\d{1,3}$/.test(value) && value.split('.').every(part => Number(part) <= 255);
+      let history = { names: [], observed: {motion: null, brain: null} }, historyPersistent = true;
+      try {
+        const raw = JSON.parse(localStorage.getItem(historyKey) || 'null');
+        if (raw && Array.isArray(raw.names)) {
+          history.names = [...new Set(raw.names.filter(validSsid))].slice(0, historyLimit);
+        }
+      } catch { historyPersistent = false; }
+      function renderHistory() {
+        const list = $('wifi-history-list');
+        list.replaceChildren();
+        for (const ssid of history.names) {
+          const row = document.createElement('div'); row.className = 'history-row';
+          const choose = document.createElement('button'); choose.type = 'button'; choose.className = 'button';
+          choose.textContent = ssid;
+          choose.addEventListener('click', () => { $('ssid').value = ssid; $('password').value = ''; $('password').focus(); });
+          const forget = document.createElement('button'); forget.type = 'button'; forget.className = 'button';
+          forget.textContent = 'Xóa'; forget.setAttribute('aria-label', 'Xóa mạng khỏi lịch sử: ' + ssid);
+          forget.addEventListener('click', () => { history.names = history.names.filter(name => name !== ssid); persistHistory(); });
+          row.append(choose, forget); list.append(row);
+        }
+        $('wifi-history-clear').disabled = !history.names.length;
+        setText('wifi-history-state', (history.names.length ? history.names.length + '/10 mạng' : 'Chưa ghi nhận mạng nào') +
+          (historyPersistent ? '' : ' · Không lưu được, chỉ giữ trong trang này'));
+      }
+      function persistHistory() {
+        try { localStorage.setItem(historyKey, JSON.stringify({names: history.names})); historyPersistent = true; }
+        catch { historyPersistent = false; }
+        renderHistory();
+      }
+      function observeNetwork(board, name) {
+        if (history.observed[board] === name) return false;
+        history.observed[board] = name;
+        if (name === null || history.names[0] === name) return false;
+        history.names = [name, ...history.names.filter(n => n !== name)].slice(0,historyLimit);
+        return true;
+      }
+      function renderNetworks(data) {
+        const mn = data?.motion_network, bn = data?.brain;
+        const motionOnline = mn?.online === true && validIp(mn.ip);
+        const brainOnline = bn?.connected === true && bn.wifi === true && validIp(bn.ip);
+        const motionName = motionOnline && validSsid(mn.ssid) ? mn.ssid : null;
+        const brainName = brainOnline && validSsid(bn.ssid) ? bn.ssid : null;
+        for (const [board, net, online, name, state] of [
+          ['motion',mn,motionOnline,motionName,!mn ? 'Chưa cập nhật' : motionOnline ? 'Đã kết nối' : mn.connecting ? 'Đang kết nối' : mn.configured ? 'Mất kết nối / đang chờ' : 'Chưa cấu hình'],
+          ['brain',bn,brainOnline,brainName,!bn || bn.connected === undefined ? 'Chưa cập nhật' : bn.connected !== true ? 'Mất UART · chưa biết Wi-Fi' : brainOnline ? 'Đã kết nối' : bn.wifi_result === 1 ? 'Đang kết nối' : 'Chưa có IP / mất Wi-Fi']
+        ]) {
+          setText(board+'-wifi-name', name ?? (online ? 'Không rõ SSID' : 'Mạng hiện tại: —'));
+          setText(board+'-wifi-ip', 'IP: ' + (online ? net.ip : '—'));
+          const code = board === 'motion' ? net?.disconnect_reason : net?.connected === true ? net?.wifi_result : null;
+          setText(board+'-wifi-state', state + (!online && Number.isInteger(code) && code > 0 ? ' · mã ' + code : ''));
+        }
+        if (!data) return; // stale transport is not evidence of STA disconnect
+        let changed = false;
+        if (mn && (motionName || mn.online === false)) changed = observeNetwork('motion',motionName) || changed;
+        if (bn?.connected === true && (brainName || bn.wifi === false)) changed = observeNetwork('brain',brainName) || changed;
+        if (changed) persistHistory();
+      }
+      $('wifi-history-clear').addEventListener('click', () => { history.names = []; persistHistory(); });
+      renderHistory();
       const numberFormat = new Intl.NumberFormat('vi-VN');
       const number = (value) => Number.isFinite(value) ? numberFormat.format(value) : '—';
       const signed = (value) => Number.isFinite(value) ? (value > 0 ? '+' : '') + value : '—';
@@ -831,18 +961,15 @@
       }
       function render(data) {
         const fpga = data.fpga || {}, brain = data.brain || {}, diag = data.diag || {};
-        if ($('simulator').hidden !== (data.simulator !== true)) $('simulator').hidden = data.simulator !== true;
+        for (const id of ['simulator', 'cockpit-simulator']) {
+          if ($(id).hidden !== (data.simulator !== true)) $(id).hidden = data.simulator !== true;
+        }
         chip('fpga-link', 'FPGA ' + (fpga.connected ? 'đã nối' : 'mất liên kết'), fpga.connected ? 'good' : 'bad');
         chip('brain-link', brain.connected ? 'Đã kết nối' : 'Mất liên kết', brain.connected ? 'good' : 'bad');
         chip('wifi-link', 'Wi-Fi ' + (brain.wifi ? 'đã nối' : 'chưa nối'), brain.wifi ? 'good' : 'warn');
         chip('cloud-link', 'Cloud ' + (brain.cloud ? 'đã nối' : 'chưa nối'), brain.cloud ? 'good' : 'warn');
         setText('listen-state', brain.speaking ? 'Brain đang nói' : brain.listening ? 'Brain đang nghe' : 'Brain chưa bật nghe');
-        const networkResult = ['Chưa có yêu cầu kết nối', 'Đang lưu / kết nối Wi-Fi', 'Đã có IP', 'Kết nối Wi-Fi thất bại'][brain.wifi_result] || 'Chưa có kết quả Wi-Fi';
-        // textContent keeps SSID/status strings inert; passwords are never rendered.
-        const mn = data.motion_network || {};
-        const motionResult = mn.online ? 'Đã có IP' : mn.connecting ? 'Đang kết nối' : mn.configured ? 'Chờ kết nối lại' : 'Chưa cấu hình';
-        setText('network-caption', 'Brain: ' + (brain.ssid || '—') + ' · ' + (brain.ip || '—') + ' · ' + networkResult
-          + ' | Motion quản trị: ' + (mn.ip || '—') + ' · ' + motionResult + '. Lái xe chỉ qua AW-CAR / 192.168.4.1.');
+        renderNetworks(data);
         setText('left-duty', signed(data.left));
         setText('right-duty', signed(data.right));
         setText('cockpit-pwm', signed(data.left) + ' / ' + signed(data.right));
@@ -866,8 +993,8 @@
           : 'Tắt · duty trực tiếp');
         const action = typeof data.action === 'number' ? actionOrder[data.action] : data.action;
         setText('motion-state', data.maintenance ? 'Bảo trì OTA · không điều khiển' : (data.mode === 'ai' ? 'AI' : 'Manual') + ' · ' + (actionNames[action] || 'Chưa rõ lệnh'));
-        setText('motion-detail', 'Theo STATUS Motion · duty mục tiêu ' + number(data.speed) + '%');
-        setText('last-status', 'STATUS vừa nhận · 10 Hz');
+        setText('motion-detail', 'Duty mục tiêu ' + number(data.speed) + '%');
+        setText('last-status', 'Đang cập nhật');
         if (data.sensors) {
           lastSensors = data.sensors;
           renderSensors(lastSensors);
@@ -964,7 +1091,7 @@
         controls();
         let ws;
         try { ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws'); }
-        catch { chip('connection', 'Không mở được WebSocket', 'bad'); $('reconnect').hidden = false; return; }
+        catch { chip('connection', 'Không mở được WebSocket', 'bad'); $('reconnect').hidden = false; controls(); return; }
         socket = ws;
         ws.addEventListener('open', () => {
           if (socket !== ws) return;
@@ -1050,8 +1177,8 @@
         if (event.repeat || keysDown.has(event.code) || inheritedKeys.size) return;
         keysDown.add(event.code);
         saveHeldKeys();
-        const cockpitButton = !$('cockpit').hidden ? $('cockpit').querySelector('[data-action="' + action + '"]') : null;
-        press('key:' + event.code, action, cockpitButton || $(action));
+        if (!canDrive()) return;
+        press('key:' + event.code, action, $(action));
       });
       window.addEventListener('keyup', (event) => {
         if (!keyActions[event.code]) return;
@@ -1086,17 +1213,28 @@
         $('speed').value = $('cockpit-speed').value;
         $('speed').dispatchEvent(new Event('input'));
       });
+      function setOverviewInert(value) {
+        for (const element of document.querySelectorAll('body > header, body > main, body > footer')) element.inert = value;
+      }
       $('open-cockpit').addEventListener('click', () => {
         clearHeld(true); suspendKeys();
         $('cockpit').hidden = false;
+        $('cockpit-notice').hidden = true;
+        setOverviewInert(true); controls(); $('close-cockpit').focus();
       });
       $('close-cockpit').addEventListener('click', () => {
-        clearHeld(true); suspendKeys(); $('cockpit').hidden = true;
+        clearHeld(true, 'cockpit_exit'); suspendKeys(); $('cockpit').hidden = true;
+        setOverviewInert(false); controls(); $('open-cockpit').focus();
       });
       window.addEventListener('resize', () => {
-        if (!$('cockpit').hidden && matchMedia('(orientation: portrait)').matches) {
-          clearHeld(true); suspendKeys();
+        if (!$('cockpit').hidden && portraitTouch.matches) {
+          clearHeld(true, 'portrait'); suspendKeys();
         }
+        controls();
+      });
+      portraitTouch.addEventListener('change', () => {
+        if (portraitTouch.matches && !$('cockpit').hidden) { clearHeld(true, 'portrait'); suspendKeys(); }
+        controls();
       });
       $('cockpit-stop').addEventListener('pointerdown', event => { if (event.button === 0) { event.preventDefault(); stop(); } });
       $('cockpit-stop').addEventListener('click', event => { if (event.detail === 0) stop(); });
@@ -1132,6 +1270,7 @@
         reconnectDelay = 500;
         replaceSocket();
       });
+      $('cockpit-reconnect').addEventListener('click', () => $('reconnect').click());
       setInterval(() => {
         if (!open()) return;
         if (socket.bufferedAmount === 0) send({ t: 'status' });

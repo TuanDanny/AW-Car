@@ -1,5 +1,11 @@
 # Công cụ
 
+Demo dashboard trên máy tính: từ gốc repo chạy `python utils/simulator.py --port 8827`,
+rồi mở `http://127.0.0.1:8827`. Chọn Mở điều khiển ngang để thử lái mô phỏng.
+Simulator chỉ nghe localhost, dùng Control C++ native; không truy cập xe, router
+hay serial. Hai SSID Demo-Motion/Demo-Brain và IPv4 thuộc dải tài liệu là giả lập,
+không phải cấu hình thật. Dừng server bằng Ctrl+C. Không nhập mật khẩu thật.
+
 `motion_primitives_sim.py`: mô phỏng offline động tác, tròn/số 8 và đề-pa mũ.
 Thư viện chuẩn cho phép tính/đối chiếu; matplotlib chỉ dùng vẽ hình, cài bằng
 `python -m pip install -r utils/requirements-motion-sim.txt` trong venv riêng.

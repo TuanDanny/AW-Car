@@ -214,7 +214,16 @@ class DashboardTests(unittest.TestCase):
         self.wait(lambda: probe.latest.get("left") == 0 and probe.latest.get("right") == 0,
                   "Native Motion did not report zero command", page)
 
+    def open_cockpit(self):
+        if self.page.locator('#cockpit').is_hidden():
+            self.page.locator('#open-cockpit').click()
+
+    def close_cockpit(self):
+        if self.page.locator('#cockpit').is_visible():
+            self.page.locator('#close-cockpit').click()
+
     def pointer_down(self, action="forward"):
+        self.open_cockpit()
         box = self.page.locator("#" + action).bounding_box()
         self.assertIsNotNone(box)
         self.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
@@ -231,6 +240,7 @@ class DashboardTests(unittest.TestCase):
         return indices[0] + 1
 
     def test_34_combined_keyboard_drive_and_release(self):
+        self.open_cockpit()
         self.page.keyboard.down('w')
         self.wait(lambda: self.probe.latest.get('action') == 'forward')
         self.page.keyboard.down('a')
@@ -243,6 +253,7 @@ class DashboardTests(unittest.TestCase):
         self.wait_zero()
 
     def test_39_keyboard_overlap_release_restores_previous_steering(self):
+        self.open_cockpit()
         self.page.keyboard.down('w')
         self.page.keyboard.down('a')
         self.wait(lambda: self.probe.latest.get('action') == 'forward_left')
@@ -257,6 +268,7 @@ class DashboardTests(unittest.TestCase):
         self.assert_no_drive(marker)
 
     def test_40_opposing_pedals_still_stop(self):
+        self.open_cockpit()
         self.page.keyboard.down('w')
         self.wait(lambda: self.probe.latest.get('action') == 'forward')
         marker = len(self.probe.sent)
@@ -272,6 +284,7 @@ class DashboardTests(unittest.TestCase):
         self.assert_no_drive(marker)
 
     def test_38_keyboard_changes_steering_without_dropping_throttle(self):
+        self.open_cockpit()
         self.page.keyboard.down('w')
         self.wait(lambda: self.probe.latest.get('action') == 'forward')
         self.page.keyboard.down('a')
@@ -363,6 +376,7 @@ class DashboardTests(unittest.TestCase):
         seq = self.probe.commands('drive')[-1]['hold_seq']
         self.page.mouse.up()
         self.wait_zero()
+        self.close_cockpit()
         marker = len(self.probe.sent)
         self.mute_status = True
         expiry = {'seq': seq, 'generation': self.probe.latest['generation'],
@@ -452,9 +466,10 @@ class DashboardTests(unittest.TestCase):
         self.page.locator('#settings-close').click()
 
     def test_42_settings_cancels_held_input(self):
+        self.open_cockpit()
         self.page.keyboard.down('w')
         self.wait(lambda: self.sim_state()['left'] > 0)
-        self.page.locator('#open-settings').click()
+        self.page.locator('#cockpit-settings').click()
         self.wait(lambda: self.sim_state()['left'] == 0)
         self.page.locator('#clearance-select').select_option('60')
         self.page.locator('#settings-save').click()
@@ -464,7 +479,7 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(self.probe.commands('drive', marker), [])
         self.assertEqual(self.sim_state()['clearance_cm'], 60)
         self.page.keyboard.up('w')
-        self.page.locator('#open-settings').click()
+        self.page.locator('#cockpit-settings').click()
         marker = len(self.probe.sent)
         self.page.locator('#settings-stop').click()
         self.wait(lambda: bool(self.probe.commands('stop', marker)))
@@ -494,11 +509,12 @@ class DashboardTests(unittest.TestCase):
 
     def test_44_toggle_avoidance_neutral_and_all_manual_directions(self):
         self.page.locator('#avoidance-toggle').click()
+        self.open_cockpit()
         self.page.keyboard.down('s')
         self.wait(lambda: any(c.get('avoid') and c['action'] == 'backward'
                               for c in self.probe.commands('drive')))
         marker = len(self.probe.sent)
-        self.page.locator('#avoidance-toggle').click()
+        self.page.locator('#cockpit-avoidance').click()
         self.wait(lambda: bool(self.probe.commands('neutral', marker)))
         # Playwright may wait for actionability while the old hold is still
         # active. Only repeats BEFORE the terminal neutral are legitimate.
@@ -559,6 +575,7 @@ class DashboardTests(unittest.TestCase):
         self.assert_no_drive(marker)
 
     def test_02_releasing_steering_continues_forward(self):
+        self.open_cockpit()
         self.page.keyboard.down("w")
         self.wait(lambda: bool(self.probe.commands("drive")) and self.probe.commands("drive")[-1].get("action") == "forward")
         self.page.keyboard.down("d")
@@ -570,6 +587,7 @@ class DashboardTests(unittest.TestCase):
         self.wait_zero()
 
     def test_03_release_pedal_stops_with_steering_held(self):
+        self.open_cockpit()
         self.page.keyboard.down("w")
         self.wait(lambda: bool(self.probe.commands("drive")) and self.probe.commands("drive")[-1].get("action") == "forward")
         self.page.keyboard.down("a")
@@ -596,6 +614,7 @@ class DashboardTests(unittest.TestCase):
                 self.page.mouse.up()
 
     def test_05_blur_and_hidden_clear_without_replay(self):
+        self.open_cockpit()
         for event in ["blur", "hidden"]:
             with self.subTest(event=event):
                 self.page.keyboard.down("w")
@@ -625,6 +644,7 @@ class DashboardTests(unittest.TestCase):
             self.assertFalse(self.probe.commands("stop", marker), "Space must remain text input while editing")
 
     def test_07_stop_space_and_held_repeat(self):
+        self.open_cockpit()
         self.page.keyboard.down("w")
         self.page.wait_for_timeout(80)
         marker = len(self.probe.sent)
@@ -640,7 +660,7 @@ class DashboardTests(unittest.TestCase):
         self.page.keyboard.down("s")
         self.page.wait_for_timeout(75)
         marker = len(self.probe.sent)
-        self.page.locator("#stop").click()
+        self.page.locator("#cockpit-stop").click()
         self.wait(lambda: bool(self.probe.commands("stop", marker)))
         marker = self.after_command("stop", marker)
         self.wait_zero()
@@ -678,9 +698,127 @@ class DashboardTests(unittest.TestCase):
         self.wait(lambda: bool(self.probe.commands("wifi", marker)))
         self.assertEqual(self.page.locator("#password").input_value(), "")
         self.assertNotIn("test-only-not-a-real-secret", self.page.locator("body").inner_text())
+        self.wait(lambda: 'Browser-test-network' in self.page.locator('#wifi-history-list').inner_text())
+        stored = self.page.evaluate("JSON.parse(localStorage.getItem('awcar-wifi-history-v1'))")
+        self.assertEqual(set(stored), {'names'})
+        self.assertNotIn('test-only-not-a-real-secret', json.dumps(stored))
         self.assert_no_drive(marker)
 
+    def test_56_cockpit_only_and_portrait_safety(self):
+        self.assertEqual(self.page.locator('main [data-action]').count(), 0)
+        marker = len(self.probe.sent)
+        self.page.keyboard.down('w')
+        self.assert_no_drive(marker)
+        self.open_cockpit()
+        self.page.keyboard.down('w')
+        self.assert_no_drive(marker)  # pre-existing physical hold
+        self.page.keyboard.up('w')
+        self.page.keyboard.down('w')
+        self.wait(lambda: self.sim_state()['left'] > 0)
+        self.close_cockpit()
+        self.wait_zero()
+        marker = len(self.probe.sent)
+        self.page.keyboard.up('w')
+        self.assert_no_drive(marker)
+        # Emulate a phone, including coarse primary pointer, not just a narrow desktop.
+        cdp = self.context.new_cdp_session(self.page)
+        cdp.send('Emulation.setTouchEmulationEnabled', {'enabled': True, 'maxTouchPoints': 5})
+        self.page.set_viewport_size({'width': 844, 'height': 390})
+        self.open_cockpit()
+        self.page.keyboard.down('w')
+        self.wait(lambda: self.sim_state()['left'] > 0)
+        self.page.set_viewport_size({'width': 390, 'height': 844})
+        self.page.wait_for_function("matchMedia('(pointer: coarse)').matches")
+        self.wait_zero()
+        self.assertTrue(self.page.locator('.rotate-note').is_visible())
+        self.assertTrue(self.page.locator('#forward').is_disabled())
+        self.page.screenshot(path=str(prepare_output() / 'cockpit-portrait.png'))
+        self.page.keyboard.up('w')
+        marker = len(self.probe.sent)
+        self.page.keyboard.down('w')
+        self.assert_no_drive(marker)
+        marker = len(self.probe.sent)
+        self.page.set_viewport_size({'width': 844, 'height': 390})
+        self.assert_no_drive(marker)
+        self.page.keyboard.up('w')
+        self.page.keyboard.down('w')
+        self.wait(lambda: self.sim_state()['left'] > 0)
+        self.page.locator('#cockpit-stop').click()
+        self.wait_zero()
+        self.page.keyboard.up('w')
+        cdp.detach()
+
+    def test_57_wifi_history_and_independent_status(self):
+        key = 'awcar-wifi-history-v1'
+        self.wait(lambda: self.page.locator('#motion-wifi-name').inner_text() == 'Demo-Motion')
+        self.assertEqual(self.page.locator('#brain-wifi-name').inner_text(), 'Demo-Brain')
+        self.assertEqual(self.page.locator('#motion-wifi-ip').inner_text(), 'IP: 192.0.2.11')
+        self.assertEqual(self.page.locator('#brain-wifi-ip').inner_text(), 'IP: 198.51.100.21')
+        self.mute_status = True
+        base = self.probe.latest
+        # Inject only STATUS telemetry; commands continue to reach native Control.
+        def report(motion, brain):
+            self.relays[-1].send(json.dumps(dict(base, motion_network=motion, brain=brain)))
+        self.page.locator('#password').fill('not-a-real-secret')
+        marker = len(self.probe.sent)
+        self.page.get_by_role('button', name='Demo-Brain', exact=True).click()
+        self.assertEqual(self.page.locator('#ssid').input_value(), 'Demo-Brain')
+        self.assertEqual(self.page.locator('#password').input_value(), '')
+        self.assertFalse(self.probe.commands('wifi', marker))
+        report(dict(base['motion_network'], online=False, ssid='Failed-Motion', ip='192.0.2.99'),
+               dict(base['brain'], connected=False, wifi=True, ssid='Stale-Brain', ip='198.51.100.99'))
+        self.wait(lambda: 'UART' in self.page.locator('#brain-wifi-state').inner_text())
+        self.assertEqual(self.page.locator('#motion-wifi-ip').inner_text(), 'IP: —')
+        self.assertEqual(self.page.locator('#brain-wifi-ip').inner_text(), 'IP: —')
+        self.assertNotIn('Failed-Motion', self.page.locator('#wifi-history-list').inner_text())
+        self.assertNotIn('Stale-Brain', self.page.locator('#wifi-history-list').inner_text())
+        report(base['motion_network'], dict(base['brain'], connected=True, wifi=False, ip='0.0.0.0'))
+        self.wait(lambda: 'mất Wi-Fi' in self.page.locator('#brain-wifi-state').inner_text())
+        self.assertEqual(self.page.locator('#brain-wifi-ip').inner_text(), 'IP: —')
+        unsafe = '<img src=x onerror=alert(1)>'
+        report(dict(base['motion_network'], ssid=unsafe), base['brain'])
+        self.wait(lambda: self.page.locator('#motion-wifi-name').inner_text() == unsafe)
+        self.assertEqual(self.page.locator('#wifi-history-list img').count(), 0)
+        for i in range(12):
+            report(dict(base['motion_network'], ssid=f'Demo-{i}'), base['brain'])
+            self.wait(lambda: self.page.locator('#motion-wifi-name').inner_text() == f'Demo-{i}')
+        stored = self.page.evaluate('(key) => JSON.parse(localStorage.getItem(key))', key)
+        self.assertEqual(len(stored['names']), 10)
+        self.assertEqual(len(set(stored['names'])), 10)
+        self.assertEqual(stored['names'][0], 'Demo-11')
+        self.page.get_by_role('button', name='Xóa mạng khỏi lịch sử: Demo-10').click()
+        self.assertNotIn('Demo-10', self.page.evaluate('(key) => JSON.parse(localStorage.getItem(key)).names', key))
+        # Actual socket is still healthy; stale STATUS must clear current names/IPs.
+        self.page.wait_for_selector('#telemetry[data-fresh="false"]')
+        self.assertEqual(self.page.locator('#motion-wifi-ip').inner_text(), 'IP: —')
+        self.assertEqual(self.page.locator('#brain-wifi-ip').inner_text(), 'IP: —')
+        self.mute_status = False
+        self.page.reload(wait_until='networkidle')
+        self.page.wait_for_selector('#telemetry[data-fresh="true"]')
+        self.assertNotIn('Demo-10', self.page.evaluate('(key) => JSON.parse(localStorage.getItem(key)).names', key))
+        self.assertIn('Demo-11', self.page.locator('#wifi-history-list').inner_text())
+        self.page.locator('#wifi-history-clear').click()
+        self.assertEqual(self.page.evaluate('(key) => JSON.parse(localStorage.getItem(key)).names', key), [])
+        self.page.wait_for_timeout(250)
+        self.assertEqual(self.page.locator('#wifi-history-list button').count(), 0)
+        self.assertFalse(self.probe.commands('wifi', marker))
+
+    def test_58_history_storage_failure_and_bad_values(self):
+        key = 'awcar-wifi-history-v1'
+        self.page.evaluate("key => localStorage.setItem(key, JSON.stringify({names:['',null,42,'x'.repeat(33),'ok','ok'],password:'discard'}))", key)
+        self.page.reload(wait_until='networkidle')
+        self.page.wait_for_selector('#telemetry[data-fresh="true"]')
+        self.assertEqual(self.page.locator('#wifi-history-list .history-row').count(), 3)
+        stored = self.page.evaluate('(key) => JSON.parse(localStorage.getItem(key))', key)
+        self.assertEqual(set(stored), {'names'})
+        self.page.evaluate("() => { Storage.prototype.setItem = () => { throw new DOMException('blocked','QuotaExceededError'); }; }")
+        self.page.locator('#wifi-history-clear').click()
+        self.assertIn('Không lưu được', self.page.locator('#wifi-history-state').inner_text())
+        self.assertEqual(self.page.locator('#wifi-history-list button').count(), 0)
+        self.assertEqual(self.probe.errors, [])
+
     def test_10_status_gap_one_neutral_no_stop_flood(self):
+        self.open_cockpit()
         self.mute_status = True
         self.page.keyboard.down("w")
         marker = len(self.probe.sent)
@@ -710,10 +848,11 @@ class DashboardTests(unittest.TestCase):
         self.mute_status = False
 
     def test_12_tab_takeover_close_code_and_explicit_reconnect(self):
+        self.open_cockpit()
         self.page.keyboard.down("w")
         self.page.wait_for_timeout(100)
         second, second_probe = self.new_page()
-        self.page.wait_for_selector("#reconnect:not([hidden])")
+        self.page.wait_for_selector("#cockpit-reconnect:not([hidden])")
         marker = len(self.probe.sent)
         note = self.page.locator("#connection-note").inner_text()
         self.assertIn("1001", note)
@@ -725,7 +864,7 @@ class DashboardTests(unittest.TestCase):
         self.assert_no_drive(marker)
         self.page.keyboard.up("w")
         self.page.bring_to_front()
-        self.page.locator("#reconnect").click()
+        self.page.locator("#cockpit-reconnect").click()
         self.page.wait_for_selector('#telemetry[data-fresh="true"]')
         self.assertEqual(self.probe.socket_count, 2)
         self.wait_zero()
@@ -733,6 +872,7 @@ class DashboardTests(unittest.TestCase):
         second.close()
 
     def test_13_refresh_takes_over_zero_no_move_replay(self):
+        self.open_cockpit()
         self.page.keyboard.down("w")
         self.wait(lambda: self.probe.latest.get("action") == "forward")
         old_generation = self.probe.latest["generation"]
@@ -745,6 +885,7 @@ class DashboardTests(unittest.TestCase):
         self.assertFalse(self.sim_state()['driver'])
         # The old document can legally repeat the hold between marker and
         # navigation. No drive may originate from the replacement socket.
+        self.open_cockpit()
         new_socket = self.probe.socket_count
         self.page.keyboard.down("w")  # browser repeat while physically held
         self.page.evaluate("window.dispatchEvent(new KeyboardEvent('keydown', {code:'KeyW', bubbles:true}))")
@@ -761,6 +902,7 @@ class DashboardTests(unittest.TestCase):
         self.wait_zero()
 
     def test_45_refresh_with_two_held_keys_requires_both_releases(self):
+        self.open_cockpit()
         self.page.keyboard.down('w')
         self.page.keyboard.down('d')
         self.wait(lambda: self.probe.latest.get('action') == 'forward_right')
@@ -768,6 +910,7 @@ class DashboardTests(unittest.TestCase):
         self.page.reload(wait_until='networkidle')
         self.wait(lambda: self.probe.latest.get('generation') != old_generation)
         self.wait_zero()
+        self.open_cockpit()
         marker = len(self.probe.sent)
         self.page.keyboard.up('w')
         self.page.evaluate("window.dispatchEvent(new KeyboardEvent('keydown', {code:'KeyA', bubbles:true}))")
@@ -798,6 +941,7 @@ class DashboardTests(unittest.TestCase):
     def test_47_refresh_varied_heartbeat_phases(self):
         for delay_ms in (0, 10, 25, 49, 50, 75, 99, 125):
             with self.subTest(delay_ms=delay_ms):
+                self.open_cockpit()
                 self.page.keyboard.down('w')
                 self.wait(lambda: self.probe.latest.get('action') == 'forward')
                 old_generation = self.probe.latest['generation']
@@ -805,6 +949,7 @@ class DashboardTests(unittest.TestCase):
                 self.page.reload(wait_until='networkidle')
                 self.wait(lambda: self.probe.latest.get('generation') != old_generation)
                 self.wait_zero()
+                self.open_cockpit()
                 marker = len(self.probe.sent)
                 self.page.keyboard.down('w')
                 self.page.evaluate("window.dispatchEvent(new KeyboardEvent('keydown', {code:'KeyW', bubbles:true}))")
@@ -814,12 +959,14 @@ class DashboardTests(unittest.TestCase):
 
     def test_48_refresh_with_avoidance_enabled(self):
         self.page.locator('#avoidance-toggle').click()
+        self.open_cockpit()
         self.page.keyboard.down('w')
         self.wait(lambda: any(command.get('avoid') for command in self.probe.commands('drive')))
         old_generation = self.probe.latest['generation']
         self.page.reload(wait_until='networkidle')
         self.wait(lambda: self.probe.latest.get('generation') != old_generation)
         self.wait_zero()
+        self.open_cockpit()
         marker = len(self.probe.sent)
         self.page.evaluate("window.dispatchEvent(new KeyboardEvent('keydown', {code:'KeyW', bubbles:true}))")
         self.assert_no_drive(marker)
@@ -846,10 +993,11 @@ class DashboardTests(unittest.TestCase):
         output = prepare_output()
         self.assertTrue(self.page.locator("#simulator").is_visible())
         self.assertIn("Lệnh PWM", self.page.locator("#telemetry").inner_text())
-        self.assertEqual(self.page.locator(".pad [data-action]").count(), 4)
+        self.assertEqual(self.page.locator("main [data-action]").count(), 0)
+        self.assertEqual(self.page.locator("#cockpit [data-action]").count(), 10)
         self.assertEqual(self.page.locator("#primitives [data-action]").count(), 6)
         self.assertEqual(self.probe.errors, [])
-        for label, width, height in [("desktop", 1440, 1000), ("mobile", 390, 844)]:
+        for label, width, height in [("desktop", 1440, 1000), ("mobile", 390, 844), ("narrow", 320, 700)]:
             self.page.set_viewport_size({"width": width, "height": height})
             self.page.evaluate("window.scrollTo(0, 0)")
             self.page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
@@ -865,6 +1013,20 @@ class DashboardTests(unittest.TestCase):
                 self.assertGreaterEqual(box["y"], 0)
                 self.assertLessEqual(box["y"] + box["height"], height)
                 self.assertGreaterEqual(box["height"], 54)
+        for label, width, height in [("desktop", 1440, 900), ("landscape", 844, 390)]:
+            self.page.set_viewport_size({"width": width, "height": height})
+            self.page.evaluate("window.scrollTo(0, 0)")
+            self.open_cockpit()
+            self.assertTrue(self.page.locator('#cockpit-simulator').is_visible())
+            for selector in ['#cockpit-stop', '#forward', '#backward', '#left', '#right', '#cockpit-speed']:
+                box = self.page.locator(selector).bounding_box()
+                self.assertIsNotNone(box)
+                self.assertGreaterEqual(box['x'], 0)
+                self.assertGreaterEqual(box['y'], 0)
+                self.assertLessEqual(box['x'] + box['width'], width + 1)
+                self.assertLessEqual(box['y'] + box['height'], height + 1)
+            self.page.screenshot(path=str(output / ('cockpit-' + label + '.png')))
+            self.close_cockpit()
         self.assertEqual(self.probe.errors, [])
 
     def test_16_ai_native_duration_stop_and_old_generation(self):
@@ -934,8 +1096,9 @@ class DashboardTests(unittest.TestCase):
         self.page.mouse.up();self.wait_zero()
 
     def test_53_hold_timer_gap_is_not_replayed(self):
+        self.open_cockpit()
         for avoid, pause in ((True, 300), (False, 550)):
-            toggle=self.page.locator('#avoidance-toggle')
+            toggle=self.page.locator('#cockpit-avoidance')
             if (toggle.get_attribute('aria-pressed')=='true') != avoid:
                 toggle.click()
             self.pointer_down()
@@ -957,7 +1120,8 @@ class DashboardTests(unittest.TestCase):
             self.page.mouse.up();self.wait_zero()
 
     def test_21_touch_hold_through_status_updates(self):
-        self.page.set_viewport_size({'width':390,'height':844})
+        self.page.set_viewport_size({'width':844,'height':390})
+        self.open_cockpit()
         self.page.locator('#forward').scroll_into_view_if_needed()
         box=self.page.locator('#forward').bounding_box();self.assertIsNotNone(box)
         cdp=self.context.new_cdp_session(self.page)
@@ -988,7 +1152,7 @@ class DashboardTests(unittest.TestCase):
         self.page.wait_for_timeout(150);self.wait_zero()
 
     def test_23_latency_observer_records_four_buttons(self):
-        self.start_latency_observer();marker=len(self.probe.sent)
+        self.start_latency_observer();self.open_cockpit();marker=len(self.probe.sent)
         for action in ['forward','backward','left','right']:
             self.page.locator('#'+action).evaluate("e=>e.scrollIntoView({block:'center'})")
             self.pointer_down(action)
@@ -1003,7 +1167,7 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(self.probe.errors,[])
 
     def test_24_latency_observer_cancels_old_generation(self):
-        self.start_latency_observer();marker=len(self.probe.sent)
+        self.start_latency_observer();self.open_cockpit();marker=len(self.probe.sent)
         self.page.locator('#forward').evaluate("e=>e.scrollIntoView({block:'center'})")
         self.pointer_down('forward');self.sim_event({'event':'maintenance','enabled':True})
         self.page.wait_for_timeout(300);self.page.mouse.up()
@@ -1027,7 +1191,7 @@ class DashboardTests(unittest.TestCase):
                              s.get('reason')=='released' for s in replies),
                          'STATUS must not expose the intermediate target-before-tick state')
         self.page.mouse.up()
-        self.page.locator('#stop').click();self.wait_zero()
+        self.page.locator('#cockpit-stop').click();self.wait_zero()
 
     def test_26_unchanged_status_avoids_text_mutations_but_new_duty_renders(self):
         self.page.evaluate("""() => {
@@ -1050,6 +1214,7 @@ class DashboardTests(unittest.TestCase):
         self.page.evaluate('window.__stableObserver.disconnect()')
 
     def test_27_six_extra_primitives_zero_minimum_full_and_release(self):
+        self.open_cockpit()
         self.page.locator('#primitives summary').click()
         for throttle, speed, full, half in ((0, 0, 0, 0), (1, 64, 864, 432), (100, 100, 1350, 675)):
             self.page.locator('#speed').evaluate("(e,v)=>{e.value=String(v);e.dispatchEvent(new Event('input',{bubbles:true}));}", throttle)
@@ -1080,6 +1245,7 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(self.probe.errors,[])
 
     def test_28_closing_primitive_group_cancels_hold_without_replay(self):
+        self.open_cockpit()
         self.page.locator('#primitives summary').click()
         self.page.locator('#forward_left').evaluate("e=>e.scrollIntoView({block:'center'})")
         self.pointer_down('forward_left')
@@ -1094,6 +1260,7 @@ class DashboardTests(unittest.TestCase):
 
     def test_29_extra_primitives_ai_and_old_generation_rejected(self):
         self.page.locator('#ai-mode').click();self.wait_mode('ai')
+        self.open_cockpit()
         self.page.locator('#primitives summary').click()
         expected={'forward_left':(203,405),'forward_right':(405,203),
                   'backward_left':(-405,-203),'backward_right':(-203,-405),
@@ -1104,12 +1271,13 @@ class DashboardTests(unittest.TestCase):
             self.wait(lambda:(self.probe.latest.get('left'),self.probe.latest.get('right'))==values)
             self.wait_zero()
         old=self.sim_state()['generation']
-        self.page.locator('#stop').click();self.wait_mode('manual');self.wait_zero()
+        self.page.locator('#cockpit-stop').click();self.wait_mode('manual');self.wait_zero()
         self.sim_event({'event':'ai','action':'backward_left','generation':old},accepted=False)
         self.wait_zero()
 
     def test_30_extra_mobile_touch_hold_and_cancel(self):
-        self.page.set_viewport_size({'width':390,'height':844})
+        self.page.set_viewport_size({'width':844,'height':390})
+        self.open_cockpit()
         self.page.locator('#primitives summary').click()
         button=self.page.locator('#backward_left');button.evaluate("e=>e.scrollIntoView({block:'center'})")
         box=button.bounding_box()
@@ -1128,10 +1296,11 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(self.sim_state()['left'],-864)
         cdp.send('Input.dispatchTouchEvent',{'type':'touchCancel','touchPoints':[]})
         self.wait_zero()
-        self.assertLessEqual(self.page.evaluate('document.documentElement.scrollWidth'),390)
+        self.assertLessEqual(self.page.evaluate('document.documentElement.scrollWidth'),844)
 
     def test_31_sensor_status_updates_without_interfering_with_hold(self):
-        self.page.set_viewport_size({'width': 390, 'height': 844})
+        self.page.set_viewport_size({'width': 844, 'height': 390})
+        self.open_cockpit()
         self.page.locator('#forward').scroll_into_view_if_needed()
         self.pointer_down()
         self.wait(lambda: self.probe.latest.get('left') == 864)
@@ -1167,7 +1336,7 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(self.sim_state()['left'], 864)
         self.page.mouse.up()
         self.wait_zero()
-        self.assertLessEqual(self.page.evaluate('document.documentElement.scrollWidth'), 390)
+        self.assertLessEqual(self.page.evaluate('document.documentElement.scrollWidth'), 844)
 
     def test_31_sensor_display_age_boundaries(self):
         # Send the actual vehicle-lab telemetry payload through the native
@@ -1206,6 +1375,7 @@ class DashboardTests(unittest.TestCase):
         generation = self.probe.latest['generation']
         self.page.evaluate("location.hash = '#latency'")
         self.page.wait_for_selector('#latency-readout')
+        self.open_cockpit()
         self.page.locator('#forward').scroll_into_view_if_needed()
         self.pointer_down()
         self.wait(lambda: len(self.probe.commands('latency')) == 1)
@@ -1236,6 +1406,7 @@ class DashboardTests(unittest.TestCase):
     def test_34_probe_ack_arrives_without_periodic_status(self):
         self.page.evaluate("location.hash = '#latency'")
         self.page.wait_for_selector('#latency-readout')
+        self.open_cockpit()
         self.page.locator('#forward').scroll_into_view_if_needed()
         self.mute_status = True
         self.pointer_down()
@@ -1247,6 +1418,7 @@ class DashboardTests(unittest.TestCase):
         self.wait_zero()
 
     def test_18_maintenance_clears_held_and_never_replays(self):
+        self.open_cockpit()
         self.page.locator('#forward').hover()
         self.page.mouse.down()
         self.wait(lambda:self.probe.latest.get('left',0)>0)

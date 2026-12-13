@@ -16,6 +16,8 @@ python test/browser/test_dashboard.py --port 8783
 hành vi điều khiển. Chạy bình thường chụp toàn trang `dashboard-desktop.png`,
 `dashboard-mobile.png` và viewport tương ứng `dashboard-desktop-viewport.png`
 (1440×1000), `dashboard-mobile-viewport.png` (390×844).
+Ca bố cục cũng chụp overview 320px, `cockpit-desktop.png`,
+`cockpit-landscape.png` (844×390); ca xoay chụp `cockpit-portrait.png`.
 Ảnh/log sinh ra ở `output/`, được bỏ qua bởi Git. Không ghi mật khẩu vào log.
 
 Suite có kiểm tra bấm tức thời, giữ 20 Hz, nhả ngoài nút nhờ pointer capture,
@@ -45,7 +47,7 @@ duty cập nhật từ +864 về 0.
 
 Ca27–30 kiểm tra sáu nút cung/pivot ở ga 0/1/100%, đóng nhóm đang giữ phải neutral và
 không replay khi mở lại, AI dùng action mới/generation cũ bị từ chối, touch
-giữ và touchCancel ở viewport390px. Bốn nút cũ vẫn kiểm nguyên các ca trước.
+giữ và touchCancel ở cockpit ngang 844×390. Bốn nút cũ vẫn kiểm nguyên các ca trước.
 
 Các ca W/A/D kiểm tra hai phím rẽ chồng nhau khi giữ W, nhả phím mới để trở lại
 hướng còn giữ và dừng khi nhấn W/S đồng thời. Không coi mô phỏng là số đo xe thật.
@@ -62,3 +64,9 @@ Ca tải lại theo dõi từng WebSocket và generation: không nhầm lệnh l
 của trang cũ trước điều hướng với lệnh phát lại của trang mới. Kiểm phím đơn,
 hai phím, chuột và nhiều vị trí trong chu kỳ giữ 50 ms; phím cũ phải nhả trước
 khi cho lệnh mới.
+
+Ca56–58 kiểm trang tổng quan không phát drive, phím đang giữ trước khi mở
+cockpit, xoay dọc cảm ứng/STOP, SSID và IP độc lập, mất UART/STA/STATUS,
+chọn tên không gửi Wi-Fi, xóa mật khẩu, chỉ lưu tên mạng, giới hạn 10, xóa,
+reload, dữ liệu lưu hỏng và Storage bị chặn. Telemetry Wi-Fi fixture là giả
+lập, không kiểm kết nối Wi-Fi hoặc NVS của phần cứng.

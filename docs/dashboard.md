@@ -12,11 +12,15 @@ HTTPS. AP Motion: `AW-CAR` / `123456789`, địa chỉ `http://192.168.4.1`.
 - Trang tự mở đúng một WebSocket khi tải. Chỉ một trang được điều khiển.
   Mở tab mới làm Motion hủy mục tiêu, chuyển Manual, thay phiên cũ; tab cũ
   hiển thị `1001 · controller_replaced`. Chọn **Kết nối lại** để tạo phiên mới.
-- **Manual**: giữ **Tiến**, **Lùi**, **Quay trái**, **Quay phải** hoặc W/S/A/D.
-  Trái/phải quay tại chỗ. Chọn **Bật điều khiển ngang** để mở màn hình lái riêng:
+- **Manual**: trang tổng quan chỉ chọn chế độ, cài ga/né tránh và mở cockpit;
+  không có nút hướng và không gửi lệnh lái bằng W/S/A/D. Chọn **Mở điều khiển ngang**,
+  sau đó giữ **Tiến**, **Lùi**, **Quay trái**, **Quay phải** hoặc W/S/A/D.
+  Trái/phải quay tại chỗ. Trong cockpit:
   Tiến/Lùi bên trái, Trái/Phải bên phải và thanh ga sát mép phải. Giữ Tiến/Lùi
   đồng thời Trái/Phải để rẽ. Điện thoại cần xoay ngang; thoát màn hình hoặc xoay
-  về dọc hủy thao tác giữ. Mở nhóm **Rẽ cong & quay quanh một bên** để dùng sáu động tác bổ sung.
+  về dọc hủy thao tác giữ. Điện thoại có con trỏ cảm ứng chính ở chế độ dọc chỉ
+  hiện yêu cầu xoay, không giả xoay; desktop không bị khóa do tỷ lệ cửa sổ.
+  Mở nhóm động tác bổ sung trong cockpit để dùng sáu động tác cung/pivot.
   Thanh trên cùng có chọn Manual/AI, mức ga và PWM hai bên. Tốc độ thực ghi
   chưa đo cho tới khi có đủ dữ liệu và hiệu chuẩn; phần trăm ga không phải km/h.
 - **Thanh ga** 0–100%, mặc định 1%. Ga 0% gửi duty mục tiêu 0%.
@@ -25,7 +29,8 @@ HTTPS. AP Motion: `AW-CAR` / `123456789`, địa chỉ `http://192.168.4.1`.
   và có thể cao hơn duty mục tiêu trong lúc đề-pa.
 - Nhấn **STOP** hoặc Space ngoài ô nhập để gửi STOP ngay. Motion chuyển
   Manual và đổi generation; Web chờ STATUS xác nhận, không tự báo đã dừng.
-  Thanh STOP cố định dưới màn hình, kể cả khi cuộn trên điện thoại.
+  Thanh STOP cố định dưới màn hình tổng quan; cockpit có STOP, thông báo lỗi và
+  nút nối lại riêng. Thoát cockpit hủy giữ; phím đang giữ phải nhả trước khi lái lại.
 - **AI** khóa bốn nút Manual. STOP, đổi mode, Bắt đầu nghe và Dừng nghe vẫn
   dùng được. Web không phân xử lệnh AI và không kéo dài thời lượng AI.
 - **Wi-Fi AI và quản trị** lưu mạng trên Motion và gửi tên mạng/mật khẩu tới Brain.
@@ -33,6 +38,34 @@ HTTPS. AP Motion: `AW-CAR` / `123456789`, địa chỉ `http://192.168.4.1`.
   mật khẩu trống dành cho mạng mở. Trang xóa ô mật khẩu ngay khi gửi, không
   log, lưu localStorage/cookie, ghi URL hay hiển thị lại mật khẩu. Trạng thái
   Brain trả về cho biết mạng/IP và kết quả kết nối. Không tự gửi lại khi nối lại.
+
+## Mạng hiện tại và lịch sử Wi-Fi
+
+AP điều khiển AW-CAR (192.168.4.1) khác STA kết nối router. Hai thẻ Motion/Brain
+đọc riêng SSID và IPv4 từ STATUS hiện có, không suy một board theo board kia.
+Motion cần `motion_network.online`; Brain cần `brain.connected` (UART còn
+mới) và `brain.wifi`. IP rỗng/0.0.0.0/không hợp lệ hoặc STATUS quá hạn không
+được hiển thị như kết nối hiện tại. Mất UART không kết luận Brain mất Wi-Fi.
+Không tăng nhịp polling; các trạng thái vẫn theo telemetry firmware, không
+phải kiểm tra kết nối router độc lập từ trình duyệt.
+
+Lịch sử trên trình duyệt (`awcar-wifi-history-v1` trong localStorage) chỉ lưu tối đa
+10 SSID phân biệt, ưu tiên mạng mới quan sát thấy kết nối thành công (có SSID và
+IPv4 hợp lệ), không lưu IP, mật khẩu, hay yêu cầu kết nối thất bại. Chọn tên mạng
+chỉ điền SSID và xóa ô mật khẩu; người dùng nhập lại rồi bấm Kết nối Wi-Fi.
+Xóa từng tên hoặc cả danh sách không xóa cấu hình trên board. Mạng đang nối có
+thể được ghi lại sau reload/kết nối mới; khi localStorage bị chặn, danh sách chỉ
+tồn tại trong phiên trang và có thông báo. Lịch sử không đồng bộ giữa thiết bị
+hoặc origin khác nhau.
+
+Khảo sát firmware: Motion dùng `simple_sta` trong NVS, một cấu hình STA hiện tại;
+Brain dùng kho `wifi` của SsidManager, tối đa 10 cấu hình ứng viên kèm mật khẩu,
+không phải nhật ký đã kết nối thành công. STATUS chỉ công bố trạng thái hiện tại,
+không xuất danh sách cấu hình Brain. Vì vậy không thể phục hồi đầy đủ lịch sử
+trước bản dashboard này hoặc các mạng chưa từng quan sát; không đọc thêm NVS,
+không xuất mật khẩu, không thay cơ chế lưu credentials hay tự kết nối của hai board.
+Form gửi Wi-Fi hiện có vẫn gửi cấu hình cho cả hai board khi người dùng yêu cầu.
+Không đưa ra cam kết mới về mã hóa credentials lưu sẵn trên firmware.
 
 ## Vòng đời thao tác và kết nối
 
@@ -106,7 +139,8 @@ AI tiếp tục theo deadline riêng khi Web ngắt.
 
 ## Dữ liệu hiển thị
 
-Mở [bảng đo độ trễ Web đến FPGA ACK](latency-measurement.md) bằng `/#latency`.
+Mở [bảng đo độ trễ Web đến FPGA ACK](latency-measurement.md) bằng `/#latency`,
+vào cockpit để thao tác và thoát cockpit để xem bảng đo.
 Mục **Cảm biến Motion** hiển thị khoảng cách laser, mức DO dò mép và dữ liệu
 MPU. Mục **Thông tin kết nối & chẩn đoán** hiển thị cấu hình đề-pa.
 
@@ -123,6 +157,20 @@ yêu cầu; mode/action/PWM vẫn lấy từ STATUS. Không echo reason thô c�
 để tránh một phản hồi Wi-Fi chứa thông tin nhập bị hiển thị lại.
 
 ## Kiểm thử và ảnh
+
+Review giao diện mới (baseline `a06a090`, chưa OTA): browser 58 ca PASS, sau
+chỉnh bố cục/nhãn mô phỏng chạy lại ca15 và ca56 PASS. Sa bàn browser 82 cảnh
+PASS và 1 nguy cơ fail-open dự kiến tái hiện; không đổi source động lực.
+Unittest 60 ca (59 PASS, 1 skip browser opt-in), native 123009 assertions.
+Build Motion `simplev1-0b58925e87bc` (1183984 byte), SHA-256
+`c2d4b64b9cebc46e5f53810bfcffc8fbcbb9e68207d2ab1ed1b4bc8e8c047646`, Brain
+`simplev1-ce867c8e8f1c` PASS; RTL 4/4 PASS (watchdog 500 ms), không chạy lại
+Gowin vì không đổi RTL. Không nạp board. Các ảnh và log nằm cục bộ trong
+`build/dashboard-overview-review/` và `build/vehicle-overview-review/`, không
+commit. Demo xem ở localhost: chạy `python utils/simulator.py --port 8827` rồi
+mở `http://127.0.0.1:8827`; chỉ dùng SSID/IP giả lập. Không coi các kết quả
+này là nghiệm thu Wi-Fi, flash, NVS, motor hoặc xác định nguyên nhân lease hết hạn
+trên xe thật. Giữ lịch sử điều tra `a06a090` riêng.
 
 ```powershell
 python -m pip install -r test/browser/requirements.txt

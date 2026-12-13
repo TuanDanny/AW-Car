@@ -44,7 +44,9 @@ class Native:
         self.counts = [0, 0]
         self.commands = 0
         self.rejected = 0
-        self.ssid = "Motion giả lập"
+        self.ssid = "Demo-Brain"
+        self.motion_ssid = "Demo-Motion"
+        self.motion_online = True
         self.wifi_result = 2
         self.spi_seq = 0
         self.sensors = None
@@ -70,8 +72,14 @@ class Native:
                      "left_seen": self.counts[0] > 0, "right_seen": self.counts[1] > 0},
             "brain": {"connected": s["brain_connected"], "wifi": bool(self.flags & 1) and self.brain,
                       "cloud": bool(self.flags & 2) and self.brain, "listening": bool(self.flags & 4),
-                      "speaking": bool(self.flags & 8), "ssid": self.ssid, "ip": "127.0.0.1",
+                      "speaking": bool(self.flags & 8), "ssid": self.ssid,
+                      "ip": "198.51.100.21" if self.flags & 1 else "0.0.0.0",
                       "wifi_result": self.wifi_result},
+            # Documentation-only IP ranges and fictional SSIDs: this fixture
+            # never changes the host's Wi-Fi or contacts a router.
+            "motion_network": {"configured": True, "online": self.motion_online,
+                               "connecting": False, "ssid": self.motion_ssid,
+                               "ip": "192.0.2.11" if self.motion_online else ""},
             "diag": {"uart_rx": 0, "uart_errors": 0, "spi_ok": self.spi_seq, "spi_errors": 0,
                      "latency_count": 0, "latency_p50_us": None, "latency_p95_us": None,
                      "latency_p99_us": None, "latency_max_us": None, "heap": None,
@@ -133,6 +141,8 @@ class Native:
             if 0 < n <= 32 and (p == 0 or 8 <= p <= 64):
                 self.event(3, 2)
                 self.ssid = obj["ssid"]
+                self.motion_ssid = obj["ssid"]
+                self.motion_online = True
                 self.wifi_result = 2
                 ok = True
         if not ok:
@@ -220,6 +230,10 @@ async def sim_event(request):
         native.counts = [0, 0]
         native.sensors = None
         native.clearance_cm = 50
+        native.ssid = "Demo-Brain"
+        native.motion_ssid = "Demo-Motion"
+        native.motion_online = True
+        native.wifi_result = 2
     elif kind == "stop":
         native.event(3, 2)
     elif kind == "maintenance":

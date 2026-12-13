@@ -55,8 +55,7 @@ def run(url, output):
         page=browser.new_page(viewport={'width':1200,'height':900})
         try:
             page.goto(url+'/dashboard')
-            page.locator('#forward').wait_for()
-            page.wait_for_function("!document.querySelector('#forward').disabled")
+            page.locator('#open-cockpit').wait_for()
             def reset(obstacles=CLEAR, faults=None, avoid=True, throttle=30):
                 page.keyboard.up('w')
                 page.keyboard.up('a')
@@ -64,10 +63,12 @@ def run(url, output):
                 page.keyboard.up('d')
                 settings(reset=True,obstacles=obstacles,faults={**FAULTS,**(faults or {})})
                 page.wait_for_timeout(650)
-                toggle=page.locator('#avoidance-toggle')
+                if page.locator('#cockpit').is_hidden(): page.locator('#open-cockpit').click()
+                page.wait_for_function("!document.querySelector('#forward').disabled")
+                toggle=page.locator('#cockpit-avoidance')
                 if (toggle.get_attribute('aria-pressed')=='true')!=avoid:
                     toggle.click()
-                page.locator('#speed').evaluate("(el, value) => {el.value=String(value);el.dispatchEvent(new Event('input',{bubbles:true}));el.blur()}",throttle)
+                page.locator('#cockpit-speed').evaluate("(el, value) => {el.value=String(value);el.dispatchEvent(new Event('input',{bubbles:true}));el.blur()}",throttle)
                 page.locator('#forward').focus()
             def press(keys):
                 for key in keys: page.keyboard.down(key)
@@ -91,12 +92,12 @@ def run(url, output):
             assert s['action']=='forward' and s['pwm'][0]>0 and not seen('lease_expired'),s
             release('w')
             save('long_hold_manual_off_6s')
-            # Same physical touch across a parked search, on BOTH layouts.
+            # Same physical touch across a parked search, in desktop and mobile landscape cockpit.
             # Removing the obstacle is the only stimulus that resumes driving.
-            for cockpit in (False,True):
+            for mobile in (False,True):
+                page.set_viewport_size({"width":844,"height":390} if mobile else {"width":1200,"height":900})
                 reset(TIGHT,{'rear':True},throttle=1)
-                if cockpit: page.locator('#open-cockpit').click()
-                selector='#cockpit [data-action="forward"]' if cockpit else '#forward'
+                selector='#forward'
                 button=page.locator(selector)
                 button.scroll_into_view_if_needed()
                 cdp=page.context.new_cdp_session(page)
@@ -120,18 +121,17 @@ def run(url, output):
                 assert button.evaluate("e=>e.classList.contains('is-held')") and not seen('lease_expired')
                 cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
                 wait(stopped,'touch release after resume')
-                save('park_resume_touch_'+('cockpit' if cockpit else 'main'))
+                save('park_resume_touch_'+('mobile_landscape' if mobile else 'desktop'))
                 cdp.detach()
-                if cockpit: page.locator('#close-cockpit').click()
 
-            # Test combined/overlapping steering on both layouts using real
+            # Test combined/overlapping steering in desktop and mobile landscape cockpit using real
             # browser touch events and the native Control/reflex fixture.
-            for cockpit in (False,True):
+            for mobile in (False,True):
+                page.set_viewport_size({"width":844,"height":390} if mobile else {"width":1200,"height":900})
                 reset(throttle=1)
-                if cockpit: page.locator('#open-cockpit').click()
                 cdp=page.context.new_cdp_session(page)
                 cdp.send('Emulation.setTouchEmulationEnabled',{'enabled':True,'maxTouchPoints':5})
-                def selector(a): return '#cockpit [data-action="'+a+'"]' if cockpit else '#'+a
+                def selector(a): return '#'+a
                 forward,left,right=[point(selector(a),i) for i,a in enumerate(('forward','left','right'),1)]
                 cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[forward]})
                 wait(lambda:state()['action']=='forward' and any(state()['pwm']),'touch forward')
@@ -146,10 +146,10 @@ def run(url, output):
                 cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
                 wait(stopped,'touch release stops')
                 assert not seen('lease_expired')
-                save('combined_touch_'+('cockpit' if cockpit else 'main'))
+                save('combined_touch_'+('mobile_landscape' if mobile else 'desktop'))
                 cdp.detach()
-                if cockpit: page.locator('#close-cockpit').click()
 
+            page.set_viewport_size({'width':1200,'height':900})
             # Manual spin ignores the opposite side but remains blocked by
             # its own side; when that obstacle clears the same hold resumes.
             for side, opposite, key, wall in (('left','right','a',[[1.22,1.72,.10,.10]]),

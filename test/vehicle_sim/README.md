@@ -8,7 +8,8 @@ python test/vehicle_sim/server.py
 ```
 
 Mở http://127.0.0.1:8788. Dashboard thật nằm ở khung bên phải. Chọn Manual,
-bật Né tránh và giữ nút hoặc dùng WASD. Chỉ mở một dashboard để điều khiển.
+bật Né tránh, mở điều khiển ngang rồi giữ nút hoặc dùng WASD. Chỉ mở một
+dashboard để điều khiển. Browser regression kiểm cockpit desktop và mobile ngang.
 Bấm sa bàn để thêm hoặc xóa vật cản, chọn lỗi giả lập, tải CSV hoặc đặt lại xe.
 Dùng `--port` nếu cổng mặc định đang bận. Server chỉ nghe localhost.
 

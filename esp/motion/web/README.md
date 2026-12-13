@@ -6,6 +6,11 @@ Contract nằm tại `docs/protocol.md`; hướng dẫn tại `docs/dashboard.md
 Render kiểm giá trị text/attribute trước khi ghi, tái dùng Intl.NumberFormat.
 Không đổi cadence20Hz/STATUS10Hz hoặc dời xử lý quyền/STOP sang lịch vẽ.
 
+Trang tổng quan không phát lệnh hướng; mở cockpit mới lái bằng nút/phím.
+Điện thoại dọc yêu cầu xoay, hủy giữ; desktop vẫn dùng cockpit. Lịch sử Wi-Fi
+chỉ lưu tối đa 10 SSID đã quan sát kết nối thành công trên trình duyệt, không
+lưu mật khẩu; không thay NVS hay giao thức. Xem giới hạn trong docs/dashboard.md.
+
 Giữ Tiến/Lùi cùng Trái/Phải hoặc W/S cùng A/D để chạy theo cung, gửi ngay và lặp
 50 ms. Nhả hướng khi còn giữ ga thì đi thẳng; nhả ga sẽ dừng và xóa mọi nút giữ.
 Hai bàn đạp đối nhau hủy thao tác. Khi đang giữ Tiến/Lùi, nếu Trái và Phải
