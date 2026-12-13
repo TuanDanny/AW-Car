@@ -320,6 +320,32 @@ void front_avoidance() {
     CHECK(avoid.renew(batch,64));
     CHECK(avoid.update(350000,{range(900,350),{},{}},false,100000)==Action::Neutral);
     CHECK(avoid.phase()==FrontAvoidance::Phase::AckLost);
+
+    // Independent replay of the reported 253439 us receive gap in
+    // SearchSettle. This is a synthetic schedule, not a recovered wire trace.
+    for (bool queued_continuously : {false,true}) {
+        avoid.cancel();
+        constexpr uint64_t first=1000000, last=first+253439;
+        CHECK(avoid.renew(first,64));
+        CHECK(avoid.update(first,{range(400,1000),{},{}},true,first)==Action::Neutral);
+        CHECK(avoid.phase()==FrontAvoidance::Phase::SearchSettle);
+        batch={};
+        if (queued_continuously)
+            for (uint64_t at=first+50000;at<last;at+=50000) batch.append(at);
+        batch.append(last);
+        CHECK(avoid.renew(batch,64)==queued_continuously);
+        CHECK(avoid.update(last,{range(400,1253),{},{}},true,last)==Action::Neutral);
+        if (queued_continuously) {
+            CHECK(avoid.phase()==FrontAvoidance::Phase::SearchSettle);
+            CHECK(avoid.lease_failure()==FrontAvoidance::LeaseFailure::None);
+        } else {
+            CHECK(avoid.phase()==FrontAvoidance::Phase::LeaseExpired);
+            CHECK(avoid.lease_failure()==FrontAvoidance::LeaseFailure::ReceiveGap);
+            CHECK(!avoid.renew(last+50000,64)); // delayed repeat cannot revive
+            avoid.cancel();
+            CHECK(avoid.renew(last+100000,64)); // fresh explicit hold after release
+        }
+    }
 }
 
 void search_requires_fresh_acquisition() {

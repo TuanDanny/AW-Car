@@ -325,7 +325,10 @@ class Lab(simulator.Native):
                 ((self.log[-1][name] > 0) - (self.log[-1][name] < 0)) != ((value > 0) - (value < 0))
                 for name,value in zip(('left','right','driver','ack_left','ack_right'),self.output[2:7]))
             if injected or edge or inp != -1 or self.log[-1]['command_serial'] != self.command_serial or self.log[-1]['phase'] != PHASES[self.output[0]] or now-self.log[-1]['time'] >= .05:
-                self.log.append({'time':now, 'elapsed_ms':self.now(), 'phase':PHASES[self.output[0]],
+                # Use the same timestamp passed to C++, not another clock
+                # read after geometry/telemetry. At a millisecond boundary
+                # that second read can make a 200 ms step appear as 199 ms.
+                self.log.append({'time':now, 'elapsed_ms':us//1000, 'phase':PHASES[self.output[0]],
                     'action':ACTIONS[self.output[1]], 'left':self.output[2], 'right':self.output[3],
                     'ack_left':self.output[5], 'ack_right':self.output[6],
                     **{name+'_mm': shown[i] for i, name in enumerate(NAMES)},

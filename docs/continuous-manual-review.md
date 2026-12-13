@@ -21,7 +21,9 @@ Hai loại bằng chứng (quan sát trên dashboard và log) được giữ đ�
 đủ timeline đồng bộ để kết luận hết lease xảy ra trước hay sau khi người dùng
 nhả, hoặc quy lỗi cho browser, mạng, mailbox hay firmware. Không kết luận
 lease đã hết lỗi; không thay đổi deadline chỉ từ ghi nhận này. Xem
-[review lease](hold-lease-review.md) để biết cách thu chẩn đoán.
+[điều tra lease tiếp theo](hold-lease-review.md#điều-tra-tiếp-trên-f1a4733-sau-lần-thử-thực-tế-13122026)
+để biết đối chiếu file còn lưu, lỗi hiển thị tái hiện độc lập và kế hoạch thu
+chẩn đoán (chưa xác định nguồn gốc gap trên xe; chưa OTA bản review).
 
 Phạm vi thử thực tế được ghi nhận ở đây chỉ là giữ Tiến và quan sát nút/trạng
 thái dashboard như trên; không có dữ liệu xác nhận riêng từng nhánh tự né,

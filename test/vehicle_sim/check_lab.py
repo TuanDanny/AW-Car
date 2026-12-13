@@ -410,6 +410,44 @@ def run(url, output):
             assert stopped()
             page.keyboard.up('w')
             save('hold_loss_with_healthy_spi')
+            # Model a hidden FIFO below WebSocket.send: the browser sees no
+            # bufferedAmount and keeps its 50 ms timer, but no frame reaches
+            # the simulated server until the FIFO is released. Preserve order
+            # for ALL frames, including STATUS/neutral; not an RF/HTTPD test.
+            reset()
+            press('w')
+            wait(lambda:state()['pwm'][0]>0,'queued receive case starts')
+            errors=state()['spi_errors']
+            start=page.evaluate('''() => {
+              const original=WebSocket.prototype.send, queued=[];
+              WebSocket.prototype.send=function(payload) { queued.push([this,payload]); };
+              window.__flushHoldTest=()=>{
+                WebSocket.prototype.send=original;
+                const drives=queued.map(([,p])=>JSON.parse(p)).filter(p=>p.t==='drive');
+                for(const [ws,payload] of queued) original.call(ws,payload);
+                return {frames:queued.length, driveSeq:drives.map(p=>p.hold_seq)};
+              };
+              return performance.now();
+            }''')
+            page.wait_for_timeout(340)
+            wait(lambda:seen('lease_expired'),'hidden FIFO causes receiver timeout')
+            assert stopped() and state()['spi_errors']==errors
+            local=page.evaluate('window.awcarHoldDiagnostics()')
+            sends=[e for e in local['events'] if e['event']=='send' and e['ms']>=start]
+            assert len(sends)>=4 and all(e['gapMs'] is not None and e['gapMs']<250 for e in sends),sends
+            assert page.locator('#forward').evaluate("e=>e.classList.contains('is-held')"),local
+            flushed=page.evaluate('window.__flushHoldTest()')
+            assert len(flushed['driveSeq'])>=4,flushed
+            page.wait_for_function("window.awcarHoldDiagnostics().lastEnd?.reason==='lease_expired'")
+            page.wait_for_timeout(350)
+            assert stopped(),'delayed FIFO must not revive expired reflex hold'
+            page.keyboard.up('w')
+            expired=next(r for r in rows() if r['phase']=='lease_expired')
+            queue_cut=int(expired['elapsed_ms'])*1000-int(expired['receive_us'])
+            assert 250000<=queue_cut<=300000,expired
+            print('SIM hidden FIFO:',flushed,'browser max gap ms',max(e['gapMs'] for e in sends),
+                  'receive-to-zero us',queue_cut,flush=True)
+            save('hidden_fifo_lease_no_replay')
             for avoid in (False,True):
                 reset(avoid=avoid)
                 for keys,action in [('w','forward'),('s','backward'),('a','left'),('d','right'),

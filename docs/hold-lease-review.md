@@ -118,3 +118,159 @@ hoặc RF/motor trên xe với firmware mới; cần lấy chẩn đoán thực 
 - Brain build PASS: `simplev1-ce867c8e8f1c` (kiểm tra thay đổi buffer management dùng chung). Không nạp Brain.
 - RTL PASS 4/4, gồm watchdog mặc định 13.500.000 clocks (500 ms), CRC sai không gia hạn và ngắt output trong tối đa một clock. Không chạy Gowin vì không đổi RTL sản phẩm.
 - Chưa xác minh trên phần cứng: scheduling thực tế, RF/WebSocket, heap/stack và PWM vật lý. Timeout Manual thuần vẫn dựa trên processing-time như bản trước. Không OTA, flash, cấp VM, điều khiển động cơ, push hoặc merge.
+
+## Điều tra tiếp trên f1a4733 sau lần thử thực tế 13/12/2026
+
+Motion đang chạy theo ghi nhận OTA `simplev1-eaff7db31aa8` (source `92b3881`),
+app SHA-256 `11c32686acaeb1c72bcbb9b108cd492f70e75b04e9ad97a8dc36cd37dd3f123b`.
+Phiên điều phối cung cấp sự kiện `receive gap` 253439 us, seq319, pha
+`search_settle`, và bộ đếm sau đó từng lên 19 từ boot. Người dùng không thấy
+nút tự nhả hoặc dashboard báo hết hạn trước lúc nhả. Không có timestamp tay
+nhả/browser đồng bộ; không xác định nguyên nhân của gap từ thông tin này.
+
+### Đối chiếu hai file còn lưu cục bộ
+
+Đã đọc và lọc số liệu từ `build/private/motion-92b3881-info.jsonl` và
+`build/private/motion-92b3881-hold.log`, không commit log thô. Hai file không
+chứa bản ghi chi tiết seq319 hoặc bộ đếm 19 để kiểm lại sự kiện đã báo.
+
+| File | Kết quả đọc |
+|---|---|
+| info.jsonl | 120 snapshot cùng build/boot, uptime 24100–196598 ms, khoảng poll 1326–1725 ms (median 1434 ms); 118 idle, 1 forward, 1 search_settle |
+| hold.log | 448 snapshot uptime 24304–263677 ms; poll 499–875 ms (median 500 ms); 341 released, 103 takeover, 4 active; không có hold_diag/seq/client_ms/phase |
+| info hold_diag | rx 79, batches 79, coalesced 0, max batch 1, max queue 1729 us, max WS send 6186 us; seq cuối 81 |
+| info WS/SPI | opened 1/closed 0; status request 1758/reply 1759 (có status handshake); WS send/recv lỗi 0, SPI IO/frame/ACK 0 trong các snapshot |
+| info expiry | 79 snapshot lặp cùng sự kiện #1, seq4, reason 2 (receive age), pha forward; không phải 79 sự kiện |
+
+Sự kiện seq4 có previous/last 82425701 us, quyết định 82679678 us: tuổi
+253977 us; zero local 82679735 us (57 us sau snapshot quyết định). Không có
+batch mới ở quyết định này. Đây là tuổi lệnh ở phía Motion, không phải thời
+gian từ lúc tay nhả hoặc thời gian motor dừng. Hai cặp seq liên tiếp quan sát
+được (3→4, 4→5) có khoảng client lần lượt 1632/1817 ms, khoảng receipt
+1631,756/1822,433 ms; không biết chúng thuộc cùng lượt giữ hay hai lần bấm.
+Không trừ hai đồng hồ tuyệt đối. Cực đại queue/send ở mẫu lưu nhỏ, nhưng không
+bao quát event seq319, không loại trừ nghẽn HTTPD/transport chưa được ghi.
+
+### Rà đường lệnh và phép thử phân biệt
+
+| Ranh giới | Cơ chế đang có / kết luận |
+|---|---|
+| Touch/keyboard | pointer capture, pointerup/cancel/lost capture; keyup, repeat, blur, visibility/pagehide, focus input, đổi chế độ đều có thể hủy giữ theo thiết kế. `lastEnd` giúp phân biệt, chưa có trace từ lần thử xe. |
+| Timer/WS browser | setTimeout 50 ms sau mỗi send; send gap >=250/500 ms hoặc backpressure >=150 ms hủy, gửi neutral nếu có thể; không catch-up. `bufferedAmount=0` và send trả thành công không phải ACK Motion. STATUS mỗi 100 ms, stale >1 s; lệnh/status dùng cùng WS/TCP. |
+| HTTPD Motion | Một server task core 0/priority 4; nhận hết frame mới lấy `received_us`, sau đó parse/validate, `Runtime::drive`, gửi result đồng bộ; status snapshot/JSON/send cũng đồng bộ; recv/send timeout 2/1 s, TCP_NODELAY. HOL blocking/scheduling/transport là giả thuyết có thể xảy ra, không chứng minh bằng max send cũ. Async probe work cũng chạy trong server task; không đo thời gian chờ trong TCP/lwIP. |
+| Mailbox/control | `HoldBatch` giữ first/last/max_gap; control core 1/priority 12 nhận notification hoặc tick 5 ms, copy/clear pending và lấy lease_now cùng critical section. `renew` kiểm gap giữa batch hoặc trong batch; `update` kiểm receive age tại snapshot, không tại timestamp sensor muộn hơn. ACK 50 ms độc lập. Không phát hiện lại lỗi scalar coalescing ở baseline này. |
+| Cảnh báo | Phase live có thể bị neutral xóa trước STATUS tiếp theo; `hold_diag.expired/expiry` vẫn sticky. Cockpit có thể không hiện thông báo timer/backpressure ở `#notice` của trang chính. Hai lỗi hiển thị tái hiện riêng dưới đây. |
+
+Host test thêm lịch nhận 253439 us trong `SearchSettle`: thiếu receipt giữa
+hai lệnh -> `ReceiveGap`, output neutral, lệnh muộn không revive trước release.
+Cùng hai đầu mốc nhưng có acquisition lệnh mỗi 50000 us trong batch -> không
+hết lease, vẫn search_settle. Đây là kiểm thử bằng chính `FrontAvoidance`,
+không phải phục dựng gói tin thật. Nếu control kiểm tuổi trước khi gói muộn
+đến thì có thể ghi `ReceiveAge` thay vì `ReceiveGap`; cả hai là dừng đúng ở
+ranh giới nhận. Lỗi giả chỉ được xác nhận nếu receipt hợp lệ thực sự đã đến
+trước hạn nhưng bị đánh mất trong đường xử lý; chưa có bằng chứng như vậy.
+
+### Sửa tối thiểu đã tái hiện: quan sát cảnh báo, không sửa thuật toán lease
+
+`test_54_expiry_history_survives_release_before_status`: trên HTML baseline,
+STATUS `idle` sau release có sticky expiry #1/seq của hold trước, nhưng
+không hiển thị lịch sử; FAIL. `test_55_cockpit_client_gap_notice`: browser
+stall 300 ms khi giữ Tiến bật né, `lastEnd=send_gap`, cockpit vẫn báo
+Manual sẵn sàng; FAIL. Không suy hai lỗi này đã xảy ra ở lượt thử xe.
+
+Bản review chỉ đổi HTML: hiện bộ đếm **Hết lease từ boot** riêng với pha live
+ở cả hai layout khi STATUS còn fresh; trace `expiry_seen` khi quan sát count
+thay đổi (seq/generation/phase/reason/gap, heldAtStatus tại lúc nhận STATUS,
+không phải tại lúc xảy ra). Lịch sử không điều khiển xe, không hủy lượt giữ
+mới hoặc quy một sự kiện cũ vào lượt hiện tại. Không gửi thêm frame hay tăng
+nhịp polling. Cockpit hiện lý do client hủy vì gap/backpressure, giữ tới thao
+tác mới hoặc thay đổi ngữ cảnh; cảnh báo lease/ACK live vẫn giữ nguyên hành vi
+hủy giữ. Không đổi C++ Runtime/HTTPD, giao thức, timer, lease, STOP/neutral,
+generation, watchdog, ACK, policy cảm biến/fail-open hoặc AI. Cả hai test
+mục tiêu đạt sau sửa; test kiểm thêm lịch sử muộn khi bắt đầu hold mới không
+gửi neutral/hủy giữ. Không gọi đây là sửa nguyên nhân `lease_expired`.
+
+### Bằng chứng còn thiếu và kế hoạch thử khi được duyệt
+
+**Chưa xác định được nguồn gốc gap seq319.** Không nới lease 250 ms né / 500
+ms Manual hoặc đổi transport chỉ từ một sticky event. Receipt timestamp không
+phải thời điểm client phát; backlog dưới WS có thể tạo khoảng nhận dài hoặc
+đẩy các lệnh cũ đến gần nhau. Lease né đã latch thì drive muộn không revive
+trước neutral; generation/owner ngăn frame từ phiên cũ sau takeover/STOP.
+Không tuyên bố loại trừ mọi backlog cùng generation (đặc biệt lệnh đầu chưa
+đến hoặc Manual thuần dùng processing-time). Không thiết kế lại protocol khi
+chưa có bằng chứng; cần review nếu muốn thêm xác thực độ tuổi end-to-end.
+
+Đề nghị phiên điều phối duyệt lượt thu chẩn đoán **VM motor ngắt vật lý**,
+chỉ cấp nguồn logic theo quy trình phần cứng hiện hành. Không cần OTA để thu
+trace cũ. Chưa được phép thực hiện trên xe trong phiên này:
+
+1. Xác nhận VM ngắt và người phụ trách phần cứng đã cho phép; ghi build/boot,
+   trang chính hay cockpit, touch hay keyboard, trạng thái né, thiết bị/browser.
+2. Trên chính tab điều khiển giữ Tiến theo từng lượt có đánh dấu lúc bấm/nhả;
+   dùng đồng hồ `performance.now()` của tab và event trace, không lấy timestamp
+   video hoặc đồng hồ điện thoại làm timestamp receipt ESP. Thu
+   `window.awcarHoldDiagnostics()` trước reload/đóng tab, ngay khi thấy dừng;
+   giữ nguyên `events`, `lastEnd`, `motion`. Trace 256 event có thể bị ghi đè.
+3. Đồng thời thu management info chỉ đọc đã được duyệt, giữ `build`, `boot`,
+   `uptime_ms`, `hold_diag`, `ws`, `spi_diag`, `avoid` và PWM ACK; không đưa
+   Wi-Fi/key ID/log thô lên Git. Lấy snapshot ngay sau lỗi trước sự kiện khác
+   ghi đè `expiry`. Ghép theo generation/seq; `expiry.seq` là seq cuối batch,
+   không nhất thiết gói tại gap lớn nhất nếu batch có nhiều lệnh.
+4. Nếu `lastEnd` là pointerup/keyup trước gap, xem xét nhả thật; nếu browser
+   trace send_gap/backpressure/pointercancel/focus/hidden, khoanh client; nếu
+   client send liên tục mà rx có gap, cần đo transport/HTTPD (frame receive,
+   parse, enqueue, thời gian send STATUS/result và scheduling, dùng mốc ESP);
+   nếu rx đều nhưng consume gap, khoanh mailbox/control. Không suy lỗi từ
+   một counter hoặc một đồng hồ. Test gián đoạn có chủ ý và no-replay chỉ
+   thực hiện sau khi VM ngắt, dưới quyền người phụ trách.
+5. Dừng ở bước cần bằng chứng nếu không tái hiện được. Chỉ đề xuất sửa đường
+   lệnh khi có trace độc lập xác định ranh giới và test trước/sau; review
+   trước OTA. Không tự nạp hoặc điều khiển xe.
+
+### Hồi quy và build ứng viên review
+
+Sa bàn thêm `hidden_fifo_lease_no_replay`: giữ lệnh từ browser, tiêm FIFO
+340 ms bên dưới `WebSocket.send` (giữ thứ tự mọi frame, cả STATUS và drive),
+không làm tăng `bufferedAmount`. Browser vẫn giữ nút và phát heartbeat;
+đo gap send lớn nhất 63 ms. Sau 262000 us kể từ receipt cuối, C++ đã
+lease_expired, zero command/driver, SPI lỗi không tăng. Xả FIFO 11 frame,
+trong đó 7 drive seq1097–1103; không hồi sinh hold đã latch, STATUS dẫn đến
+client end `lease_expired` và neutral. Đây là fault injection phần mềm,
+không phải bắt gói TCP hay đo HTTPD trên ESP. Nó chứng minh một đường gây gap
+có thể tồn tại dù UI chưa nhả, không chứng minh FIFO gây ra seq319 trên xe.
+Ca bỏ heartbeat sau parse với SPI khỏe đạt zero sau 254000 us. Native
+đối chứng: Né tránh last receive 450 ms, zero 700 ms, ACK zero 705 ms;
+Manual thuần zero 950 ms. Giữ đúng các deadline gốc.
+
+| Hạng mục | Kết quả cuối |
+|---|---|
+| Host C++ | PASS 123009 assertions (thêm lịch gap 253439 us và đối chứng batch) |
+| Native reflex | PASS 175 kịch bản, 40 ca tìm lối, 197 mốc nhả |
+| Python unittest | 59 PASS, 1 skip opt-in browser đã chạy riêng |
+| Dashboard | 55/55 PASS, gồm pointercancel, blur/hidden, reload, mất WS, backpressure, stall, đổi hướng, STOP/AI và hai ca warning mới |
+| Sa bàn | 82 kịch bản PASS, 1 hazard fail-open dự kiến tái hiện |
+| RTL | 4/4 PASS, watchdog 13500000 clock (500 ms), CRC sai không refresh |
+| Motion build | PASS `simplev1-0d967d44b0d8`, 1175104 bytes |
+| Brain build | PASS `simplev1-ce867c8e8f1c` |
+| Kiểm tra cấu trúc, anchor tài liệu, diff | PASS |
+
+Ghi nhận hai lần chạy hồi quy đầu không đạt: browser `test_19` trong lúc
+build/RTL/sa bàn chạy song song hủy giữ vì backpressure (khoảng 234 ms từ
+drive cuối tới neutral, dù fixture định clear busy sau 60 ms); không kết luận
+chính xác thời gian busy thực hoặc quy cho xe. Chạy lại sau build/RTL đạt
+55/55, không nới timer. Sa bàn lần đầu log entry/end một bước xoay chênh
+199 ms: fixture dùng clock riêng sau tính hình học thay vì timestamp `us`
+truyền vào C++; đã sửa chỉ timestamp log `elapsed_ms=us//1000`, giữ nguyên
+assert 200–240 ms và thuật toán. Chạy lại đạt 82 ca. Không bỏ các kết quả
+FAIL ban đầu, không coi rerun PASS là chứng minh realtime.
+
+Motion app SHA-256 ứng viên: `ff2423312d439dd99a131210e77941baf9cf4c5e84b7cd33789f195706ea6ad0`.
+Đã đối chiếu file binary cục bộ. Build trước commit source; ứng viên chưa OTA.
+Bằng chứng local: `build/dashboard-lease-field-before`,
+`build/dashboard-lease-field-isolated`, `build/vehicle-lease-field-isolated`,
+`build/front-avoidance-lease-field/summary.json`, `build/fpga/build-report.json`.
+Không chạy lại Gowin vì RTL không đổi. Không push/merge/OTA/flash, không
+truy cập board/VM hoặc điều khiển xe. Blocker duy nhất để xác định nguyên nhân
+thật vẫn là trace đồng bộ input/browser/receipt của lượt lỗi; đề nghị review
+ứng viên quan sát và duyệt riêng lượt thu chẩn đoán khi VM ngắt vật lý.

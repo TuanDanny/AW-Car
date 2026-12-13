@@ -353,6 +353,69 @@ class DashboardTests(unittest.TestCase):
                 self.assertIn(notice, self.page.locator('#cockpit-link').inner_text())
                 cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
 
+    def test_54_expiry_history_survives_release_before_status(self):
+        # Motion's real diagnostic is sticky; its current phase is not. Model
+        # a release processed before the next STATUS, not a fabricated input
+        # event on the page. This tests visibility only, not ESP HTTPD timing.
+        self.page.locator('#avoidance-toggle').click()
+        self.pointer_down()
+        self.wait(lambda: self.probe.latest.get('action') == 'forward')
+        seq = self.probe.commands('drive')[-1]['hold_seq']
+        self.page.mouse.up()
+        self.wait_zero()
+        marker = len(self.probe.sent)
+        self.mute_status = True
+        expiry = {'seq': seq, 'generation': self.probe.latest['generation'],
+                  'phase': 'search_settle', 'reason': 1, 'previous_us': 1000000,
+                  'first_us': 1253439, 'last_us': 1253439, 'gap_us': 253439,
+                  'at_us': 1253500, 'zero_us': 1253550}
+        report = dict(self.probe.latest, front_avoidance='idle', action='neutral',
+                      hold_diag={'expired': 1, 'expiry': expiry})
+        self.relays[-1].send(json.dumps(report))
+        self.wait(lambda: self.page.evaluate('window.awcarHoldDiagnostics().motion?.expired') == 1)
+        trace = self.page.evaluate('window.awcarHoldDiagnostics()')
+        observed = [e for e in trace['events'] if e['event'] == 'expiry_seen']
+        self.assertEqual(len(observed), 1, trace)
+        self.assertEqual(observed[0]['expirySeq'], seq)
+        self.assertFalse(observed[0]['heldAtStatus'])
+        self.assertIn('Hết lease từ boot: 1', self.page.locator('#avoidance-controls').inner_text())
+        self.page.set_viewport_size({'width': 844, 'height': 390})
+        self.page.locator('#open-cockpit').click()
+        self.assertIn('Hết lease từ boot: 1', self.page.locator('.cockpit-name').inner_text())
+        self.assert_no_drive(marker)
+        self.assertFalse(self.probe.commands('neutral', marker))
+        # Repeated history or a delayed prior-hold event is not a live fault
+        # and must not cancel a new physical input. The current-phase path
+        # tested by test_49 still cancels a real lease_expired/ack_lost.
+        self.page.keyboard.down('w')
+        self.wait(lambda: self.sim_state()['action'] == 'forward')
+        marker = len(self.probe.sent)
+        self.relays[-1].send(json.dumps(report))
+        later = dict(report, hold_diag={'expired': 2, 'expiry': expiry})
+        self.relays[-1].send(json.dumps(later))
+        self.wait(lambda: self.page.evaluate('window.awcarHoldDiagnostics().motion?.expired') == 2)
+        self.page.wait_for_timeout(120)
+        self.assertFalse(self.probe.commands('neutral', marker))
+        self.assertGreaterEqual(len(self.probe.commands('drive', marker)), 1)
+        self.assertEqual(self.sim_state()['action'], 'forward')
+        self.assertIn('Hết lease từ boot: 2', self.page.locator('.cockpit-name').inner_text())
+        self.page.keyboard.up('w')
+        self.mute_status = False
+        self.wait_zero()
+
+    def test_55_cockpit_client_gap_notice(self):
+        self.page.set_viewport_size({'width': 844, 'height': 390})
+        self.page.locator('#open-cockpit').click()
+        self.page.locator('#cockpit-avoidance').click()
+        self.page.keyboard.down('w')
+        self.wait(lambda: self.sim_state()['action'] == 'forward')
+        self.page.evaluate('() => { const end=performance.now()+300; while(performance.now()<end) {} }')
+        self.wait(lambda: self.page.evaluate('window.awcarHoldDiagnostics().lastEnd?.reason') == 'send_gap')
+        self.wait_zero()
+        self.assertIn('Nhịp giữ gián đoạn', self.page.locator('#cockpit-link').inner_text())
+        self.assert_no_drive(len(self.probe.sent), duration=300)
+        self.page.keyboard.up('w')
+
     def test_36_cockpit_throttle_and_exit(self):
         self.page.set_viewport_size({'width': 844, 'height': 390})
         self.page.locator('#open-cockpit').click()

@@ -66,6 +66,12 @@ khi nhả. Log vẫn có `lease_expired`, chưa xác định nguyên nhân hay t
 tay nhả. Xem [ghi nhận thực tế và giới hạn](continuous-manual-review.md#ghi-nhận-thử-thực-tế-motion-eaff7db31aa8).
 Không coi quan sát đó là xác nhận đầy đủ xoay, lùi, tự né và các chu kỳ mới
 trên xe. `simplev1-9695e541ea89` là mốc OTA lịch sử.
+Trong bản review sau `f1a4733` (chưa OTA), bộ đếm hết lease từ boot được hiển
+thị riêng ở cả hai layout khi STATUS fresh, kể cả nếu phase đã về idle trước
+khi nhận STATUS. Đó là lịch sử tích lũy, không phải lỗi của lượt giữ đang chạy.
+Cockpit cũng hiện lý do client tự hủy do nhịp gửi gián đoạn/backpressure.
+Không thay đổi lease/ACK/STOP hoặc coi sửa hiển thị là sửa nguyên nhân gap;
+xem [điều tra lease](hold-lease-review.md#điều-tra-tiếp-trên-f1a4733-sau-lần-thử-thực-tế-13122026).
 Nút **Cài đặt** ở cả hai giao diện mở cùng một hộp chọn **30 / 40 / 50 / 60 / 70 cm**.
 Mặc định 50 cm khi Motion khởi động. Đổi mức sẽ dừng lượt đang giữ và chỉ
 hiển thị đã áp dụng sau khi Motion trả STATUS với ngưỡng mới. **Tắt Né tránh**

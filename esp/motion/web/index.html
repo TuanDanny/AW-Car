@@ -247,6 +247,7 @@
           <button id="avoidance-toggle" class="direction avoidance-toggle" type="button" aria-pressed="false" disabled>Bật né tránh</button>
           <button id="open-settings" class="direction avoidance-toggle" type="button" disabled>Cài đặt</button>
           <p id="avoidance-status" class="sub" role="status"></p>
+          <p id="lease-history" class="sub" role="status" hidden></p>
         </div>
         <div class="speed">
           <div class="speed-head"><label for="speed">Thanh ga</label><output id="speed-value" for="speed">1<small>%</small></output></div>
@@ -343,7 +344,7 @@
   </footer>
   <section id="cockpit" class="cockpit" aria-label="Màn hình điều khiển ngang" hidden>
     <div class="cockpit-top">
-      <div class="cockpit-name">AW-CAR <small id="cockpit-link">Chờ kết nối</small></div>
+      <div class="cockpit-name">AW-CAR <small id="cockpit-link">Chờ kết nối</small><small id="cockpit-lease-history" hidden></small></div>
       <div class="cockpit-stats" aria-label="Thông số xe">
         <div>GA<strong id="cockpit-header-gas">1%</strong></div>
         <div>PWM TRÁI / PHẢI<strong id="cockpit-pwm">— / —</strong></div>
@@ -418,7 +419,7 @@
       const settings = $('drive-settings');
       let lastStatusAt = 0, staleEpisode = false, awaitingMode = null;
       let reconnectTimer = null, reconnectDelay = 500, allowReconnect = true;
-      let held = null, heldTimer = null, avoidanceEnabled = false, avoidanceStopNote = "";
+      let held = null, heldTimer = null, avoidanceEnabled = false, holdStopNote = "";
       // Bounded, local-only trace: no credentials, addresses or raw frames.
       let holdSequence = 0, lastHoldEnd = null;
       const holdTrace = [];
@@ -579,14 +580,16 @@
         // A throttled/frozen browser must not replay the old physical hold
         // when its timer finally runs. No catch-up burst or deadline extension.
         if (held.lastSentAt !== null && now - held.lastSentAt >= (avoidanceEnabled ? 250 : 500)) {
-          clearHeld(true, 'send_gap'); notify('Nhịp giữ bị gián đoạn. Đã dừng; nhấn lại để chạy.', true); return;
+          clearHeld(true, 'send_gap'); holdStopNote = 'Nhịp giữ gián đoạn · nhấn lại';
+          notify('Nhịp giữ bị gián đoạn. Đã dừng; nhấn lại để chạy.', true); controls(); return;
         }
         // Skip brief backpressure without queuing MOVE or losing the held input.
         // A long gap still cancels the hold; draining later must not revive it.
         const busy = socket.bufferedAmount !== 0;
         if (busy && held.blockedAt === null) held.blockedAt = now;
         if (held.blockedAt !== null && now - held.blockedAt >= 150) {
-          clearHeld(true, 'backpressure'); notify('Đường gửi lệnh bị chậm. Đã hủy giữ; nhấn lại để chạy.', true); return;
+          clearHeld(true, 'backpressure'); holdStopNote = 'Gửi lệnh chậm · nhấn lại';
+          notify('Đường gửi lệnh bị chậm. Đã hủy giữ; nhấn lại để chạy.', true); controls(); return;
         }
         if (busy) {
           traceHold('skip_busy', { buffered: socket.bufferedAmount });
@@ -611,8 +614,8 @@
       }
       function press(owner, action, element) {
         if (!canDrive()) return;
-        if (avoidanceStopNote) {
-          avoidanceStopNote = "";
+        if (holdStopNote) {
+          holdStopNote = "";
           controls();
         }
         const basic = ['forward', 'backward', 'left', 'right'];
@@ -653,7 +656,7 @@
         clearHeld(true, 'avoidance_toggle');
         if (probe) cancelProbe();
         avoidanceEnabled = !avoidanceEnabled;
-        avoidanceStopNote = "";
+        holdStopNote = "";
         controls();
       }
       function openSettings() {
@@ -721,12 +724,23 @@
           search_timeout: 'Đang đứng chờ lối. Tiếp tục quan sát và xét hướng khi còn giữ Tiến.',
           search_blocked: 'Đã dừng vì vật cản phía sau. Đang khảo sát lối khác khi còn giữ Tiến.',
         })[status?.front_avoidance] || 'Giữ Tiến hoặc W để chạy. Nhả để dừng.'));
+        // A release may clear the live phase before the next STATUS. Show the
+        // board's sticky counter separately from current control state. Never
+        // cancel a new hold, infer a release time, or renew from this history.
+        const count = status?.hold_diag?.expired;
+        const showLeaseHistory = fresh && Number.isSafeInteger(count) && count > 0;
+        const leaseHistory = showLeaseHistory ? 'Hết lease từ boot: ' + count : '';
+        for (const id of ['lease-history', 'cockpit-lease-history']) {
+          if ($(id).hidden === showLeaseHistory) $(id).hidden = !showLeaseHistory;
+          setText(id, leaseHistory);
+        }
         directions.forEach((button) => { if (button.disabled !== !drive) button.disabled = !drive; });
-        const recoveryState = avoidanceEnabled ? avoidanceStopNote || ({
+        const recoveryState = holdStopNote || (avoidanceEnabled ? ({
           search_settle: 'Tìm đường · đo lại', search_step: 'Tìm đường · xoay', search_probe: 'Tìm đường · thử lối',
           search_reverse: 'Đang lùi', search_timeout: 'Đang chờ lối', search_blocked: 'Đang chờ lối',
-        })[status?.front_avoidance] : '';
-        $('cockpit-link').textContent = fresh && guardMessage ? 'Chặn · ' + blocked.join(', ')
+        })[status?.front_avoidance] : '');
+        $('cockpit-link').textContent = fresh && holdStopNote ? holdStopNote
+          : fresh && guardMessage ? 'Chặn · ' + blocked.join(', ')
           : fresh && recoveryState ? recoveryState
           : !fresh ? 'Chưa kết nối' : awaitingMode !== null ? 'Đang đổi chế độ' : status?.mode === 'ai' ? 'AI đang bật' : drive ? 'Manual · sẵn sàng' : 'Chưa sẵn sàng';
         const available = open() && fresh && received && !status?.maintenance;
@@ -861,15 +875,22 @@
       }
       function onStatus(data) {
         if (data.mode !== 'manual' && data.mode !== 'ai') return;
+        const count = data.hold_diag?.expired, previousCount = status?.hold_diag?.expired;
+        if (received && Number.isSafeInteger(count) && count > 0 && count !== previousCount) {
+          const e = data.hold_diag.expiry;
+          traceHold('expiry_seen', { count, expirySeq: e?.seq, expiryGeneration: e?.generation,
+            expiryPhase: e?.phase, expiryReason: e?.reason, gapUs: e?.gap_us,
+            heldAtStatus: held !== null });
+        }
         if (received && (data.maintenance || data.mode !== status.mode || data.generation !== status.generation)) clearHeld(false, 'mode_or_generation');
         if (data.mode !== 'manual' || data.maintenance || !data.front_avoidance) {
           avoidanceEnabled = false;
-          avoidanceStopNote = "";
+          holdStopNote = "";
         }
         if (held && avoidanceEnabled &&
             (data.front_avoidance === 'lease_expired' || data.front_avoidance === 'ack_lost')) {
           clearHeld(true, data.front_avoidance);
-          avoidanceStopNote = data.front_avoidance === 'ack_lost' ? 'Mất ACK · nhấn lại' : 'Lệnh giữ quá hạn · nhấn lại';
+          holdStopNote = data.front_avoidance === 'ack_lost' ? 'Mất ACK · nhấn lại' : 'Lệnh giữ quá hạn · nhấn lại';
           notify(data.front_avoidance === 'ack_lost' ? 'FPGA mất phản hồi. Đã dừng lượt né.' : 'Lệnh giữ đã quá hạn. Đã dừng lượt né.', true);
         }
         status = data; received = true; fresh = true; staleEpisode = false; lastStatusAt = performance.now();
@@ -934,6 +955,7 @@
         if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) return;
         clearHeld(false, 'reconnect'); suspendKeys(); received = false; fresh = false; awaitingMode = null; staleEpisode = false;
         avoidanceEnabled = false;
+        holdStopNote = "";
         unknownLinks();
         chip('connection', 'Đang kết nối', 'warn');
         $('reconnect').hidden = true;
