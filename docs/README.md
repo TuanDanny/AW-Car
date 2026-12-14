@@ -2,7 +2,7 @@
 
 ## Dùng bản hiện hành
 
-- [Motion hiện tại và các mốc firmware lịch sử ba board](current-release.md)
+- [Motion hiện tại (14/12/2026) và các mốc firmware lịch sử ba board](current-release.md)
 - [Ghi nhận giữ Tiến thực tế trên Motion eaff7db31aa8 (13/12/2026)](continuous-manual-review.md#ghi-nhận-thử-thực-tế-motion-eaff7db31aa8)
 - [Tiến độ PCB ủi V4 và phạm vi đã xác nhận](pcb-etch-status.md)
 - [Dashboard và Thanh ga](dashboard.md)

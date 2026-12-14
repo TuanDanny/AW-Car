@@ -1,4 +1,17 @@
-> **Motion hiện tại trên nhánh cảm biến, 13/12/2026:** OTA
+> **Motion đang chạy, 14/12/2026:** OTA `simplev1-f7a29b1946fd`,
+> trạng thái `valid`; app SHA-256 lúc nạp
+> `0051c117bc311812f3452076a74d67ed269ea0ae02f3f683bb5d4ba23bb76751`.
+> Mã và giao diện tương ứng đã được commit tới `1557032`; bản build được tạo
+> trước commit và version ghi `dirty`, nên không coi chuỗi version là bằng chứng
+> build từ checkout sạch. Hash file build trùng manifest và kết quả OTA.
+> Người dùng đánh giá skill né hiện khá ổn. Lượt kiểm tra gần nhất giữ VM ngắt:
+> ghi được một đoạn giữ lệnh khoảng 10 giây, 880 heartbeat, `lease_expired` 0;
+> 26.309 giao dịch SPI, lỗi IO/frame/ACK đều 0. Đây là bộ đếm từ lần khởi động
+> gần nhất, không chứng minh xe đã thử né với motor trên bản build này. VL phía
+> sau có lúc không có mẫu hợp lệ; cần đối chiếu với bố trí cảm biến thực tế.
+> Brain và Tang chưa đối chiếu lại firmware trong lượt này.
+>
+> **Mốc Motion trước trên nhánh cảm biến, 13/12/2026:** OTA
 > `simplev1-eaff7db31aa8`, source `92b3881`, SHA-256 app
 > `11c32686acaeb1c72bcbb9b108cd492f70e75b04e9ad97a8dc36cd37dd3f123b`.
 > Người dùng đã giữ Tiến và báo không thấy nút tự nhả hoặc dashboard báo hết
