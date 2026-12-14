@@ -31,6 +31,14 @@ trước thoáng clear/mất mẫu, không xóa lịch sử tự xoay/lùi. U19 
 hợp lệ liên tục 1 s vẫn làm mới toàn bộ lịch sử. Native có phản ví dụ nhiễu
 dài báo chu kỳ giống vật thật: không thể phân biệt chỉ từ dữ liệu hiện có.
 
+Ca `front_clear_evidence` đi qua chính `guard_sample` như Runtime: ba
+hướng trái/phải/lùi × bảy loại U19 không dùng được, hai lần gián đoạn
+1,5 s mỗi ca. Giữ Tiến vẫn fail-open nhưng không xóa lịch sử né; vật gần
+trở lại không cấp thêm bước nếu hướng không thay đổi. Đối chứng đóng/mở
+hướng thật và U19 thoáng thật vẫn cho bước mới. Mô phỏng xác định có ba
+cảnh 31 s với U19 no echo hai lần; xem
+[RED/GREEN và provenance](../docs/continuous-manual-review.md#phân-biệt-quyền-fail-open-và-bằng-chứng-u19-thông-thoáng-14122026).
+
 `test_motion_primitives_sim.py`: 20 kiểm thử offline; lưới 6.561 tổ hợp ga/rẽ,
 quỹ đạo đối chiếu giải tích, giảm bước tích phân, STOP không có đuôi mũ,
 refresh 20 Hz không kích đề-pa lại, và phản ví dụ ma sát/độ lệch hai bên.

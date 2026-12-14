@@ -14,14 +14,16 @@ struct UltrasonicRange {
 };
 using UltrasonicRanges = std::array<UltrasonicRange, 3>; // U19, U20, U21.
 
-// Explicit user policy: unavailable, failed and stale sensors are ignored.
-// The fallback is a control sentinel, not a measurement or proof of clearance.
+// Explicit user policy: unavailable, failed and stale sensors are ignored
+// by movement guards, but cannot be evidence of measured clearance.
+// Keep raw observations separately for recovery; do not synthesize distance
+// or a fresh acquisition timestamp for an unusable guard sample.
 inline UltrasonicRange guard_sample(uint32_t mm, int64_t started_us, bool valid,
-                                    uint16_t clearance, uint64_t now) {
+                                     uint64_t now) {
     if (valid && mm && started_us > 0 && uint64_t(started_us) <= now &&
         now - uint64_t(started_us) <= reflex_timing::kRangeFreshUs)
         return {mm, uint64_t(started_us)};
-    return {uint32_t(clearance) + reflex_timing::kResumeMarginMm, now};
+    return {0, 0, RangeQuality::Unavailable};
 }
 
 constexpr uint16_t kDefaultClearanceMm = 500;

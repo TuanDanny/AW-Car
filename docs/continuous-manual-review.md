@@ -1,5 +1,90 @@
 # Review: Manual giữ liên tục khi bật Né tránh
 
+## Phân biệt quyền fail-open và bằng chứng U19 thông thoáng (14/12/2026)
+
+Baseline: `4a2f521bc7d9b0dec9f289c01e50a038d1408262` trên
+`codex/ultrasonic-sensors`. Motion đang chạy theo ghi nhận OTA ở
+[current-release.md](current-release.md): `simplev1-f7a29b1946fd`. Lượt này
+chỉ kiểm thử phần mềm; không truy cập xe, không OTA/flash, không đổi Brain/RTL.
+
+**Tái hiện RED trước sửa:** thêm `front_clear_evidence()` trong
+`test/host_tests.cpp` và chạy `python utils/build_host.py` khi source Motion
+vẫn nguyên baseline. Test gọi cùng đường chuyển đổi `guard_sample` như
+`runtime.cpp`, rồi `FrontAvoidance::update` với quan sát thô riêng biệt.
+Giữ Tiến liên tục, heartbeat 50 ms, ACK/gyro giả lập hợp lệ, ngưỡng 500 mm,
+U19 báo 400 mm, chỉ một hướng khả dụng 900 mm (hai bên còn lại 400 mm,
+VL chặn tại 600 mm nếu không phải hướng cần thử). Sau 5 s có đúng một bước
+và đang đứng chờ. Hai lần cho U19 không dùng được trong 1,5 s, mỗi lần sau
+đó khôi phục mẫu 400 mm trong 4 s; các hướng và vật cản vẫn cố định.
+Tiến khi U19 lỗi phải vẫn được phép. Sau khi số đo gần trở lại, không được
+tự cấp lại bước đã dùng chỉ vì mất mẫu. Ba hướng độc lập × bảy loại lỗi
+(no echo, weak, unavailable, stale >250 ms, chưa có mẫu, timestamp tương lai,
+mm=0) đều sai: mỗi tổ hợp thêm hai bước thừa (42 tổng), exit 1 tại
+`failures==0`. Đây là số bước lệnh mô hình, không phải số lần xe thật xoay.
+
+**Nguyên nhân và sửa:** `guard_sample` cũ trả `clearance+50` và timestamp
+hiện tại, quality mặc định Measured. `FrontAvoidance::update` vì vậy tính
+đủ 1 s thông thoáng giả và xóa lịch sử trái/phải/sau. Mẫu guard không dùng
+được nay trả `{0,0,RangeQuality::Unavailable}` (không phải đo 0 mm);
+không tạo khoảng cách/timestamp mới. Bỏ tham số clearance thừa ở helper;
+Runtime và fixture `test/sim_api.cpp` cùng gọi helper. Quan sát thô và
+telemetry không thay đổi. Các guard vốn chỉ chặn khi có mẫu Measured còn
+mới và gần, nên fail-open vẫn cho đi; nhánh xác nhận U19 thông thoáng chỉ
+chấp nhận mẫu đo thật còn mới. Quy tắc đóng/mở từng hướng vẫn dùng quan sát
+thô. Không thay ngưỡng 300–700 mm, hysteresis 150 mm, xác nhận 100 ms,
+reset encounter 1 s, pulse xoay 200 ms/lùi 150 ms, settle 250 ms, PWM,
+lease 250/500 ms, STOP, ACK, AI hoặc protocol/dashboard.
+
+**GREEN:** cùng 21 tổ hợp không còn bước thừa; mỗi tổ hợp vẫn có đúng một
+bước khi hướng liên quan đóng/mở thật và một bước khi U19 đo 900 mm liên
+tục 1,5 s rồi gặp vật mới. Kiểm cả mẫu guard thiếu/không hợp lệ không có
+mm/timestamp và biên tuổi 249999/250000/250001 us trên ma trận 1.400 ca.
+Mô phỏng xác định thêm ba cảnh 31 s `front_evidence_left/right/backward`,
+theo nhịp thu mẫu mô hình và ACK gói trước. U19 no echo ở 5–7 s và 11–13 s,
+gần lại ở 7/13 s, hướng đóng 17 s, mở 19 s, U19 thật sự xa 24–26 s rồi
+gần. Kết quả chỉ có ba bước mỗi cảnh: ban đầu 928 ms; mở hướng
+19213/19279/19186 ms; sau U19 thật sự xa rồi gần 26470 ms. Không nhả/nhấn
+lại, không expiry/ACK loss; fail-open vẫn có lệnh Tiến ở cả hai cửa sổ
+no echo; cuối cảnh đứng chờ. Xem CSV và summary trong
+`build/front-clear-evidence-review/` (không commit log sinh tự động).
+
+| Kiểm tra trên bản sửa | Kết quả |
+| --- | --- |
+| Host C++ | 135771 assertions PASS, gồm 21 ca mới; native DLL `simple_sim_ec4927847842.dll` |
+| Unittest | 59 PASS, 1 skip browser opt-in |
+| Mô phỏng xác định | 178 cảnh PASS, gồm ba cảnh mới |
+| Browser riêng, cổng 8840 | 61/61 PASS (132,419 s); ảnh tại `build/front-clear-evidence-browser/` |
+| Sa bàn riêng, cổng 8841 | 82 cảnh PASS; 1 hazard fail-open dự kiến tái hiện, không tính vào tránh va chạm thành công |
+| Motion và Brain | Build PASS, không flash |
+| RTL/Gowin | Không chạy lại: không đổi RTL/constraints |
+
+Sa bàn kiểm mất mẫu/yếu/quá hạn cả bốn hướng, STOP/nhả/ACK, mất lease
+và không replay. Mất heartbeat tới zero mô hình 266000 us; hidden FIFO
+253000 us, gap gửi tối đa 64 ms. Đây là thời gian host có jitter, không
+phải đo motor. Browser kết thúc exit 0 dù server Windows có log
+`WinError 10054` khi kết nối đóng. Hai server thử đã dừng riêng sau test.
+
+Motion candidate `simplev1-0d8a209c42b8`:
+`build/motion/simplev1_motion.bin`, 1188496 bytes, SHA-256
+`5a17f8a201587836e3a6e1475ab8c343b95669d74877554e0cf12acc88320314`.
+SDK config SHA-256
+`6a8a5d99f7f1c8c1b346cd55356002138b6f4dbe8c12b3bd228d5da546e67f3b`.
+Build thực hiện trên worktree trước commit, gồm bản sửa source và hai
+README trục cảm biến đang chỉnh dở (không đưa vào commit này).
+Hash app đối chiếu trực tiếp với manifest; `flashed:false`.
+Brain source không đổi, build lại PASS `simplev1-ce867c8e8f1c`.
+Không dùng chuỗi build ID để khẳng định checkout sạch. Mốc Motion đang
+chạy trên xe vẫn là mốc được ghi nhận trước đó, không phải candidate này.
+
+**Giới hạn:** mất ECHO/weak/lỗi vẫn có thể dẫn tới va chạm hoặc cho tiến
+vào vật đang tồn tại; không coi là an toàn tuyệt đối. Nếu môi trường thực
+sự đổi trong lúc U19 không đo được, lịch sử không tự reset; cần bằng chứng
+đóng/mở hợp lệ hoặc U19 thoáng thật, hoặc lượt giữ mới. Nhiễu kéo dài giả
+dạng chuỗi mẫu Measured hợp lệ vẫn không phân biệt được với vật thật.
+Chưa thử phần cứng, chưa đo quãng dừng/góc xoay; người dùng ghi nhận
+ước khoảng 35–45° trên xe trước đây, không phải kết quả đo của bản sửa.
+Không thay thời gian xoay 200 ms. Bản sửa cần review độc lập trước OTA.
+
 ## Ghi nhận thử thực tế Motion eaff7db31aa8
 
 Ngày 13/12/2026, trên nhánh `codex/ultrasonic-sensors`, Motion đã được OTA

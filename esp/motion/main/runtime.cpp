@@ -245,10 +245,10 @@ void Runtime::control_loop() {
                 for (size_t i = 0; i < ranges.size(); ++i) {
                     const auto& sample = search.observations[i];
                     ranges[i] = guard_sample(sample.mm, int64_t(sample.at_us), sample.quality == RangeQuality::Measured,
-                                             clearance_mm, sensor_now);
+                                              sensor_now);
                 }
                 const auto& rear = search.rear_observation;
-                search.rear = guard_sample(rear.mm, int64_t(rear.at_us), rear.mm != 0, clearance_mm, sensor_now);
+                search.rear = guard_sample(rear.mm, int64_t(rear.at_us), rear.mm != 0, sensor_now);
                 const auto action = avoidance.update(sensor_now, ranges, avoidance_zero_ack, last_spi_ack_us, search, clearance_mm, lease_now);
                 core_.manual(action, avoidance.duty(), now, avoidance.boost_allowed());
             }

@@ -695,6 +695,42 @@ def verified_reopening_cycles(native):
     return results, summary
 
 
+def verified_front_clear_evidence(native):
+    results, summary = [], []
+    for channel, direction in ((1, 'left'), (2, 'right'), (3, 'backward')):
+        ranges = [400, 400, 400]
+        if channel != 3:
+            ranges[channel] = 900
+        rear = 900 if channel == 3 else 600
+        # U19 reports no echo twice while the true obstruction is held fixed.
+        # Then separately report a real directional opening and real U19 clear.
+        # The fixture is a range timeline, not a physical obstacle simulation.
+        case = Scenario('front_evidence_'+direction, obstructed=tuple(ranges), rear_mm=rear,
+                        recovery_at=100000, disconnect_at=100000, release_at=100000,
+                        stop_at=100000, no_echo_after=100000, freeze_after=100000,
+                        gyro_fails_at=100000, clearance_change_at=100000,
+                        rear_change_at=100000, rear_freeze_at=100000, action_switch_at=100000,
+                        range_changes=((5000,0,0),(7000,0,400),(11000,0,0),(13000,0,400),
+                                       (17000,channel,600 if channel==3 else 500),
+                                       (19000,channel,900),(24000,0,900),(26000,0,400)))
+        events, trace = simulate(native, case, 31000)
+        phases = [r for i,r in enumerate(trace) if not i or r[1]!=trace[i-1][1]]
+        moves = [r for r in phases if r[1] in ('search_step','search_probe','search_reverse')]
+        assert [r[2] for r in moves]==[direction]*3, (case.name,phases)
+        assert moves[0][0]<5000 and 19000<=moves[1][0]<24000 and moves[2][0]>=26000, (case.name,moves)
+        for start,end in ((5000,7000),(11000,13000),(24000,26000)):
+            assert any(start<=r[0]<end and r[2]=='forward' and r[5] for r in trace), (case.name,start)
+        for step in moves:
+            end=first_command(phases,lambda r:r[0]>step[0])
+            assert end and end[0]-step[0]<=(150 if channel==3 else 200)+5 and end[3:6]==(0,0,0), (case.name,step,end)
+        assert trace[-1][3:6]==(0,0,0) and trace[-1][1]=='search_timeout', (case.name,phases)
+        assert not any(r[1] in ('lease_expired','ack_lost') for r in trace),case.name
+        summary.append(dict(case=case.name, steps=len(moves), unwanted=0, represses=0,
+                            entry_ms=[r[0] for r in moves]))
+        results.append((case,events,trace,None,None))
+    return results, summary
+
+
 def run(output):
     native = Native()
     missing_cases = verified_missing_during_motion(native)
@@ -712,6 +748,8 @@ def run(output):
     results.extend(continuous_results)
     cycle_results, cycle_summary = verified_reopening_cycles(native)
     results.extend(cycle_results)
+    evidence_results, evidence_summary = verified_front_clear_evidence(native)
+    results.extend(evidence_results)
     delays = {}
     sample_to_zero, sample_to_ack = [], []
     for mode, obstacle in (("near_at_500mm", (500, 900, 400)),):
@@ -763,6 +801,7 @@ def run(output):
         "search_cases": len(search_results), "search_release_phases": release_cases,
         "continuous_hold": continuous_summary,
         "reopening_cycles": cycle_summary,
+        "front_clear_evidence": evidence_summary,
         "front_publication_timing_ms": {"cases":len(sample_to_zero),"decision_and_zero_min":min(sample_to_zero),
             "decision_and_zero_max":max(sample_to_zero),"ack_zero_min":min(sample_to_ack),"ack_zero_max":max(sample_to_ack)},
         "lease_timing": lease_timing,
@@ -776,7 +815,8 @@ def run(output):
     }
     (output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"scenarios_passed": len(results), "search_cases": len(search_results),
-                      "continuous_hold":continuous_summary,"reopening_cycles":cycle_summary,"front_publication_timing_ms":summary['front_publication_timing_ms'],
+                      "continuous_hold":continuous_summary,"reopening_cycles":cycle_summary,
+                      "front_clear_evidence":evidence_summary,"front_publication_timing_ms":summary['front_publication_timing_ms'],
                       "lease_timing": lease_timing,
                       "reverse_startup_cases": len(reverse_results), "reverse_startup": reverse_startup,
                       "spin_startup_cases": len(spin_results), "spin_startup": spin_startup,

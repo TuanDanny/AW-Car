@@ -134,11 +134,11 @@ API void avoid_step_quality(void* p, uint64_t now_us, int input, bool spi_ok, co
             for (size_t i = 0; i < ranges.size(); ++i)
                 ranges[i] = motion::guard_sample(distance[i], int64_t(stamped_us[i]), distance[i] != 0 &&
                                                   (!quality || quality[i] == 0),
-                                                  f.clearance_mm, now_us);
+                                                  now_us);
             motion::SearchSensors search{
                 motion::guard_sample(distance[3], int64_t(stamped_us[3]), distance[3] != 0 &&
                                      (!quality || quality[3] == 0),
-                                     f.clearance_mm, now_us), gyro_at_us, prior_quiet_us};
+                                     now_us), gyro_at_us, prior_quiet_us};
             for (size_t i = 0; i < ranges.size(); ++i)
                 search.observations[i] = {distance[i], stamped_us[i],
                     quality ? static_cast<motion::RangeQuality>(quality[i]) :
