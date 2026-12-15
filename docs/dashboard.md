@@ -1,5 +1,67 @@
 # Dashboard Motion simplev1
 
+## Review tích hợp thiết kế người dùng (15/12/2026)
+
+Baseline `79863da6f46c3e3b5fd088934c253487ca1dbf96`. Nguồn thiết kế
+`web-tu-chinh/index.html` (SHA-256
+`e105179b3e09e7239602b20ea9fdb05f175550c7f1367b6bb9336949123ec17c`)
+giữ nguyên và không đưa vào commit. Dùng HTML/CSS của người dùng, giữ
+JavaScript Motion từ baseline nguyên văn (đối chiếu script sau chuẩn hóa
+xuống dòng). Không đổi contract WS, firmware điều khiển, sensor hay Wi-Fi.
+
+Giữ màu xanh–trắng, logo/header, card điều khiển và Brain, Wi-Fi, telemetry,
+footer dự án/liên hệ, dock STOP; cockpit nền xanh đậm, sơ đồ xe và bốn ô
+theo hướng, mũi tên, menu động tác dưới cụm nút góc phải. Chỉnh nhỏ để
+giữ chức năng: h1 cho tên AW-CAR, nhãn MÔ PHỎNG, đơn vị mm và tên cảm biến,
+hiển thị trạng thái lỗi thay cho khoảng cách, điều chỉnh kích thước/vị trí
+ô và vùng nút trên màn nhỏ, STOP tổng quan tối thiểu 54 px, mở sẵn lịch sử
+Wi-Fi. Giữ cảnh báo DO thô và PWM không phải tốc độ. Sơ đồ không theo tỷ lệ,
+không suy góc, vị trí hay vùng quét từ hình. Các ID/nút điều khiển của
+thiết kế đã có chức năng tương ứng trong Motion; không thêm backend giả.
+Footer trường/khoa, email, điện thoại/Zalo vẫn là nội dung chờ tác giả
+cung cấp; không phải chức năng gửi liên hệ. Không thêm thông tin cá nhân.
+
+| Kiểm thử | Kết quả |
+|---|---|
+| Browser riêng 8843 | 61/61 PASS, 131,240 s |
+| Sa bàn riêng 8844 | 82 cảnh PASS; 1 hazard fail-open dự kiến |
+| Native sim | 178 cảnh PASS, gồm các ca lịch sử né của 79863da |
+| Host C++ / unittest | 135771 assertions PASS; 59 PASS + 1 skip browser opt-in |
+| Motion build | PASS `simplev1-a0a0e820273e`, 1204528 bytes |
+| Brain build | PASS `simplev1-ce867c8e8f1c` |
+| RTL/Gowin | Không chạy lại, không đổi RTL/constraints |
+
+Ca60 nay kiểm sơ đồ đúng hướng, ô không chồng nhau, hiển thị lỗi, hit-test
+nút chính và từng nút bổ sung khi mở menu ở 844×390, 667×375, 568×320.
+Ca15 kiểm desktop/mobile/320 px, STOP cố định. Ca61 giữ kiểm ngón thứ hai
+mở/đóng cài đặt, STOP, neutral và không replay. Các test WS/timeout/AI/Wi-Fi
+khác giữ nguyên. Hai lần thử targeted ban đầu phát hiện h1 thiếu và kiểm
+chữ PWM phân biệt hoa/thường; bổ sung h1 và điều chỉnh phép so chữ không
+phân biệt hoa/thường, không nới kiểm điều khiển. Sa bàn lần đầu kết nối
+bị từ chối khi server chưa sẵn sàng; kiểm HTTP 200 rồi chạy lại đạt.
+Mốc mất heartbeat tới zero mô hình 255000 us, hidden FIFO 264000 us,
+không hồi sinh hold; không phải đo xe thật.
+
+Kiểm tra cấu trúc trực tiếp báo lỗi do thư mục nguồn thiết kế riêng
+`web-tu-chinh/` chưa track ở root. Giữ thư mục người dùng, không sửa
+validator hoặc bỏ kiểm. Xuất Git index vào `build/custom-web-index-review/`
+và chạy nguyên `utils/check_repo.py` + unittest trên snapshot các file
+được commit: PASS. Không tính hai README đang chỉnh dở và bản thiết kế
+riêng vào snapshot. Build Motion trên worktree thực tế trước commit,
+gồm hai README đang dở; không coi build ID là bằng chứng checkout sạch.
+
+SHA-256 app Motion:
+`bf53db6206c3be24ec51a4289f47585317037b6806d10886eae11b281a454cde`.
+Ảnh review `build/custom-web-review/`, log sa bàn
+`build/custom-web-vehicle-review/`, native `build/custom-web-native-review/`.
+Demo riêng: `python utils/simulator.py --port 8843`,
+http://127.0.0.1:8843. Không chiếm 8837/8842. Dừng riêng server kiểm sa bàn
+8844 sau khi xong. Không commit ảnh/build/log, không push, OTA, flash hay
+truy cập xe. Chưa kiểm điện thoại vật lý, motor, timing ESP/Wi-Fi thực;
+fail-open vẫn có nguy cơ va chạm. Chờ review và phê duyệt trước OTA.
+
+## Hướng dẫn hiện hành
+
 Trang tiếng Việt tại `esp/motion/web/index.html`, một file chứa HTML/CSS/JS,
 không CDN, font tải ngoài, framework hay bước build frontend. Motion phục vụ
 HTTP `/` và WebSocket `/ws` trên cùng host; dùng `wss` nếu trang được mở bằng
@@ -21,10 +83,12 @@ HTTPS. AP Motion: `AW-CAR` / `123456789`, địa chỉ `http://192.168.4.1`.
   về dọc hủy thao tác giữ. Điện thoại có con trỏ cảm ứng chính ở chế độ dọc chỉ
   hiện yêu cầu xoay, không giả xoay; desktop không bị khóa do tỷ lệ cửa sổ.
   Mở nhóm động tác bổ sung trong cockpit để dùng sáu động tác cung/pivot.
-  Góc trên trái có bảng nhỏ một cột bốn hàng: U19 trước, U20 trái, U21 phải và
-  VL sau. Mỗi hàng chỉ hiện mm nếu mẫu hợp lệ, nếu không thì hiện trạng thái
+  Góc trên trái có sơ đồ xe nhìn từ trên với bốn ô: U19 trước, U20 trái,
+  U21 phải và VL sau. Sơ đồ minh họa hướng, không theo tỷ lệ hay vùng quét thật.
+  Mỗi ô chỉ hiện mm nếu mẫu hợp lệ, nếu không thì hiện trạng thái
   mất ECHO, tín hiệu yếu, quá hạn/lỗi/thiếu; không biến mẫu lỗi thành số đo.
-  Góc trên phải chỉ có bánh răng Cài đặt, STOP, X thoát. Popup chứa Manual/AI,
+  Góc trên phải có bánh răng Cài đặt, STOP, X thoát; nhóm sáu động tác bổ sung
+  mở dưới cụm ba nút. Popup chứa Manual/AI,
   Né tránh, ngưỡng, thanh ga và giá trị ga, PWM và nối lại khi mất kết nối.
   STOP trong tiêu đề popup luôn thao tác được khi cuộn. Mở/đóng popup hoặc
   đổi ga hủy giữ; phải thao tác mới, không tự chạy lại. Phần trăm ga không phải km/h.

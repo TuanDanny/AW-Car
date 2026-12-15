@@ -7,7 +7,12 @@ Render kiểm giá trị text/attribute trước khi ghi, tái dùng Intl.Number
 Không đổi cadence20Hz/STATUS10Hz hoặc dời xử lý quyền/STOP sang lịch vẽ.
 
 Trang tổng quan không phát lệnh hướng; mở cockpit mới lái bằng nút/phím.
-Cockpit có bảng khoảng cách một cột bốn hàng, bốn mũi tên và ba nút bánh răng/STOP/X.
+Giao diện xanh–trắng và cockpit xanh đậm tích hợp thiết kế người dùng
+ở `web-tu-chinh/index.html` (file thiết kế gốc giữ riêng). Cockpit dùng sơ đồ
+xe nhìn từ trên, bốn ô U19/U20/U21/VL theo hướng, không phải mô hình kích
+thước/vùng quét thật. Ô hiện mm khi mẫu hợp lệ hoặc trạng thái lỗi ngắn
+khi mẫu không dùng được. Bốn mũi tên và ba nút bánh răng/STOP/X giữ nguyên
+chức năng; nhóm sáu động tác bổ sung nằm dưới cụm nút góc phải.
 Popup chứa chế độ, né, ngưỡng, ga; STOP luôn truy cập được ở tiêu đề popup.
 Mở/đóng popup hoặc đổi ga hủy thao tác giữ, không khôi phục lệnh cũ.
 Bánh răng và đóng popup nhận pointerdown kể cả ngón phụ, với click bàn phím

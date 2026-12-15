@@ -3,392 +3,1104 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f4f7fc">
+  <meta name="theme-color" content="#2b84c6">
   <meta name="color-scheme" content="light">
   <title>AW-Car · Điều khiển</title>
   <style>
+    /* ==========================================================================
+       1. SOFT BLUE SHADES & WHITE TOKENS (ESP32-friendly: zero heavy effects)
+       ========================================================================== */
     :root {
-      --paper: #f4f7fc; --white: #fff; --ink: #102b54; --muted: #61718b;
-      --blue: #174ab6; --pale: #eaf0fc; --line: #dce5f2; --red: #c52c42;
-      --green: #157855; --amber: #986313; --radius: 22px;
-      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
-      color: var(--ink); background: var(--paper); font-synthesis: none;
+      --bg: #f3f7fc;
+      --surface: #ffffff;
+      --surface-2: #f7fafe;
+      --surface-3: #ebf3fb;
+      --ink: #243b5a;
+      --ink-2: #4a6484;
+      --muted: #7288a3;
+      --line: #e2ecf6;
+      --line-strong: #cddfed;
+
+      --primary: #2b84c6;
+      --primary-hover: #2271ab;
+      --primary-dark: #1d5785;
+      --primary-soft: #edf6fd;
+      --primary-border: #c2dff5;
+      --cyan: #2b84c6;
+
+      --danger: #d44b4b;
+      --danger-hover: #bc3d3d;
+      --danger-soft: #fdf3f3;
+      --danger-border: #f3d0d0;
+
+      --success: #259482;
+      --success-soft: #eefaf7;
+      --success-border: #bee7df;
+
+      --warn: #c7862b;
+      --warn-soft: #fdf8ec;
+      --warn-border: #f2dfb3;
+
+      --r-sm: 8px;
+      --r-md: 12px;
+      --r-lg: 16px;
+      --r-pill: 999px;
+
+      --font-sans: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: Consolas, ui-monospace, SFMono-Regular, Menlo, monospace;
+
+      font-family: var(--font-sans);
+      color: var(--ink);
+      background: var(--bg);
+      font-synthesis: none;
     }
+
     * { box-sizing: border-box; }
-    body { margin: 0; padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
-    button, input { font: inherit; }
+    body { margin: 0; padding-bottom: calc(116px + env(safe-area-inset-bottom)); line-height: 1.45; }
+    button, input, select { font: inherit; }
     button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
-    button:disabled { cursor: default; opacity: .42; }
-    button:focus-visible, input:focus-visible, summary:focus-visible {
-      outline: 3px solid var(--blue); outline-offset: 4px;
+    button:disabled, input:disabled, select:disabled { cursor: default; opacity: .45; }
+    button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, a:focus-visible {
+      outline: 2px solid var(--primary); outline-offset: 2px;
     }
-    button, input, summary { touch-action: manipulation; }
+    button, input, select, summary { touch-action: manipulation; }
     [hidden] { display: none !important; }
-    .wrap { width: min(1160px, calc(100% - 64px)); margin: auto; }
-    .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 30px 0 26px; }
-    .brand { display: flex; align-items: center; gap: 13px; }
-    .brand-mark { width: 43px; height: 43px; color: var(--blue); }
-    .brand-name { font: 650 25px/1 "Bahnschrift", "Segoe UI", sans-serif; letter-spacing: -.6px; }
-    .brand small { display: block; margin-top: 6px; font-size: 12px; color: var(--muted); letter-spacing: .5px; }
-    .session { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex-wrap: wrap; }
-    .chip { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
-    .dot { width: 7px; height: 7px; border-radius: 50%; background: #98a5b9; flex-shrink: 0; }
-    [data-state="good"] .dot { background: var(--green); }
-    [data-state="warn"] .dot { background: var(--amber); }
-    [data-state="bad"] .dot { background: var(--red); }
-    .small-button { border: 1px solid var(--line); background: var(--white); color: var(--blue); border-radius: 10px; padding: 9px 13px; font-size: 13px; font-weight: 600; }
-    .intro { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; margin: 10px 0 25px; }
-    h1 { font: 600 clamp(28px, 3.2vw, 38px)/1.15 "Bahnschrift", "Segoe UI", sans-serif; letter-spacing: -1px; margin: 0 0 9px; }
-    .intro p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.6; }
-    .sim { border: 1px solid #e5c17d; color: #79500c; background: #fff6e6; padding: 10px 13px; border-radius: 11px; font-size: 12px; font-weight: 700; white-space: nowrap; }
-    .connection-note { color: var(--red); font-size: 13px; line-height: 1.6; margin: -8px 0 18px; overflow-wrap: anywhere; }
-    .layout { display: grid; grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr); gap: 22px; align-items: start; }
-    .panel { background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); padding: 25px; min-width: 0; }
-    .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-    h2 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -.25px; }
-    .sub { color: var(--muted); font-size: 12px; line-height: 1.6; margin: 7px 0 0; }
-    .modes { display: flex; gap: 4px; background: var(--paper); padding: 4px; border-radius: 12px; }
-    .modes button { border: 0; border-radius: 9px; padding: 9px 15px; font-size: 13px; font-weight: 650; color: var(--muted); background: transparent; }
-    .modes button[aria-pressed="true"] { background: var(--ink); color: var(--white); }
-    .direction { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 6px; padding: 9px 4px; color: var(--blue); background: var(--pale); border: 1px solid transparent; border-radius: 16px; font-size: 13px; font-weight: 650; user-select: none; -webkit-user-select: none; touch-action: none; }
-    .direction svg { width: 25px; height: 25px; stroke-width: 1.7; }
-    .direction:not(:disabled):hover { border-color: #a5bce8; }
-    .direction.is-held { background: var(--blue); color: var(--white); border-color: var(--blue); }
-    .primitive-pad { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0; }
-    .primitive-pad .direction { min-height: 62px; }
-    #primitives { margin: 0 0 18px; }
-    kbd { font: 11px/1.2 Consolas, monospace; background: var(--paper); border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; }
-    .avoidance-toggle { min-height: 44px; padding: 8px 14px; }
-    .avoidance-toggle[aria-pressed="true"] { background: var(--blue); color: var(--white); }
-    .speed { border-top: 1px solid var(--line); padding-top: 19px; }
-    .speed-head { display: flex; align-items: baseline; justify-content: space-between; gap: 15px; }
-    .speed label { font-size: 13px; font-weight: 600; }
-    .speed output { font: 600 28px/1 "Bahnschrift", "Segoe UI", sans-serif; letter-spacing: -.8px; }
-    .speed output small { font-size: 14px; margin-left: 2px; color: var(--muted); }
-    input[type="range"] { width: 100%; accent-color: var(--blue); margin: 19px 0 8px; height: 22px; cursor: pointer; }
-    .range-ends { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; }
-    .right-stack { display: grid; gap: 22px; }
-    .links { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 18px; }
-    .listen-state { font-size: 13px; margin: 20px 0 12px; min-height: 20px; }
-    .button-row { display: flex; gap: 10px; }
-    .button { min-height: 42px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 11px; background: var(--white); color: var(--ink); font-size: 13px; font-weight: 600; }
-    .button.primary { background: var(--blue); border-color: var(--blue); color: var(--white); }
-    .button-row .button { flex: 1; }
-    .network-caption { margin-top: 18px; color: var(--muted); font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
-    form { margin-top: 18px; }
-    .field { margin-bottom: 13px; }
-    .field label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 7px; }
-    .field input { width: 100%; height: 42px; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; background: var(--paper); color: var(--ink); font-size: 14px; }
-    .field input::placeholder { color: #8592a6; }
-    .form-bottom { display: flex; align-items: center; justify-content: space-between; gap: 15px; }
-    .form-bottom .sub { margin: 0; max-width: 215px; font-size: 11px; }
-    .form-bottom .button { flex-shrink: 0; white-space: nowrap; }
-    .notice { margin: 18px 0 0; font-size: 12px; min-height: 19px; color: var(--muted); line-height: 1.6; }
-    .notice[data-error="true"] { color: var(--red); }
-    .telemetry { margin-top: 22px; padding: 21px 25px; }
-    .telemetry-head { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 18px; }
-    .telemetry-head h2 { font-size: 14px; }
-    .last-status { font-size: 11px; color: var(--muted); text-align: right; }
-    .metrics { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 18px; }
-    .metric .label { font-size: 11px; color: var(--muted); }
-    .metric .value { margin: 7px 0 3px; font: 500 23px/1.1 "Bahnschrift", "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.6px; overflow-wrap: anywhere; }
-    .metric .unit { font-size: 10px; color: var(--muted); }
-    #telemetry[data-fresh="false"] .metrics { opacity: .5; }
-    .sensor-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr)); gap: 16px; }
-    .sensor-grid .metric .value { font-size: 18px; }
-    .sensor-grid .unit { min-height: 1.4em; }
-    details { border-top: 1px solid var(--line); margin-top: 20px; padding-top: 14px; }
-    summary { font-size: 12px; color: var(--muted); cursor: pointer; }
-    .diagnostics { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px 22px; margin: 18px 0 0; }
-    .diagnostics div { min-width: 0; }
-    dt { font-size: 11px; color: var(--muted); }
-    dd { margin: 4px 0 0; font: 12px/1.5 Consolas, monospace; overflow-wrap: anywhere; }
-    .footnote { color: var(--muted); font-size: 11px; margin: 16px 3px 0; line-height: 1.7; }
-    .stop-dock { position: fixed; bottom: 0; left: 0; right: 0; z-index: 10; background: var(--white); border-top: 1px solid var(--line); padding: 15px 0 calc(15px + env(safe-area-inset-bottom)); }
-    .dock-inner { display: flex; align-items: center; justify-content: space-between; gap: 22px; }
-    .motion-state { min-width: 0; }
-    .motion-state strong { display: block; font-size: 15px; font-weight: 650; }
-    .motion-state span { display: block; color: var(--muted); font-size: 11px; margin-top: 5px; line-height: 1.5; }
-    #stop { flex-shrink: 0; display: flex; align-items: center; justify-content: center; gap: 13px; width: 260px; min-height: 60px; border: 0; border-radius: 14px; background: var(--red); color: var(--white); font: 700 21px/1 "Bahnschrift", "Segoe UI", sans-serif; letter-spacing: 1px; user-select: none; touch-action: none; }
-    #stop svg { width: 22px; height: 22px; }
-    #stop small { font: 11px/1 "Segoe UI", sans-serif; letter-spacing: 0; opacity: .8; margin-left: 7px; }
-    #stop:active { background: #a71f33; }
-    @media (max-width: 760px) {
-      .wrap { width: calc(100% - 32px); } .top { padding: 18px 0; }
-      .brand-name { font-size: 22px; } .brand-mark { width: 36px; height: 36px; }
-      .session { gap: 8px; max-width: 175px; } .session .chip { font-size: 11px; }
-      .intro { align-items: flex-start; margin: 6px 0 20px; flex-direction: column; gap: 12px; }
-      .intro p { font-size: 13px; } .layout { grid-template-columns: 1fr; gap: 16px; }
-      .panel { padding: 21px; border-radius: 19px; } .right-stack { gap: 16px; }
-      .direction { font-size: 12px; border-radius: 14px; } .modes button { padding: 9px 13px; }
-      .telemetry { margin-top: 16px; } .metrics { grid-template-columns: 1fr 1fr; gap: 20px; }
-      .diagnostics { grid-template-columns: 1fr 1fr; } .stop-dock { padding-top: 12px; }
-      .dock-inner { gap: 12px; } #stop { width: 44%; min-height: 58px; gap: 9px; }
-      #stop small { display: none; } .motion-state strong { font-size: 13px; }
-      .motion-state span { font-size: 10px; } .telemetry-head { align-items: flex-start; }
+    kbd {
+      font: 600 11px/1.2 var(--font-mono);
+      color: var(--primary-dark);
+      background: var(--surface-2);
+      border: 1px solid var(--line-strong);
+      border-radius: 4px;
+      padding: 2px 6px;
     }
-    @media (max-width: 350px) {
-      .panel { padding: 16px; } .top { align-items: flex-start; }
-      .brand { gap: 8px; } .brand-mark { width: 29px; }
-      .session { max-width: 130px; } .direction { font-size: 11px; }
-      .form-bottom { align-items: flex-start; flex-direction: column; } #stop { width: 43%; }
+
+    /* ==========================================================================
+       2. UI UTILITIES: BUTTONS (.btn, .seg, .direction)
+       ========================================================================== */
+    .btn, .button, .small-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 40px;
+      padding: 8px 14px;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--r-sm);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.2;
+      text-align: center;
+      text-decoration: none;
+      user-select: none;
+      -webkit-user-select: none;
     }
-    .enter-drive { margin-top: 16px; width: 100%; font-size: 15px; }
-    .cockpit { position: fixed; inset: 0; z-index: 100; color: #f3f9ff; overflow: hidden; background: #10263e; }
-    .cockpit-modes { display: flex; flex-wrap: wrap; padding: 3px; gap: 3px; background: var(--paper); border-radius: 10px; }
-    .cockpit-modes button { padding: 9px 12px; color: var(--ink); border: 0; border-radius: 7px; background: transparent; font-size: 14px; font-weight: 700; min-height: 44px; }
-    .cockpit-modes button[aria-pressed="true"] { background: var(--blue); color: white; }
-    .cockpit-exit, .cockpit-stop { border: 0; border-radius: 10px; padding: 10px 14px; font-weight: 700; }
-    .cockpit-exit { color: #e3f5ff; background: #ffffff24; }
-    .cockpit-stop { background: #df3e50; color: white; touch-action: none; }
-    #cockpit-settings, #settings-close { touch-action: none; }
-    .rotate-note { display: none; }
-    #drive-settings { width: min(480px, calc(100% - 24px)); max-height: calc(100% - 24px); padding: 0; overflow: auto; border: 1px solid #cfdaea; border-radius: 16px; color: #142d50; }
-    #drive-settings::backdrop { background: #08182799; }
-    .settings-header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; background: white; border-bottom: 1px solid var(--line); }
-    .settings-header h2 { margin: 0; }
-    .settings-header .cockpit-stop { min-height: 44px; }
-    .settings-header-buttons { display: flex; gap: 6px; flex: 0 0 auto; }
-    #settings-simulator { display: block; color: var(--amber); font-size: 12px; font-weight: 700; }
-    #settings-close { min-width: 44px; min-height: 44px; }
-    .settings-body { padding: 12px 16px 16px; }
-    .settings-body form { margin-top: 14px; }
-    .settings-field { display: grid; gap: 6px; }
-    .settings-field select { min-height: 42px; padding: 6px 10px; color: inherit; border: 1px solid #9cb0cc; border-radius: 8px; background: #fff; font: inherit; }
-    .settings-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
-    #settings-state { min-height: 1.25em; }
-    #settings-notice { color: var(--red); }
-    .settings-speed { margin-top: 12px; }
-    .settings-speed input { margin: 8px 0; }
-    /* Compact overview and an isolated landscape driving surface. */
-    .wrap { width: min(1100px, calc(100% - 32px)); }
-    .top { padding: 20px 0 14px; }
-    .intro { margin: 4px 0 16px; }
-    .layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 16px; }
-    .panel { padding: 20px; border-radius: 16px; }
-    .sub, .chip, .notice, .listen-state, .field label, .metric .label,
-    .metric .unit, summary, dt, dd, .last-status, .footnote,
-    .form-bottom .sub, .motion-state span { font-size: 14px; }
-    h2, .telemetry-head h2 { font-size: 19px; }
-    .button, .modes button, .direction { font-size: 15px; }
-    .enter-drive { min-height: 60px; font-size: 18px; }
-    #avoidance-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-    #avoidance-controls p { flex-basis: 100%; margin: 0; }
-    .network-cards { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin: 16px 0; }
-    .network-board { display: grid; gap: 5px; padding: 12px; background: var(--paper); border-radius: 10px; overflow-wrap: anywhere; min-width: 0; font-size: 15px; }
-    .network-board .sub { margin: 0; }
+    .btn:not(:disabled):hover, .button:not(:disabled):hover, .small-button:not(:disabled):hover {
+      background: var(--surface-2);
+      border-color: var(--primary);
+    }
+    .btn:not(:disabled):active, .button:not(:disabled):active, .small-button:not(:disabled):active {
+      background: var(--surface-3);
+    }
+
+    .btn-sm, .small-button {
+      min-height: 34px;
+      padding: 6px 12px;
+      font-size: 13px;
+    }
+    .btn-lg { min-height: 50px; padding: 12px 18px; font-size: 15px; letter-spacing: .01em; }
+    .btn-block { width: 100%; }
+    .btn-icon { min-width: 44px; min-height: 44px; padding: 0; }
+
+    .btn-primary, .button.primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+    }
+    .btn-primary:not(:disabled):hover, .button.primary:not(:disabled):hover {
+      background: var(--primary-hover);
+      border-color: var(--primary-hover);
+    }
+    .btn-primary:not(:disabled):active, .button.primary:not(:disabled):active {
+      background: #1b5c8c;
+    }
+
+    .btn-soft {
+      background: var(--primary-soft);
+      border-color: var(--primary-border);
+      color: var(--primary-dark);
+    }
+    .btn-soft:not(:disabled):hover { background: #dfeffc; border-color: var(--primary); }
+    .btn-soft[aria-pressed="true"] {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+    }
+
+    .btn-danger {
+      background: var(--danger);
+      border-color: var(--danger);
+      color: #ffffff;
+    }
+    .btn-danger:not(:disabled):hover { background: var(--danger-hover); }
+
+    .btn-row, .button-row { display: flex; gap: 10px; }
+    .btn-row > *, .button-row .button { flex: 1; min-width: 0; }
+
+    /* Segmented toggle */
+    .seg, .modes, .cockpit-modes {
+      display: inline-flex;
+      gap: 4px;
+      padding: 3px;
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+      border-radius: var(--r-md);
+    }
+    .seg button, .modes button, .cockpit-modes button {
+      border: 0;
+      border-radius: var(--r-sm);
+      padding: 6px 14px;
+      min-height: 32px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--muted);
+      background: transparent;
+    }
+    .seg button[aria-pressed="true"],
+    .modes button[aria-pressed="true"],
+    .cockpit-modes button[aria-pressed="true"] {
+      background: var(--primary);
+      color: #ffffff;
+    }
+
+    /* Tactile direction pads */
+    .direction {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 12px;
+      color: #ffffff;
+      background: #173a5e;
+      border: 1px solid #2b5c8f;
+      border-radius: var(--r-lg);
+      font-size: 14px;
+      font-weight: 650;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+    .direction:not(:disabled):hover { border-color: var(--primary); }
+    .direction.is-held { background: var(--primary); color: #ffffff; border-color: #7dd3fc; }
+
+    /* ==========================================================================
+       3. UI UTILITIES: LABELS, BADGES & STATUS CHIPS (.lbl, .badge, .chip)
+       ========================================================================== */
+    .lbl {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .sub {
+      color: var(--ink-2);
+      font-size: 13px;
+      line-height: 1.45;
+      margin: 6px 0 0;
+    }
+    .safety-note { color: var(--warn); font-weight: 600; font-size: 12px; }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: var(--r-pill);
+      border: 1px solid var(--line);
+      background: var(--surface-2);
+      color: var(--ink-2);
+      font: 700 11px/1.2 var(--font-mono);
+      white-space: nowrap;
+    }
+    .badge-tech { border-color: var(--primary-border); background: var(--primary-soft); color: var(--primary-dark); }
+    .badge-warn, .sim { border-color: var(--warn-border); background: var(--warn-soft); color: #92400e; }
+
+    /* Status chip (preserves JS chip(id, label, state) contract) */
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 10px;
+      border-radius: var(--r-pill);
+      border: 1px solid var(--line);
+      background: var(--surface-2);
+      color: var(--ink-2);
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.3;
+      white-space: nowrap;
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: #9fb1c7; flex-shrink: 0; }
+    .chip[data-state="good"] { background: var(--success-soft); border-color: var(--success-border); color: #19695c; }
+    .chip[data-state="good"] .dot { background: var(--success); }
+    .chip[data-state="warn"] { background: var(--warn-soft); border-color: var(--warn-border); color: #8c5c19; }
+    .chip[data-state="warn"] .dot { background: var(--warn); }
+    .chip[data-state="bad"] { background: var(--danger-soft); border-color: var(--danger-border); color: #9c3838; }
+    .chip[data-state="bad"] .dot { background: var(--danger); }
+
+    /* ==========================================================================
+       4. UI UTILITIES: CARDS, SUB-CARDS & METRIC TILES (.card, .card-sub, .metric)
+       ========================================================================== */
+    .card, .panel {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--r-lg);
+      padding: 18px;
+      min-width: 0;
+    }
+    .card-head, .panel-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    h2 { margin: 0; font-size: 16px; font-weight: 750; letter-spacing: -.01em; color: var(--ink); }
+
+    .card-sub, .network-board {
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+      border-radius: var(--r-md);
+      padding: 12px;
+      min-width: 0;
+    }
+
+    .metric {
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+      border-top: 2px solid var(--primary-border);
+      border-radius: var(--r-md);
+      padding: 11px 12px;
+      min-width: 0;
+    }
+    .metric .label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .05em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .metric .value {
+      margin: 5px 0 3px;
+      font: 700 20px/1.15 var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      color: var(--ink);
+      overflow-wrap: anywhere;
+    }
+    .metric .unit { font-size: 12px; color: var(--muted); line-height: 1.35; }
+
+    /* ==========================================================================
+       5. FORMS & INPUTS
+       ========================================================================== */
+    .field { margin-bottom: 10px; }
+    .field label, .settings-field {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink);
+      margin-bottom: 5px;
+    }
+    .field input, .settings-field select {
+      width: 100%;
+      height: 40px;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--r-sm);
+      padding: 8px 11px;
+      background: var(--surface-2);
+      color: var(--ink);
+      font-size: 14px;
+    }
+    .field input:focus, .settings-field select:focus { border-color: var(--primary); background: var(--surface); }
+    .field input::placeholder { color: #8aa0b8; }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--primary);
+      margin: 10px 0 4px;
+      height: 22px;
+      cursor: pointer;
+    }
+    .range-ends {
+      display: flex;
+      justify-content: space-between;
+      color: var(--muted);
+      font: 11px/1 var(--font-mono);
+    }
+
+    /* ==========================================================================
+       6. HEADER, TOP BAR & DASHBOARD FLOW
+       ========================================================================== */
+    .site-header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+    }
+    .top-banner {
+      background: #e6f2fc;
+      color: var(--primary-dark);
+      border-bottom: 1px solid var(--line);
+      text-align: center;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: .015em;
+    }
+    .wrap { width: min(1120px, calc(100% - 32px)); margin: auto; }
+    .top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 12px 0;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-mark { width: 34px; height: 34px; color: var(--primary); flex-shrink: 0; }
+    .brand-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .brand-name { margin: 0; font: 800 19px/1 var(--font-sans); letter-spacing: -.02em; color: var(--ink); }
+    .brand-sub { font-size: 11px; color: var(--muted); font-weight: 600; display: block; margin-top: 2px; }
+    .session { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+
+    .status-strip { display: grid; gap: 8px; }
+    .status-strip:has(> :not([hidden]):not(:empty)) { margin-top: 14px; }
+    .connection-note {
+      background: var(--danger-soft);
+      border: 1px solid var(--danger-border);
+      color: #9c3838;
+      border-radius: var(--r-md);
+      padding: 10px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
+    .notice {
+      background: var(--primary-soft);
+      border: 1px solid var(--primary-border);
+      color: var(--primary-dark);
+      border-radius: var(--r-md);
+      padding: 9px 12px;
+      margin: 0;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .notice:empty { display: none; }
+    .notice[data-error="true"] {
+      background: var(--danger-soft);
+      border-color: var(--danger-border);
+      color: #9c3838;
+    }
+
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 14px; align-items: start; margin-top: 14px; }
+    .col-stack { display: grid; gap: 14px; min-width: 0; }
+
+    .enter-drive { margin-top: 12px; }
+    .section-divider { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
+
+    #avoidance-controls { display: grid; gap: 8px; }
+    #avoidance-controls p { margin: 0; }
+    .avoidance-toggle { min-height: 38px; padding: 7px 12px; }
+
+    .speed-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+    .speed-head label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+    .speed output { font: 800 24px/1 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--primary); }
+    .speed output small { font-size: 13px; margin-left: 2px; color: var(--muted); font-weight: 600; }
+
+    .links { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .listen-state {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+      border-radius: var(--r-sm);
+      padding: 8px 11px;
+      margin: 12px 0;
+    }
+
+    .network-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
+    .network-board { display: grid; gap: 3px; overflow-wrap: anywhere; font-size: 13px; }
+    .network-board strong { font: 700 11px/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: .05em; color: var(--primary-dark); }
+    .network-board .sub { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+    #motion-wifi-ip, #brain-wifi-ip { font-family: var(--font-mono); font-size: 12px; color: var(--ink-2); }
+
     .history-row { display: flex; gap: 8px; margin: 8px 0; }
-    .history-row button:first-child { flex: 1; min-width: 0; text-align: left; overflow-wrap: anywhere; }
-    #wifi-history-clear { margin-top: 8px; }
-    .cockpit { display: flex; flex-direction: column; padding: max(8px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left)); }
-    .cockpit-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex: 0 0 auto; }
-    .cockpit-sensors { display: grid; grid-template-columns: minmax(0,1fr); gap: 3px; flex: 0 1 226px; min-width: 0; }
-    .cockpit-sensor { display: grid; grid-template-columns: 83px minmax(0,1fr); align-items: center; gap: 6px; background: #ffffff12; border-radius: 6px; padding: 4px 7px; min-width: 0; min-height: 25px; }
-    .cockpit-sensor span { font-size: 12px; color: #c8deef; white-space: nowrap; }
-    .cockpit-sensor strong { display: none; font-size: 15px; line-height: 1.15; color: #a6e2cd; }
-    .cockpit-sensor small { font-size: 12px; line-height: 1.15; color: #ffd59a; overflow-wrap: anywhere; }
-    .cockpit-sensor[data-valid="true"] strong { display: block; }
-    .cockpit-sensor[data-valid="true"] small { display: none; }
-    .cockpit-actions { display: flex; flex: 0 0 auto; gap: 6px; }
-    .cockpit-actions button { min-width: 46px; min-height: 46px; font-size: 16px; }
-    .cockpit-icon { display: grid; place-items: center; padding: 10px; }
-    .cockpit-icon svg { width: 24px; height: 24px; }
-    .cockpit-alerts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; flex: 0 1 auto; min-height: 0; max-height: 74px; overflow-y: auto; margin: 5px 0; color: #ffd59a; font-size: 13px; line-height: 1.25; }
-    .cockpit-alerts p { margin: 0; overflow-wrap: anywhere; }
-    #cockpit-simulator { color: #ffd59a; font-weight: 700; white-space: nowrap; }
-    #cockpit-notice[data-error="true"], #cockpit-connection-note { color: #ffb9bf; }
-    .cockpit-controls { display: grid; flex: 1; min-height: 0; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 10px; }
-    .pedals, .steering { display: flex; gap: 8px; }
-    .pedals { flex-direction: column; }
-    .cockpit .direction { width: clamp(64px,14vw,144px); height: clamp(48px,18vh,132px); background: #afdbf13d; border: 1px solid #b6e8ff88; color: white; border-radius: 18px; -webkit-touch-callout: none; }
-    .cockpit .direction span { font-size: clamp(32px,6vw,52px); line-height: 1; }
-    .cockpit .direction.is-held { background: #49c7ef; color: #09263b; }
-    .cockpit-center { min-width: 0; width: 100%; max-height: 100%; overflow-y: auto; text-align: center; }
-    .safety-note { color: var(--amber); }
-    .cockpit .safety-note { color: #ffd59a; }
-    #primitives { border: 0; padding: 4px; margin: 0; }
-    #primitives summary { padding: 8px 0; font-size: 14px; color: #c8deef; }
-    .primitive-pad { grid-template-columns: repeat(2,minmax(0,1fr)); margin: 8px 0; gap: 6px; }
-    .cockpit .primitive-pad .direction { width: 100%; min-height: 42px; height: auto; font-size: 13px; padding: 6px; }
-    @media (max-width: 760px) {
-      .layout { grid-template-columns: 1fr; }
-      .panel { padding: 16px; }
-      .network-cards { gap: 8px; }
+    .history-row button:first-child { flex: 1; min-width: 0; text-align: left; justify-content: flex-start; overflow-wrap: anywhere; }
+    #wifi-history-clear { margin-top: 6px; }
+
+    form { margin-top: 12px; }
+    .form-bottom { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+    .form-bottom .sub { margin: 0; font-size: 12px; color: var(--muted); }
+    .form-bottom .button { flex-shrink: 0; white-space: nowrap; }
+
+    .telemetry { margin-top: 14px; }
+    .telemetry-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+    .telemetry-title-group { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .last-status { font: 600 12px/1.2 var(--font-mono); color: var(--muted); }
+
+    .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    #telemetry[data-fresh="false"] .metrics { opacity: .55; }
+    .sensor-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr)); gap: 10px; }
+    .sensor-grid .metric .value { font-size: 17px; }
+    .sensor-grid .unit { min-height: 1.35em; }
+
+    details { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 10px; }
+    summary { font-size: 13px; font-weight: 700; color: var(--primary-dark); cursor: pointer; }
+    .diagnostics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0 0; }
+    .diagnostics div {
+      min-width: 0;
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+      border-radius: var(--r-sm);
+      padding: 8px 10px;
     }
-    @media (max-width: 720px) {
-      .cockpit-sensors { flex-basis: 212px; }
-      .cockpit-sensor { padding: 3px 6px; min-height: 23px; }
+    dt { font-size: 10px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+    dd { margin: 3px 0 0; font: 12px/1.4 var(--font-mono); color: var(--ink); overflow-wrap: anywhere; }
+
+    /* Project & Contact Us Footer */
+    .web-footer {
+      margin-top: 16px;
+      padding: 18px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-top: 3px solid var(--primary);
+      border-radius: var(--r-lg);
+    }
+    .footer-grid {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr 1.1fr;
+      gap: 16px;
+    }
+    .footer-col h3 {
+      margin: 0 0 6px;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+      color: var(--primary-dark);
+    }
+    .footer-col p {
+      margin: 4px 0 0;
+      font-size: 13px;
+      color: var(--ink-2);
+      line-height: 1.5;
+    }
+    .footer-col strong { color: var(--ink); }
+    .contact-list {
+      display: grid;
+      gap: 4px;
+      margin-top: 4px;
+      font-size: 13px;
+      color: var(--ink-2);
+    }
+    .contact-list a { color: var(--primary-dark); font-weight: 600; text-decoration: none; }
+    .contact-list a:hover { text-decoration: underline; }
+    .footer-bottom {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px 16px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* ==========================================================================
+       7. STICKY STOP DOCK
+       ========================================================================== */
+    .stop-dock {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      z-index: 10;
+      background: var(--surface);
+      border-top: 2px solid var(--line-strong);
+      padding: 10px 0 calc(10px + env(safe-area-inset-bottom));
+    }
+    .dock-inner { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+    .motion-state { min-width: 0; }
+    .motion-state strong { display: block; font-size: 14px; font-weight: 700; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .motion-state span { display: block; color: var(--muted); font: 12px/1.35 var(--font-mono); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #stop {
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      width: 210px;
+      min-height: 48px;
+      border: 0;
+      border-radius: var(--r-sm);
+      background: var(--danger);
+      color: #ffffff;
+      font: 800 18px/1 var(--font-mono);
+      letter-spacing: .06em;
+      user-select: none;
+      touch-action: none;
+    }
+    #stop svg { width: 18px; height: 18px; }
+    #stop small { font: 600 10px/1 var(--font-mono); letter-spacing: 0; opacity: .9; padding: 2px 5px; border: 1px solid #ffffff66; border-radius: 4px; }
+    #stop:active { background: var(--danger-hover); }
+
+    /* ==========================================================================
+       8. COCKPIT (BLUE SHADES DRIVING SURFACE)
+       ========================================================================== */
+    .cockpit {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+      background: #142c47;
+      color: #f1f6fc;
+      overflow: hidden;
+    }
+    .cockpit-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex: 0 0 auto; }
+
+    /* Car + 4 directional sensor boxes diagram (top-left) */
+    .cockpit-sensors {
+      position: relative;
+      width: clamp(150px, 24vw, 200px);
+      aspect-ratio: 230 / 168;
+      margin: 0;
+      flex: 0 0 auto;
+    }
+    .car-svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .cockpit-sensor {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      width: 27%;
+      height: 17%;
+      min-width: 44px;
+      min-height: 22px;
+      display: grid;
+      place-items: center;
+      background: #153456;
+      border: 1px solid #356799;
+      border-radius: var(--r-sm);
+      padding: 2px 4px;
+    }
+    #cockpit-front { left: 50%; top: 10%; }
+    #cockpit-left { left: 16%; top: 24%; }
+    #cockpit-right { left: 84%; top: 24%; }
+    #cockpit-rear { left: 50%; top: 90%; }
+    .cockpit-sensor strong {
+      display: block;
+      font: 700 clamp(11px, 1.5vw, 14px)/1 var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      color: #fde68a;
+    }
+    .cockpit-sensor small { display: none; }
+    .cockpit-sensor[data-valid="true"] { background: #123c63; border-color: var(--primary); }
+    .cockpit-sensor[data-valid="true"] strong { color: #5eead4; }
+
+    .cockpit-right-stack { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: 0 0 auto; }
+    .cockpit-actions { display: flex; flex: 0 0 auto; gap: 8px; }
+    .cockpit-exit, .cockpit-stop {
+      border-radius: var(--r-sm);
+      padding: 10px 14px;
+      font-weight: 700;
+      min-height: 46px;
+      font-size: 15px;
+    }
+    .cockpit-exit { color: #ffffff; background: #173a5e; border: 1px solid #306296; }
+    .cockpit-exit:active { background: #1e4b78; }
+    .cockpit-stop { background: var(--danger); border: 1px solid #f87171; color: #ffffff; touch-action: none; min-width: 82px; font-family: var(--font-mono); }
+    .cockpit-stop:active { background: var(--danger-hover); }
+    .cockpit-icon { display: grid; place-items: center; min-width: 46px; padding: 10px; }
+    .cockpit-icon svg { width: 22px; height: 22px; }
+    #cockpit-settings, #settings-close { touch-action: none; }
+
+    .cockpit-alerts {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 12px;
+      flex: 0 0 auto;
+      max-height: 64px;
+      overflow-y: auto;
+      margin: 6px 0;
+      color: #fde68a;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .cockpit-alerts p { margin: 0; overflow-wrap: anywhere; }
+    #cockpit-simulator { color: #fde68a; font-weight: 700; white-space: nowrap; }
+    #cockpit-notice[data-error="true"], #cockpit-connection-note { color: #fecaca; }
+    .cockpit .safety-note { color: #fde68a; }
+
+    .cockpit-controls {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .pedals, .steering { display: flex; gap: 10px; }
+    .pedals { flex-direction: column; }
+    .cockpit .direction {
+      width: clamp(66px, 14vw, 138px);
+      height: clamp(48px, 17vh, 126px);
+      background: #173a5e;
+      border: 1px solid #3d85c6;
+      color: #ffffff;
+      border-radius: var(--r-lg);
+      -webkit-touch-callout: none;
+    }
+    .cockpit .direction span { font-size: clamp(26px, 5.2vw, 44px); line-height: 1; }
+    .cockpit .direction.is-held { background: var(--primary); border-color: #bae6fd; color: #ffffff; }
+
+    #primitives { position: relative; border: 0; padding: 0; margin: 0; text-align: right; }
+    #primitives summary {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border: 1px solid #2b5c8f;
+      border-radius: var(--r-sm);
+      background: #153456;
+      font-size: 12px;
+      font-weight: 600;
+      color: #cfe5fa;
+      list-style: none;
+    }
+    #primitives summary::-webkit-details-marker { display: none; }
+    #primitives summary::before { content: "▸"; font-size: 11px; color: #7dd3fc; }
+    #primitives[open] summary::before { content: "▾"; }
+    #primitives[open] summary { border-color: var(--primary); color: #ffffff; }
+    .primitive-pad {
+      position: absolute;
+      right: 0;
+      top: calc(100% + 6px);
+      z-index: 20;
+      width: min(290px, 82vw);
+      max-height: calc(100vh - 125px);
+      overflow-y: auto;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+      padding: 8px;
+      background: #0e2640;
+      border: 1px solid #3d85c6;
+      border-radius: var(--r-md);
+    }
+    .cockpit .primitive-pad .direction { width: 100%; min-height: 42px; height: auto; font-size: 12px; padding: 6px; border-radius: var(--r-sm); }
+    .rotate-note { display: none; }
+
+    /* ==========================================================================
+       9. SETTINGS DIALOG
+       ========================================================================== */
+    #drive-settings {
+      width: min(440px, calc(100% - 24px));
+      max-height: calc(100% - 24px);
+      padding: 0;
+      overflow: auto;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--r-lg);
+      background: var(--surface);
+      color: var(--ink);
+    }
+    #drive-settings::backdrop { background: #172b4d99; }
+    .settings-header {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 16px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+    }
+    .settings-header-buttons { display: flex; gap: 8px; flex: 0 0 auto; }
+    #settings-simulator { display: block; color: var(--warn); font-size: 11px; font-weight: 700; }
+    #settings-close { min-width: 44px; min-height: 44px; }
+    .settings-body { padding: 16px; }
+    .settings-body .cockpit-modes { width: 100%; flex-wrap: wrap; }
+    .settings-body .cockpit-modes button { flex: 1; min-height: 40px; }
+    .settings-body form { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 14px; }
+    .settings-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+    #settings-state { min-height: 1.25em; }
+    #settings-notice { color: var(--danger); font-weight: 600; }
+    .settings-speed { margin-top: 12px; padding: 12px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-md); }
+    .settings-speed input { margin: 8px 0 0; }
+
+    /* ==========================================================================
+       10. RESPONSIVE BREAKPOINTS
+       ========================================================================== */
+    @media (max-width: 760px) {
+      .wrap { width: calc(100% - 24px); }
+      .top { padding: 10px 0; }
+      .brand-name { font-size: 17px; }
+      .brand-mark { width: 30px; height: 30px; }
+      .layout { grid-template-columns: 1fr; gap: 12px; }
+      .col-stack { gap: 12px; }
+      .card, .panel { padding: 15px; }
+      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .diagnostics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .footer-grid { grid-template-columns: 1fr; gap: 12px; }
+      .dock-inner { gap: 10px; }
+      #stop { width: 42%; min-height: 48px; font-size: 16px; }
+      #stop small { display: none; }
+      .motion-state strong { font-size: 13px; }
+      .motion-state span { font-size: 11px; }
+    }
+    @media (max-width: 420px) {
+      .network-cards { grid-template-columns: 1fr; }
+      .form-bottom { align-items: stretch; flex-direction: column; }
     }
     @media (max-height: 360px) and (orientation: landscape) {
-      .cockpit .pedals .direction, .cockpit .steering .direction { height: clamp(44px,17vh,66px); }
-      .cockpit-alerts { max-height: 40px; }
+      .cockpit .pedals .direction, .cockpit .steering .direction { height: clamp(44px, 16vh, 64px); }
+      .cockpit-alerts { max-height: 38px; }
+      .cockpit-sensors { width: clamp(132px, 20vw, 170px); }
     }
     @media (orientation: portrait) and (pointer: coarse) {
-      .cockpit-controls { display: none; }
+      .cockpit-controls, #primitives { display: none; }
       .cockpit-top { flex-wrap: wrap; }
-      .cockpit-actions { margin-left: auto; }
-      .cockpit-sensors { flex-basis: 226px; max-width: 100%; }
-      .rotate-note { flex: 1; display: grid; place-content: center; padding: 20px; text-align: center; color: #d6ebf7; }
+      .cockpit-right-stack { margin-left: auto; }
+      .rotate-note { flex: 1; display: grid; place-content: center; padding: 20px; text-align: center; color: #dbeafe; font-size: 15px; }
     }
     @media (max-width: 600px) and (orientation: portrait) and (pointer: fine) {
       .cockpit-top { flex-wrap: wrap; }
-      .cockpit-sensors { flex-basis: 226px; max-width: 100%; }
-      .cockpit-actions { margin-left: auto; }
-      .cockpit-controls { grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0,1fr) auto; }
-      .cockpit-center { grid-column: 1 / -1; grid-row: 1; }
-      .pedals, .steering { grid-row: 2; }
-      .steering { justify-content: flex-end; }
+      .cockpit-right-stack { margin-left: auto; }
+    }
+    /* Integration: readable sensor states and reachable safety controls.
+       Keep the custom palette, car diagram and right-hand primitive menu. */
+    #stop { min-height: 54px; }
+    .form-bottom > button { flex-shrink: 0; }
+    .cockpit-sensors { width: clamp(208px, 27vw, 250px); }
+    .cockpit-sensor {
+      width: 31%; height: auto; min-height: 34px; gap: 2px;
+      text-align: center; line-height: 1.1;
+    }
+    .cockpit-sensor span { color: #cfe5fa; font-size: 10px; font-weight: 700; }
+    .cockpit-sensor strong { display: none; font-size: 12px; white-space: nowrap; }
+    .cockpit-sensor small { display: block; color: #fde68a; font-size: 11px; overflow-wrap: anywhere; }
+    .cockpit-sensor[data-valid="true"] strong { display: block; }
+    .cockpit-sensor[data-valid="true"] small { display: none; }
+    #cockpit-left { left: 17%; top: 27%; }
+    #cockpit-right { left: 83%; top: 27%; }
+    #cockpit-front { top: 15%; }
+    #cockpit-rear { top: 87%; }
+    .cockpit-alerts { flex: 0 1 auto; min-height: 0; }
+    .cockpit-controls { align-items: flex-end; padding-bottom: 4px; }
+    .primitive-pad { max-height: calc(100dvh - 126px); }
+    .cockpit .primitive-pad .direction { min-height: 44px; }
+    @media (max-height: 360px) and (orientation: landscape) {
+      .cockpit-sensors { width: 208px; }
+      .cockpit { padding-top: max(6px, env(safe-area-inset-top)); padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+      .cockpit-alerts { margin: 3px 0; max-height: 30px; }
+      .primitive-pad { width: min(270px, 48vw); max-height: calc(100dvh - 150px); }
+    }
+    @media (max-width: 600px) and (orientation: portrait) {
+      .cockpit-sensors { width: 208px; max-width: 100%; }
     }
   </style>
 </head>
 <body>
-  <header class="wrap top">
-    <div class="brand">
-      <svg class="brand-mark" viewBox="0 0 44 44" fill="none" aria-hidden="true"><rect x="10" y="3" width="24" height="38" rx="10" stroke="currentColor" stroke-width="2"/><path d="M16 18l6-6 6 6M22 12v18" stroke="currentColor" stroke-width="2"/><path d="M5 12v7m0 6v7m34-20v7m0 6v7" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
-      <div class="brand-name">AW-CAR</div>
-    </div>
-    <div class="session">
-      <span id="connection" class="chip" data-state="warn"><span class="dot"></span><span id="connection-label">Đang kết nối</span></span>
-      <button id="reconnect" class="small-button" type="button" hidden>Kết nối lại</button>
+  <header class="site-header">
+    <div class="top-banner">AW-Car · Hệ thống điều khiển xe 4WD (ESP32-S3 Motion · FPGA Tang Nano 9K · AP 192.168.4.1)</div>
+    <div class="wrap top">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 44 44" fill="none" aria-hidden="true"><rect x="10" y="3" width="24" height="38" rx="10" stroke="currentColor" stroke-width="2.2"/><path d="M16 18l6-6 6 6M22 12v18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 12v7m0 6v7m34-20v7m0 6v7" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+        <div>
+          <div class="brand-title">
+            <h1 class="brand-name">AW-CAR</h1>
+            <span class="badge badge-tech">MOTION</span>
+            <span id="simulator" class="badge badge-warn" hidden>MÔ PHỎNG · Không phải xe thật</span>
+          </div>
+          <span class="brand-sub">Robotics Control &amp; Telemetry Dashboard</span>
+        </div>
+      </div>
+      <div class="session">
+        <span id="connection" class="chip" data-state="warn"><span class="dot"></span><span id="connection-label">Đang kết nối</span></span>
+        <button id="reconnect" class="btn btn-sm" type="button" hidden>Kết nối lại</button>
+      </div>
     </div>
   </header>
+
   <main class="wrap">
-    <div class="intro">
-      <h1>Tổng quan xe</h1>
-      <div id="simulator" class="sim" hidden>MÔ PHỎNG · Không phải xe thật</div>
+    <div class="status-strip">
+      <p id="connection-note" class="connection-note" role="status" hidden></p>
+      <p id="notice" class="notice" role="status" aria-live="polite"></p>
     </div>
-    <p id="connection-note" class="connection-note" role="status" hidden></p>
+
     <div class="layout">
-      <div class="right-stack">
-      <section class="panel" aria-labelledby="drive-title">
-        <div class="panel-head">
-          <h2 id="drive-title">Điều khiển</h2>
-          <div class="modes" role="group" aria-label="Chế độ">
-            <button id="manual-mode" type="button" aria-pressed="false" disabled>Manual</button>
-            <button id="ai-mode" type="button" aria-pressed="false" disabled>AI</button>
+      <div class="col-stack">
+        <section class="card" aria-labelledby="drive-title">
+          <div class="card-head">
+            <h2 id="drive-title">Điều khiển</h2>
+            <div class="seg modes" role="group" aria-label="Chế độ">
+              <button id="manual-mode" type="button" aria-pressed="false" disabled>Manual</button>
+              <button id="ai-mode" type="button" aria-pressed="false" disabled>AI</button>
+            </div>
           </div>
-        </div>
-        <p id="mode-hint" class="sub">Chờ trạng thái Motion trước khi điều khiển.</p>
-        <button id="open-cockpit" class="button primary enter-drive" type="button">Mở điều khiển ngang</button>
-        <div id="avoidance-controls" class="speed" hidden>
-          <button id="avoidance-toggle" class="direction avoidance-toggle" type="button" aria-pressed="false" disabled>Bật né tránh</button>
-          <button id="open-settings" class="direction avoidance-toggle" type="button" disabled>Cài đặt</button>
-          <p id="avoidance-status" class="sub" role="status"></p>
-          <p class="sub safety-note">Mất mẫu cảm biến vẫn cho phép di chuyển.</p>
-          <p id="lease-history" class="sub" role="status" hidden></p>
-        </div>
-        <div class="speed">
-          <div class="speed-head"><label for="speed">Thanh ga</label><output id="speed-value" for="speed">1<small>%</small></output></div>
-          <input id="speed" type="range" min="0" max="100" step="1" value="1">
-          <div class="range-ends"><span>0%</span><span>100%</span></div>
-        </div>
-      </section>
-        <section class="panel" aria-labelledby="brain-title">
-          <div class="panel-head"><h2 id="brain-title">Trò chuyện với Brain</h2><span id="brain-link" class="chip"><span class="dot"></span><span>Chưa có dữ liệu</span></span></div>
-          <div class="links"><span id="wifi-link" class="chip"><span class="dot"></span><span>Wi-Fi —</span></span><span id="cloud-link" class="chip"><span class="dot"></span><span>Cloud —</span></span></div>
+          <p id="mode-hint" class="sub">Chờ trạng thái Motion.</p>
+          <button id="open-cockpit" class="btn btn-primary btn-lg btn-block enter-drive" type="button">Mở điều khiển ngang</button>
+
+          <div id="avoidance-controls" class="section-divider" hidden>
+            <div class="btn-row">
+              <button id="avoidance-toggle" class="btn btn-soft avoidance-toggle" type="button" aria-pressed="false" disabled>Bật né tránh</button>
+              <button id="open-settings" class="btn avoidance-toggle" type="button" disabled>Cài đặt</button>
+            </div>
+            <p id="avoidance-status" class="sub" role="status"></p>
+            <p class="safety-note">Lưu ý: mất mẫu cảm biến xe vẫn chạy.</p>
+            <p id="lease-history" class="sub" role="status" hidden></p>
+          </div>
+
+          <div class="speed section-divider">
+            <div class="speed-head">
+              <label for="speed">Thanh ga</label>
+              <output id="speed-value" for="speed">1<small>%</small></output>
+            </div>
+            <input id="speed" type="range" min="0" max="100" step="1" value="1">
+            <div class="range-ends"><span>0%</span><span>100%</span></div>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="brain-title">
+          <div class="card-head">
+            <h2 id="brain-title">Brain AI</h2>
+            <span id="brain-link" class="chip"><span class="dot"></span><span>Chưa có dữ liệu</span></span>
+          </div>
+          <div class="links">
+            <span id="wifi-link" class="chip"><span class="dot"></span><span>Wi-Fi —</span></span>
+            <span id="cloud-link" class="chip"><span class="dot"></span><span>Cloud —</span></span>
+          </div>
           <p id="listen-state" class="listen-state">Chưa có trạng thái nghe.</p>
-          <div class="button-row"><button id="listen-start" class="button primary" type="button" disabled>Bắt đầu nghe</button><button id="listen-stop" class="button" type="button" disabled>Dừng nghe</button></div>
+          <div class="btn-row">
+            <button id="listen-start" class="btn btn-primary" type="button" disabled>Nghe</button>
+            <button id="listen-stop" class="btn" type="button" disabled>Dừng</button>
+          </div>
         </section>
       </div>
-        <section class="panel" aria-labelledby="wifi-title">
-          <h2 id="wifi-title">Wi-Fi AI và quản trị</h2>
-          <p class="sub">AP điều khiển: <strong>AW-CAR · 192.168.4.1</strong></p>
-          <div id="network-caption" class="network-cards">
-            <div class="network-board"><strong>Motion · STA</strong><span id="motion-wifi-name">Chưa có dữ liệu</span><span id="motion-wifi-ip">IP: —</span><span id="motion-wifi-state" class="sub">Chưa cập nhật</span></div>
-            <div class="network-board"><strong>Brain · STA</strong><span id="brain-wifi-name">Chưa có dữ liệu</span><span id="brain-wifi-ip">IP: —</span><span id="brain-wifi-state" class="sub">Chưa cập nhật</span></div>
+
+      <section class="card" aria-labelledby="wifi-title">
+        <div class="card-head">
+          <h2 id="wifi-title">Mạng Wi-Fi</h2>
+          <span class="badge">AP · 192.168.4.1</span>
+        </div>
+        <div id="network-caption" class="network-cards">
+          <div class="card-sub network-board">
+            <strong>Motion · STA</strong>
+            <span id="motion-wifi-name">Chưa có dữ liệu</span>
+            <span id="motion-wifi-ip">IP: —</span>
+            <span id="motion-wifi-state" class="sub">Chưa cập nhật</span>
           </div>
-          <details id="wifi-history-panel" open><summary>Mạng đã kết nối</summary>
-            <p class="sub">Lưu tên mạng trên trình duyệt này. Chọn tên rồi nhập mật khẩu; không tự kết nối. Mạng đang nối có thể được ghi lại khi tải trang.</p>
-            <div id="wifi-history-list"></div>
-            <p id="wifi-history-state" class="sub" role="status"></p>
-            <button id="wifi-history-clear" class="button" type="button">Xóa lịch sử</button>
-          </details>
-          <form id="wifi-form" autocomplete="off">
-            <div class="field"><label for="ssid">Tên mạng (SSID)</label><input id="ssid" name="ssid" type="text" maxlength="32" placeholder="Tên Wi-Fi Internet" autocomplete="off" required></div>
-            <div class="field"><label for="password">Mật khẩu</label><input id="password" name="password" type="password" maxlength="64" placeholder="Để trống nếu mạng mở" autocomplete="off"></div>
-            <div class="form-bottom"><p class="sub">Gửi cấu hình cho Motion và Brain.</p><button id="wifi-submit" class="button primary" type="submit" disabled>Kết nối Wi-Fi</button></div>
-          </form>
-        </section>
+          <div class="card-sub network-board">
+            <strong>Brain · STA</strong>
+            <span id="brain-wifi-name">Chưa có dữ liệu</span>
+            <span id="brain-wifi-ip">IP: —</span>
+            <span id="brain-wifi-state" class="sub">Chưa cập nhật</span>
+          </div>
+        </div>
+        <form id="wifi-form" autocomplete="off">
+          <div class="field">
+            <label for="ssid">SSID</label>
+            <input id="ssid" name="ssid" type="text" maxlength="32" placeholder="Tên Wi-Fi Internet" autocomplete="off" required>
+          </div>
+          <div class="field">
+            <label for="password">Mật khẩu</label>
+            <input id="password" name="password" type="password" maxlength="64" placeholder="Để trống nếu mạng mở" autocomplete="off">
+          </div>
+          <div class="form-bottom">
+            <p class="sub">Áp dụng cho Motion &amp; Brain</p>
+            <button id="wifi-submit" class="btn btn-primary" type="submit" disabled>Kết nối Wi-Fi</button>
+          </div>
+        </form>
+        <details id="wifi-history-panel" open>
+          <summary>Mạng đã lưu</summary>
+          <p class="sub">Lưu trên trình duyệt. Chọn để điền nhanh (không tự kết nối).</p>
+          <div id="wifi-history-list"></div>
+          <p id="wifi-history-state" class="sub" role="status"></p>
+          <button id="wifi-history-clear" class="btn btn-sm" type="button">Xóa lịch sử</button>
+        </details>
+      </section>
     </div>
-    <section id="latency-panel" class="panel telemetry" hidden aria-labelledby="latency-title">
-      <h2 id="latency-title">Đo bấm → FPGA xác nhận</h2>
-      <p class="sub">Giữ VM ngắt. Mỗi nút giữ 0,5–1 giây, nhả giữa các lần. Đo ACK qua WebSocket.</p>
-      <pre id="latency-readout" style="white-space:pre-wrap;font-size:12px;line-height:1.7"></pre>
+
+    <section id="latency-panel" class="card telemetry" hidden aria-labelledby="latency-title">
+      <h2 id="latency-title">Đo độ trễ → FPGA ACK</h2>
+      <p class="sub">Ngắt VM. Giữ mỗi nút 0,5–1s qua WebSocket.</p>
+      <pre id="latency-readout" style="white-space:pre-wrap;font-size:12px;line-height:1.6"></pre>
       <p id="latency-segments" class="sub"></p>
     </section>
-    <p id="notice" class="notice" role="status" aria-live="polite"></p>
-    <section id="telemetry" class="panel telemetry" data-fresh="false" aria-labelledby="telemetry-title">
-      <div class="telemetry-head"><div class="panel-head"><h2 id="telemetry-title">Phản hồi Motion</h2><span id="fpga-link" class="chip"><span class="dot"></span><span>FPGA —</span></span></div><span id="last-status" class="last-status">Chưa có STATUS</span></div>
-      <div class="metrics">
-        <div class="metric"><div class="label">Lệnh PWM trái</div><div id="left-duty" class="value">—</div><div class="unit">duty / 1350 · có dấu</div></div>
-        <div class="metric"><div class="label">Lệnh PWM phải</div><div id="right-duty" class="value">—</div><div class="unit">duty / 1350 · có dấu</div></div>
-        <div class="metric"><div class="label">Encoder trái</div><div id="left-count" class="value">—</div><div id="left-seen" class="unit">Chưa có dữ liệu</div></div>
-        <div class="metric"><div class="label">Encoder phải</div><div id="right-count" class="value">—</div><div id="right-seen" class="unit">Chưa có dữ liệu</div></div>
+
+    <section id="telemetry" class="card telemetry" data-fresh="false" aria-labelledby="telemetry-title">
+      <div class="telemetry-head">
+        <div class="telemetry-title-group">
+          <h2 id="telemetry-title">Phản hồi Motion</h2>
+          <span id="fpga-link" class="chip"><span class="dot"></span><span>FPGA —</span></span>
+        </div>
+        <span id="last-status" class="last-status">Chưa có STATUS</span>
       </div>
-      <details><summary>Thông tin kết nối &amp; chẩn đoán</summary><dl class="diagnostics">
-        <div><dt>Lý do từ Motion</dt><dd id="reason">—</dd></div><div><dt>Generation / Applied seq</dt><dd id="generation">—</dd></div><div><dt>Build</dt><dd id="build">—</dd></div>
-        <div><dt>UART RX / lỗi</dt><dd id="uart">—</dd></div><div><dt>SPI OK / lỗi</dt><dd id="spi">—</dd></div><div><dt>Mẫu độ trễ</dt><dd id="latency-count">—</dd></div>
-        <div><dt>Độ trễ p50 / p95 / p99</dt><dd id="latency">—</dd></div><div><dt>Độ trễ lớn nhất</dt><dd id="latency-max">—</dd></div><div><dt>Heap / thời gian chạy</dt><dd id="runtime">—</dd></div>
-        <div><dt>Đề-pa mũ thử nghiệm</dt><dd id="startup-state">—</dd></div>
-        <div><dt>Lỗi SPI · I/O / khung / ACK</dt><dd id="spi-split">—</dd></div>
-      </dl></details>
+      <div class="metrics">
+        <div class="metric"><div class="label">Lệnh PWM Trái</div><div id="left-duty" class="value">—</div><div class="unit">/ 1350 · có dấu</div></div>
+        <div class="metric"><div class="label">Lệnh PWM Phải</div><div id="right-duty" class="value">—</div><div class="unit">/ 1350 · có dấu</div></div>
+        <div class="metric"><div class="label">Encoder Trái</div><div id="left-count" class="value">—</div><div id="left-seen" class="unit">Chưa có dữ liệu</div></div>
+        <div class="metric"><div class="label">Encoder Phải</div><div id="right-count" class="value">—</div><div id="right-seen" class="unit">Chưa có dữ liệu</div></div>
+      </div>
+      <details>
+        <summary>Chẩn đoán hệ thống</summary>
+        <dl class="diagnostics">
+          <div><dt>Lý do Motion</dt><dd id="reason">—</dd></div>
+          <div><dt>Gen / Seq</dt><dd id="generation">—</dd></div>
+          <div><dt>Build</dt><dd id="build">—</dd></div>
+          <div><dt>UART RX / Err</dt><dd id="uart">—</dd></div>
+          <div><dt>SPI OK / Err</dt><dd id="spi">—</dd></div>
+          <div><dt>Mẫu độ trễ</dt><dd id="latency-count">—</dd></div>
+          <div><dt>p50 / p95 / p99</dt><dd id="latency">—</dd></div>
+          <div><dt>Độ trễ max</dt><dd id="latency-max">—</dd></div>
+          <div><dt>Heap / Uptime</dt><dd id="runtime">—</dd></div>
+          <div><dt>Đề-pa mũ</dt><dd id="startup-state">—</dd></div>
+          <div><dt>SPI I/O / Frame / ACK</dt><dd id="spi-split">—</dd></div>
+        </dl>
+      </details>
     </section>
-    <section class="panel telemetry" aria-labelledby="sensor-title">
-      <div class="telemetry-head"><h2 id="sensor-title">Cảm biến Motion</h2></div>
+
+    <section class="card telemetry" aria-labelledby="sensor-title">
+      <div class="telemetry-head"><h2 id="sensor-title">Cảm biến</h2></div>
       <div class="sensor-grid">
         <div class="metric">
-          <div class="label">Khoảng cách · VL53L0X</div>
+          <div class="label">Sau · VL53L0X</div>
           <div id="sensor-range" class="value">—</div>
           <div id="sensor-range-state" class="unit">Chưa có dữ liệu</div>
         </div>
         <div class="metric">
-          <div class="label">Dò mép rơi · TCRT5000</div>
+          <div class="label">Mép rơi · TCRT5000</div>
           <div id="sensor-edge" class="value">—</div>
-          <div class="unit">Mức DO thô · chưa xác định mức báo mép</div>
+          <div class="unit">DO thô · chưa xác định mức báo mép</div>
         </div>
         <div class="metric">
-          <div id="sensor-mpu-label" class="label">Chuyển động · MPU</div>
+          <div id="sensor-mpu-label" class="label">IMU · MPU</div>
           <div id="sensor-mpu-state" class="value">Chưa có dữ liệu</div>
           <div id="sensor-accel" class="unit">Gia tốc XYZ · —</div>
-          <div id="sensor-gyro" class="unit">Tốc độ quay XYZ · —</div>
+          <div id="sensor-gyro" class="unit">Gyro XYZ · —</div>
         </div>
         <div class="metric">
-          <div class="label">Siêu âm · Trước (U19)</div>
+          <div class="label">Trước · U19</div>
           <div id="sonar-front" class="value">—</div>
           <div id="sonar-front-state" class="unit">Chưa có dữ liệu</div>
         </div>
         <div class="metric">
-          <div class="label">Siêu âm · Trái (U20)</div>
+          <div class="label">Trái · U20</div>
           <div id="sonar-left" class="value">—</div>
           <div id="sonar-left-state" class="unit">Chưa có dữ liệu</div>
         </div>
         <div class="metric">
-          <div class="label">Siêu âm · Phải (U21)</div>
+          <div class="label">Phải · U21</div>
           <div id="sonar-right" class="value">—</div>
           <div id="sonar-right-state" class="unit">Chưa có dữ liệu</div>
         </div>
       </div>
     </section>
-    <p class="footnote">PWM không phải tốc độ đo. Encoder một OUT không xác định chiều.</p>
+
+    <!-- Thông tin đồ án, tác giả & liên hệ (Contact Us) -->
+    <section class="web-footer" aria-label="Thông tin đồ án và liên hệ">
+      <div class="footer-grid">
+        <div class="footer-col">
+          <h3>Đồ án &amp; Sản phẩm</h3>
+          <p><strong>AW-Car · Xe điều khiển 4WD thông minh</strong></p>
+          <p>Kiến trúc ESP32-S3 (Motion &amp; Brain AI Xiaozhi) kết hợp FPGA Tang Nano 9K, giao tiếp WebSocket thời gian thực.</p>
+        </div>
+        <div class="footer-col">
+          <h3>Tạo bởi (Created by)</h3>
+          <p><strong>TuanDanny</strong> · Nhóm phát triển AW-Car</p>
+          <p>Đơn vị / Khoa: <em>Cập nhật tên trường / môn đồ án</em></p>
+        </div>
+        <div class="footer-col">
+          <h3>Contact Us</h3>
+          <div class="contact-list">
+            <span>GitHub: <strong>github.com/TuanDanny</strong></span>
+            <span>Email: <em>Cập nhật email liên hệ</em></span>
+            <span>SĐT / Zalo: <em>Cập nhật số liên hệ</em></span>
+          </div>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Lái trong cockpit · <kbd>Space</kbd> STOP khẩn cấp</span>
+        <span>Host: ESP32 Motion · WebSocket <code>/ws</code> · PWM ≠ tốc độ đo · Encoder 1 kênh không xác định chiều</span>
+      </div>
+    </section>
   </main>
+
   <footer class="stop-dock">
     <div class="wrap dock-inner">
-      <div class="motion-state"><strong id="motion-state">Chờ trạng thái Motion</strong><span id="motion-detail">Chưa xác nhận trạng thái xe.</span></div>
-      <button id="stop" type="button" aria-label="STOP" aria-keyshortcuts="Space"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" stroke="currentColor" stroke-width="2"/></svg><span>STOP<small>Space</small></span></button>
+      <div class="motion-state">
+        <strong id="motion-state">Chờ trạng thái Motion</strong>
+        <span id="motion-detail">Chưa xác nhận trạng thái xe.</span>
+      </div>
+      <button id="stop" type="button" aria-label="STOP" aria-keyshortcuts="Space">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" stroke="currentColor" stroke-width="2.2"/></svg>
+        <span>STOP<small>Space</small></span>
+      </button>
     </div>
   </footer>
+
   <section id="cockpit" class="cockpit" aria-label="Màn hình điều khiển ngang" hidden>
     <div class="cockpit-top">
-      <div class="cockpit-sensors" aria-label="Khoảng cách cảm biến">
-        <div class="cockpit-sensor" id="cockpit-front"><span>Trước · U19</span><strong id="cockpit-front-mm">—</strong><small id="cockpit-front-state">Chưa có dữ liệu</small></div>
-        <div class="cockpit-sensor" id="cockpit-left"><span>Trái · U20</span><strong id="cockpit-left-mm">—</strong><small id="cockpit-left-state">Chưa có dữ liệu</small></div>
-        <div class="cockpit-sensor" id="cockpit-right"><span>Phải · U21</span><strong id="cockpit-right-mm">—</strong><small id="cockpit-right-state">Chưa có dữ liệu</small></div>
-        <div class="cockpit-sensor" id="cockpit-rear"><span>Sau · VL</span><strong id="cockpit-rear-mm">—</strong><small id="cockpit-rear-state">Chưa có dữ liệu</small></div>
+      <div class="cockpit-sensors" aria-label="Sơ đồ hướng cảm biến quanh xe (minh họa, không theo tỷ lệ)">
+        <svg class="car-svg" viewBox="0 0 230 168" fill="none" aria-hidden="true">
+          <g stroke="#5ea8e6" stroke-width="1.6" stroke-linecap="round">
+            <line x1="115" y1="54" x2="115" y2="30"/>
+            <line x1="99" y1="60" x2="62" y2="42"/>
+            <line x1="131" y1="60" x2="168" y2="42"/>
+            <line x1="115" y1="116" x2="115" y2="138"/>
+          </g>
+          <g fill="#0b1f35" stroke="#478bc4" stroke-width="1.4">
+            <rect x="93" y="60" width="4" height="12" rx="1.5"/>
+            <rect x="133" y="60" width="4" height="12" rx="1.5"/>
+            <rect x="93" y="96" width="4" height="12" rx="1.5"/>
+            <rect x="133" y="96" width="4" height="12" rx="1.5"/>
+          </g>
+          <rect x="97" y="54" width="36" height="62" rx="10" fill="#173a5e" stroke="#60a5fa" stroke-width="1.8"/>
+          <path d="M101 66 Q115 61 129 66" stroke="#93c5fd" stroke-width="1.5" stroke-linecap="round"/>
+          <line x1="102" y1="105" x2="128" y2="105" stroke="#60a5fa" stroke-width="1.4" stroke-linecap="round"/>
+          <path d="M111 86 L115 80 L119 86" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <div class="cockpit-sensor" id="cockpit-front" aria-label="Cảm biến trước U19"><span>U19</span><strong id="cockpit-front-mm">—</strong><small id="cockpit-front-state">Chưa có dữ liệu</small></div>
+        <div class="cockpit-sensor" id="cockpit-left" aria-label="Cảm biến trái U20"><span>U20</span><strong id="cockpit-left-mm">—</strong><small id="cockpit-left-state">Chưa có dữ liệu</small></div>
+        <div class="cockpit-sensor" id="cockpit-right" aria-label="Cảm biến phải U21"><span>U21</span><strong id="cockpit-right-mm">—</strong><small id="cockpit-right-state">Chưa có dữ liệu</small></div>
+        <div class="cockpit-sensor" id="cockpit-rear" aria-label="Cảm biến sau VL"><span>VL</span><strong id="cockpit-rear-mm">—</strong><small id="cockpit-rear-state">Chưa có dữ liệu</small></div>
       </div>
-      <div class="cockpit-actions">
-        <button id="cockpit-settings" class="cockpit-exit cockpit-icon" type="button" aria-label="Cài đặt" title="Cài đặt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m10 2-.6 3-2 .9-2.6-1.6-2.5 2.5L3.9 9l-.9 2-3 .6v3.5l3 .6.9 2-1.6 2.6 2.5 2.5 2.6-1.6 2 .9.6 3h3.5l.6-3 2-.9 2.6 1.6 2.5-2.5-1.6-2.6.9-2 3-.6v-3.5l-3-.6-.9-2 1.6-2.6-2.5-2.5-2.6 1.6-2-.9-.6-3z" transform="translate(1 -0.6) scale(.92)"/><circle cx="12" cy="12" r="3.5"/></svg></button>
-        <button id="cockpit-stop" class="cockpit-stop" type="button">STOP</button>
-        <button id="close-cockpit" class="cockpit-exit cockpit-icon" type="button" aria-label="Thoát điều khiển" title="Thoát"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      <div class="cockpit-right-stack">
+        <div class="cockpit-actions">
+          <button id="cockpit-settings" class="cockpit-exit cockpit-icon" type="button" aria-label="Cài đặt" title="Cài đặt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m10 2-.6 3-2 .9-2.6-1.6-2.5 2.5L3.9 9l-.9 2-3 .6v3.5l3 .6.9 2-1.6 2.6 2.5 2.5 2.6-1.6 2 .9.6 3h3.5l.6-3 2-.9 2.6 1.6 2.5-2.5-1.6-2.6.9-2 3-.6v-3.5l-3-.6-.9-2 1.6-2.6-2.5-2.5-2.6 1.6-2-.9-.6-3z" transform="translate(1 -0.6) scale(.92)"/><circle cx="12" cy="12" r="3.5"/></svg></button>
+          <button id="cockpit-stop" class="cockpit-stop" type="button">STOP</button>
+          <button id="close-cockpit" class="cockpit-exit cockpit-icon" type="button" aria-label="Thoát điều khiển" title="Thoát"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+        </div>
+        <details id="primitives">
+          <summary>Động tác rẽ &amp; xoay</summary>
+          <div class="primitive-pad" role="group" aria-label="Động tác bổ sung">
+            <button class="direction" id="forward_left" data-action="forward_left" type="button" disabled>Tiến rẽ trái</button>
+            <button class="direction" id="forward_right" data-action="forward_right" type="button" disabled>Tiến rẽ phải</button>
+            <button class="direction" id="backward_left" data-action="backward_left" type="button" disabled>Lùi · xoay trái</button>
+            <button class="direction" id="backward_right" data-action="backward_right" type="button" disabled>Lùi · xoay phải</button>
+            <button class="direction" id="pivot_left" data-action="pivot_left" type="button" disabled>Quay quanh trái</button>
+            <button class="direction" id="pivot_right" data-action="pivot_right" type="button" disabled>Quay quanh phải</button>
+          </div>
+        </details>
       </div>
     </div>
     <div class="cockpit-alerts" role="status">
@@ -399,25 +1111,11 @@
       <p id="cockpit-connection-note" hidden></p>
       <p id="cockpit-notice" hidden></p>
     </div>
-    <div class="rotate-note">↻<br>Xoay ngang điện thoại để bắt đầu điều khiển</div>
+    <div class="rotate-note">↻<br>Xoay ngang điện thoại để điều khiển</div>
     <div class="cockpit-controls">
       <div class="pedals" role="group" aria-label="Tiến và lùi">
         <button class="direction" id="forward" data-action="forward" type="button" aria-label="Tiến" disabled><span aria-hidden="true">▲</span></button>
         <button class="direction" id="backward" data-action="backward" type="button" aria-label="Lùi" disabled><span aria-hidden="true">▼</span></button>
-      </div>
-      <div class="cockpit-center">
-        <details id="primitives">
-          <summary>Rẽ cong &amp; quay quanh một bên</summary>
-
-          <div class="primitive-pad" role="group" aria-label="Động tác bổ sung">
-            <button class="direction" id="forward_left" data-action="forward_left" type="button" disabled>Tiến rẽ trái</button>
-            <button class="direction" id="forward_right" data-action="forward_right" type="button" disabled>Tiến rẽ phải</button>
-            <button class="direction" id="backward_left" data-action="backward_left" type="button" disabled>Lùi · đầu xoay trái</button>
-            <button class="direction" id="backward_right" data-action="backward_right" type="button" disabled>Lùi · đầu xoay phải</button>
-            <button class="direction" id="pivot_left" data-action="pivot_left" type="button" disabled>Quay quanh bên trái</button>
-            <button class="direction" id="pivot_right" data-action="pivot_right" type="button" disabled>Quay quanh bên phải</button>
-          </div>
-        </details>
       </div>
       <div class="steering" role="group" aria-label="Điều hướng">
         <button class="direction" id="left" data-action="left" type="button" aria-label="Trái" disabled><span aria-hidden="true">◀</span></button>
@@ -425,12 +1123,13 @@
       </div>
     </div>
   </section>
+
   <dialog id="drive-settings" aria-labelledby="settings-title">
     <div class="settings-header">
       <div><h2 id="settings-title">Cài đặt</h2><span id="settings-simulator" hidden>MÔ PHỎNG</span></div>
       <div class="settings-header-buttons">
         <button id="settings-stop" class="cockpit-stop" type="button">STOP</button>
-        <button id="settings-close" class="button cockpit-icon" type="button" aria-label="Đóng cài đặt" title="Đóng"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+        <button id="settings-close" class="btn btn-icon" type="button" aria-label="Đóng cài đặt" title="Đóng"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true" width="20" height="20"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
       </div>
     </div>
     <div class="settings-body">
@@ -440,29 +1139,29 @@
         <button id="cockpit-avoidance" type="button" aria-pressed="false" hidden disabled>Né tránh</button>
       </div>
       <p id="settings-mode" class="sub" role="status">Chờ kết nối</p>
-      <p class="sub">PWM trái / phải: <strong id="cockpit-pwm">— / —</strong></p>
-      <button id="cockpit-reconnect" class="button" type="button" hidden>Kết nối lại</button>
+      <p class="sub">PWM: <strong id="cockpit-pwm">— / —</strong></p>
+      <button id="cockpit-reconnect" class="btn btn-sm" type="button" hidden>Kết nối lại</button>
       <p id="settings-notice" class="sub" role="status"></p>
       <div class="settings-speed">
         <div class="speed-head"><label for="cockpit-speed">Thanh ga</label><output id="cockpit-value" for="cockpit-speed">1%</output></div>
         <input id="cockpit-speed" type="range" min="0" max="100" value="1" aria-label="Thanh ga màn hình ngang">
       </div>
-    <form id="settings-form">
-      <label class="settings-field" for="clearance-select">Khoảng cách chặn
-        <select id="clearance-select">
-          <option value="30">30 cm</option>
-          <option value="40">40 cm</option>
-          <option value="50">50 cm</option>
-          <option value="60">60 cm</option>
-          <option value="70">70 cm</option>
-        </select>
-      </label>
-      <p class="sub">Dùng chung cho trước, sau, trái và phải khi bật Né tránh.</p>
-      <p id="settings-state" class="sub" role="status"></p>
-      <div class="settings-actions">
-        <button id="settings-save" class="button primary" type="submit">Áp dụng</button>
-      </div>
-    </form>
+      <form id="settings-form">
+        <label class="settings-field" for="clearance-select">Khoảng cách chặn
+          <select id="clearance-select">
+            <option value="30">30 cm</option>
+            <option value="40">40 cm</option>
+            <option value="50">50 cm</option>
+            <option value="60">60 cm</option>
+            <option value="70">70 cm</option>
+          </select>
+        </label>
+        <p class="sub">Ngưỡng chung 4 hướng khi bật Né tránh.</p>
+        <p id="settings-state" class="sub" role="status"></p>
+        <div class="settings-actions">
+          <button id="settings-save" class="btn btn-primary" type="submit">Áp dụng</button>
+        </div>
+      </form>
     </div>
   </dialog>
   <script>

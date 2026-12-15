@@ -829,7 +829,7 @@ class DashboardTests(unittest.TestCase):
                 self.wait_zero()
         cdp.detach()
 
-    def test_60_cockpit_sensor_table_and_small_layout(self):
+    def test_60_cockpit_sensor_diagram_and_small_layout(self):
         self.sim_event({'event':'sensors','sensors':{'tof_status':0,'tof_mm':640,
             'ultrasonic':{'front':{'status':'ok','mm':420},'left':{'status':'no_echo','mm':999},
                           'right':{'status':'weak_signal','mm':888}}}})
@@ -840,16 +840,26 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(self.page.locator('#cockpit-left-state').inner_text(),'Mất ECHO')
         self.assertEqual(self.page.locator('#cockpit-right-mm').inner_text(),'—')
         self.assertEqual(self.page.locator('#cockpit-right-state').inner_text(),'Tín hiệu yếu')
-        self.assertEqual(self.page.locator('.cockpit-top button').count(),3)
+        self.assertEqual(self.page.locator('.cockpit-actions button').count(),3)
         self.assertTrue(self.page.locator('#cockpit-speed').is_hidden())
         output=prepare_output()
         for w,h in [(844,390),(667,375),(568,320)]:
             self.page.set_viewport_size({'width':w,'height':h})
-            rows = [self.page.locator('#cockpit-'+side).bounding_box() for side in ['front','left','right','rear']]
-            for previous, current in zip(rows, rows[1:]):
-                self.assertAlmostEqual(previous['x'], current['x'], delta=1)
-                self.assertGreaterEqual(current['y'], previous['y']+previous['height']-1)
-            self.assertLessEqual(rows[0]['width'], 240)
+            front,left,right,rear = boxes = [self.page.locator('#cockpit-'+side).bounding_box() for side in ['front','left','right','rear']]
+            center = lambda b: (b['x']+b['width']/2,b['y']+b['height']/2)
+            self.assertLess(center(left)[0],center(front)[0])
+            self.assertGreater(center(right)[0],center(front)[0])
+            self.assertLess(center(front)[1],center(left)[1])
+            self.assertGreater(center(rear)[1],center(right)[1])
+            self.assertAlmostEqual(center(front)[0],center(rear)[0],delta=1)
+            for i,box in enumerate(boxes):
+                self.assertGreaterEqual(box['x'],0)
+                self.assertGreaterEqual(box['y'],0)
+                self.assertLessEqual(box['x']+box['width'],w+1)
+                self.assertLessEqual(box['y']+box['height'],h+1)
+                for other in boxes[i+1:]:
+                    overlap = min(box['x']+box['width'],other['x']+other['width'])-max(box['x'],other['x'])
+                    self.assertTrue(overlap<=1 or min(box['y']+box['height'],other['y']+other['height'])-max(box['y'],other['y'])<=1)
             self.assertTrue(self.page.locator('#cockpit-front-mm').is_visible())
             self.assertTrue(self.page.locator('#cockpit-left-state').is_visible())
             self.assertTrue(self.page.locator('#cockpit-left-mm').is_hidden())
@@ -863,6 +873,14 @@ class DashboardTests(unittest.TestCase):
                 self.assertGreaterEqual(box['height'],44)
                 self.assertTrue(self.page.locator(selector).evaluate("e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}"))
             self.page.screenshot(path=str(output/f'cockpit-sensors-{w}x{h}.png'))
+            self.page.locator('#primitives summary').click()
+            for selector in ['#cockpit-stop','#cockpit-settings','#close-cockpit','#forward','#backward','#left','#right']:
+                self.assertTrue(self.page.locator(selector).evaluate("e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}"),selector)
+            for button in self.page.locator('#primitives [data-action]').all():
+                button.scroll_into_view_if_needed()
+                self.assertTrue(button.evaluate("e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}"))
+            self.page.screenshot(path=str(output/f'cockpit-primitives-{w}x{h}.png'))
+            self.page.locator('#primitives summary').click()
         self.open_popup()
         self.page.screenshot(path=str(output/'cockpit-settings-small.png'))
         self.close_popup()
@@ -1123,7 +1141,7 @@ class DashboardTests(unittest.TestCase):
     def test_15_layout_status_and_screenshots(self):
         output = prepare_output()
         self.assertTrue(self.page.locator("#simulator").is_visible())
-        self.assertIn("Lệnh PWM", self.page.locator("#telemetry").inner_text())
+        self.assertIn("lệnh pwm", self.page.locator("#telemetry").inner_text().casefold())
         self.assertEqual(self.page.locator("main [data-action]").count(), 0)
         self.assertEqual(self.page.locator("#cockpit [data-action]").count(), 10)
         self.assertEqual(self.page.locator("#primitives [data-action]").count(), 6)
