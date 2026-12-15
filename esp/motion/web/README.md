@@ -14,6 +14,7 @@ thước/vùng quét thật. Ô hiện mm khi mẫu hợp lệ hoặc trạng th
 khi mẫu không dùng được. Bốn mũi tên và ba nút bánh răng/STOP/X giữ nguyên
 chức năng; nhóm sáu động tác bổ sung nằm dưới cụm nút góc phải.
 Popup chứa chế độ, né, ngưỡng, ga; STOP luôn truy cập được ở tiêu đề popup.
+Thanh ga chỉ hiển thị trong Cài đặt, không nằm trên trang tổng quan.
 Mở/đóng popup hoặc đổi ga hủy thao tác giữ, không khôi phục lệnh cũ.
 Bánh răng và đóng popup nhận pointerdown kể cả ngón phụ, với click bàn phím
 làm dự phòng; không khởi động lại lệnh khi nhả ngón cũ.

@@ -445,7 +445,7 @@ class DashboardTests(unittest.TestCase):
         self.page.locator('#open-cockpit').click()
         self.open_popup()
         self.page.locator('#cockpit-speed').evaluate("el => { el.value = '37'; el.dispatchEvent(new Event('input', {bubbles:true})); }")
-        self.assertEqual(self.page.locator('#speed').input_value(), '37')
+        self.assertEqual(self.page.locator('#cockpit-speed').input_value(), '37')
         self.assertEqual(self.page.locator('#cockpit-value').inner_text(), '37%')
         self.close_popup()
         self.page.keyboard.down('w')
@@ -561,8 +561,9 @@ class DashboardTests(unittest.TestCase):
         self.close_popup()
 
     def test_01_immediate_hold_release_pointer_capture(self):
-        self.assertEqual(self.page.get_by_role("slider", name="Thanh ga").input_value(), "1")
-        self.assertEqual(self.page.locator("#speed-value").inner_text(), "1%")
+        self.assertEqual(self.page.locator('#speed').count(), 0)
+        self.assertEqual(self.page.locator('#cockpit-speed').input_value(), '1')
+        self.assertTrue(self.page.locator('#cockpit-speed').is_hidden())
         self.assertFalse(self.probe.commands("drive"))
         marker = len(self.probe.sent)
         self.pointer_down()
@@ -645,7 +646,7 @@ class DashboardTests(unittest.TestCase):
                 self.assert_no_drive(marker)
 
     def test_06_input_focus_never_drives(self):
-        for selector in ["#ssid", "#password", "#speed"]:
+        for selector in ["#ssid", "#password"]:
             self.page.locator(selector).focus()
             marker = len(self.probe.sent)
             self.page.keyboard.press("w")
@@ -1123,8 +1124,11 @@ class DashboardTests(unittest.TestCase):
         self.page.keyboard.up('w')
 
     def test_14_speed_and_all_four_directions(self):
-        self.page.locator("#speed").evaluate("el => { el.value = '47'; el.dispatchEvent(new Event('input', { bubbles: true })); }")
-        self.page.locator("h1").click()
+        self.open_cockpit()
+        self.open_popup()
+        self.page.locator('#cockpit-speed').evaluate("el => { el.value = '47'; el.dispatchEvent(new Event('input', { bubbles: true })); }")
+        self.assertEqual(self.page.locator('#cockpit-value').inner_text(), '47%')
+        self.close_popup()
         signs = {"forward": (1, 1), "backward": (-1, -1), "left": (-1, 1), "right": (1, -1)}
         for action, (left_sign, right_sign) in signs.items():
             with self.subTest(action=action):
@@ -1366,7 +1370,7 @@ class DashboardTests(unittest.TestCase):
         self.open_cockpit()
         self.page.locator('#primitives summary').click()
         for throttle, speed, full, half in ((0, 0, 0, 0), (1, 64, 864, 432), (100, 100, 1350, 675)):
-            self.page.locator('#speed').evaluate("(e,v)=>{e.value=String(v);e.dispatchEvent(new Event('input',{bubbles:true}));}", throttle)
+            self.page.locator('#cockpit-speed').evaluate("(e,v)=>{e.value=String(v);e.dispatchEvent(new Event('input',{bubbles:true}));}", throttle)
             expected = {'forward_left': (half, full), 'forward_right': (full, half),
                         'backward_left': (-full, -half), 'backward_right': (-half, -full),
                         'pivot_left': (0, full), 'pivot_right': (full, 0)}

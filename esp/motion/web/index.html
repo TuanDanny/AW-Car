@@ -348,16 +348,6 @@
       background: var(--surface);
       border-bottom: 1px solid var(--line);
     }
-    .top-banner {
-      background: #e6f2fc;
-      color: var(--primary-dark);
-      border-bottom: 1px solid var(--line);
-      text-align: center;
-      padding: 6px 12px;
-      font-size: 12px;
-      font-weight: 600;
-      letter-spacing: .015em;
-    }
     .wrap { width: min(1120px, calc(100% - 32px)); margin: auto; }
     .top {
       display: flex;
@@ -821,7 +811,6 @@
 </head>
 <body>
   <header class="site-header">
-    <div class="top-banner">AW-Car · Hệ thống điều khiển xe 4WD (ESP32-S3 Motion · FPGA Tang Nano 9K · AP 192.168.4.1)</div>
     <div class="wrap top">
       <div class="brand">
         <svg class="brand-mark" viewBox="0 0 44 44" fill="none" aria-hidden="true"><rect x="10" y="3" width="24" height="38" rx="10" stroke="currentColor" stroke-width="2.2"/><path d="M16 18l6-6 6 6M22 12v18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 12v7m0 6v7m34-20v7m0 6v7" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
@@ -870,14 +859,6 @@
             <p id="lease-history" class="sub" role="status" hidden></p>
           </div>
 
-          <div class="speed section-divider">
-            <div class="speed-head">
-              <label for="speed">Thanh ga</label>
-              <output id="speed-value" for="speed">1<small>%</small></output>
-            </div>
-            <input id="speed" type="range" min="0" max="100" step="1" value="1">
-            <div class="range-ends"><span>0%</span><span>100%</span></div>
-          </div>
         </section>
 
         <section class="card" aria-labelledby="brain-title">
@@ -1021,26 +1002,23 @@
       <div class="footer-grid">
         <div class="footer-col">
           <h3>Đồ án &amp; Sản phẩm</h3>
-          <p><strong>AW-Car · Xe điều khiển 4WD thông minh</strong></p>
-          <p>Kiến trúc ESP32-S3 (Motion &amp; Brain AI Xiaozhi) kết hợp FPGA Tang Nano 9K, giao tiếp WebSocket thời gian thực.</p>
+          <p><strong>AW-Car · Xe 4WD thông minh</strong></p>
         </div>
         <div class="footer-col">
           <h3>Tạo bởi (Created by)</h3>
-          <p><strong>TuanDanny</strong> · Nhóm phát triển AW-Car</p>
-          <p>Đơn vị / Khoa: <em>Cập nhật tên trường / môn đồ án</em></p>
+          <p><strong>TuanDanny</strong> · Nhóm AW-Car</p>
         </div>
         <div class="footer-col">
           <h3>Contact Us</h3>
           <div class="contact-list">
             <span>GitHub: <strong>github.com/TuanDanny</strong></span>
-            <span>Email: <em>Cập nhật email liên hệ</em></span>
-            <span>SĐT / Zalo: <em>Cập nhật số liên hệ</em></span>
+            <span>Email: <a href="mailto:tuandanny2000@gmail.com">tuandanny2000@gmail.com</a></span>
           </div>
         </div>
       </div>
       <div class="footer-bottom">
         <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Lái trong cockpit · <kbd>Space</kbd> STOP khẩn cấp</span>
-        <span>Host: ESP32 Motion · WebSocket <code>/ws</code> · PWM ≠ tốc độ đo · Encoder 1 kênh không xác định chiều</span>
+        <span>PWM không phải tốc độ đo · Encoder 1 kênh không xác định chiều</span>
       </div>
     </section>
   </main>
@@ -1256,7 +1234,7 @@
         else renderLatency();
       }
       function manualDutyPercent() {
-        const throttle = $('speed').valueAsNumber;
+        const throttle = $('cockpit-speed').valueAsNumber;
         if (throttle === 0) return 0;
         return 64 + Math.round((throttle - 1) * 36 / 99);
       }
@@ -1543,7 +1521,6 @@
         for (const id of ['manual-mode', 'ai-mode', 'cockpit-manual', 'cockpit-ai', 'listen-start', 'listen-stop', 'wifi-submit']) {
           if ($(id).disabled !== !available) $(id).disabled = !available;
         }
-        if ($('speed').disabled !== !configure) $('speed').disabled = !configure;
         if ($('cockpit-speed').disabled !== !configure) $('cockpit-speed').disabled = !configure;
         for (const mode of ['manual', 'ai']) {
           setAttr(mode + '-mode', 'aria-pressed', received && status?.mode === mode);
@@ -1955,16 +1932,10 @@
       window.addEventListener('pageshow', (event) => {
         if (event.persisted) { allowReconnect = true; replaceSocket(); }
       });
-      $('speed').addEventListener('input', () => {
-        $('speed-value').replaceChildren(document.createTextNode($('speed').value), Object.assign(document.createElement('small'), { textContent: '%' }));
-        $('cockpit-speed').value = $('speed').value;
-        $('cockpit-value').textContent = $('speed').value + '%';
+      $('cockpit-speed').addEventListener('input', () => {
+        $('cockpit-value').textContent = $('cockpit-speed').value + '%';
         clearHeld(true, 'throttle');
         suspendKeys();
-      });
-      $('cockpit-speed').addEventListener('input', () => {
-        $('speed').value = $('cockpit-speed').value;
-        $('speed').dispatchEvent(new Event('input'));
       });
       function setOverviewInert(value) {
         for (const element of document.querySelectorAll('body > header, body > main, body > footer')) element.inert = value;
