@@ -1,9 +1,11 @@
 # Đo độ trễ Web đến FPGA ACK
 
 Kết nối điện thoại với AW-CAR và mở `http://192.168.4.1/#latency`. Giữ VM ngắt,
-chọn Manual và ghi lại mức **Thanh ga**. Với thang mới, ga 1% tương ứng duty mục tiêu 64%.
+chọn Manual và ghi lại mức **Thanh ga**, rồi mở **Mở điều khiển ngang**.
+Với thang mới, ga 1% tương ứng duty mục tiêu 64%.
 Giữ mỗi nút Tiến, Lùi, Quay trái, Quay phải 0,5–1 giây rồi nhả 1 giây. Lặp đến
 khi đủ ít nhất 10 mẫu mỗi hướng. Bộ đo lấy mẫu khi người dùng bấm.
+Thoát cockpit để đọc kết quả ở trang tổng quan.
 
 | Số đo | Mốc đầu và cuối |
 | --- | --- |

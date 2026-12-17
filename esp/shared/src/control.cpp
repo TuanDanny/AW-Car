@@ -26,10 +26,11 @@ void Control::target(Action a,uint8_t speed,uint64_t deadline) {
     const auto effort=primitive_effort(a,speed);
     desired_left_=effort.left;desired_right_=effort.right;
 }
-bool Control::manual(Action a,uint8_t speed,uint64_t now) {
+bool Control::manual(Action a,uint8_t speed,uint64_t now,bool allow_boost) {
     now_=now;
     if(maintenance_ || mode_!=Mode::Manual || !valid_action(a) || speed>100) return false;
     if(a!=Action::Neutral && speed>0 && !fpga_connected(now)) return false;
+    allow_boost_=allow_boost;
     target(a,speed,now+500); return true;
 }
 bool Control::ai(const AiMove& m,uint64_t now) {
@@ -38,6 +39,7 @@ bool Control::ai(const AiMove& m,uint64_t now) {
        (m.duration_ms!=0 && (m.duration_ms<100 || m.duration_ms>3000)) ||
        !fpga_connected(now) || !brain_connected(now) ||
        (brain_.flags&(kWifiReady|kCloudReady))!=(kWifiReady|kCloudReady)) return false;
+    allow_boost_=true;
     target(m.action,m.speed,now+(m.duration_ms?m.duration_ms:kAiDefaultDurationMs)); return true;
 }
 void Control::brain(const BrainState& state,uint64_t now) { brain_=state;brain_at_=now;brain_seen_=true; }
@@ -54,7 +56,8 @@ void Control::tick(uint64_t now) {
     if(reverse_left || reverse_right) { left_=right_=0;driver_=false;wake_until_=0;startup_.reset();reason_=Reason::Reversing;return; }
     if(!driver_) { driver_=true;wake_until_=now+1;left_=right_=0;reason_=Reason::Waking;return; }
     if(now<wake_until_) { left_=right_=0;reason_=Reason::Waking;return; }
-    const auto output=startup_.apply({desired_left_,desired_right_},now);
+    const WheelEffort target{desired_left_,desired_right_};
+    const auto output=allow_boost_ ? startup_.apply(target,now) : target;
     left_=output.left;right_=output.right;
     if(left_) { last_left_sign_=sign(left_);last_left_at_=now; }
     if(right_) { last_right_sign_=sign(right_);last_right_at_=now; }

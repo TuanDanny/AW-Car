@@ -16,6 +16,8 @@ python test/browser/test_dashboard.py --port 8783
 hành vi điều khiển. Chạy bình thường chụp toàn trang `dashboard-desktop.png`,
 `dashboard-mobile.png` và viewport tương ứng `dashboard-desktop-viewport.png`
 (1440×1000), `dashboard-mobile-viewport.png` (390×844).
+Ca bố cục cũng chụp overview 320px, `cockpit-desktop.png`,
+`cockpit-landscape.png` (844×390); ca xoay chụp `cockpit-portrait.png`.
 Ảnh/log sinh ra ở `output/`, được bỏ qua bởi Git. Không ghi mật khẩu vào log.
 
 Suite có kiểm tra bấm tức thời, giữ 20 Hz, nhả ngoài nút nhờ pointer capture,
@@ -45,7 +47,10 @@ duty cập nhật từ +864 về 0.
 
 Ca27–30 kiểm tra sáu nút cung/pivot ở ga 0/1/100%, đóng nhóm đang giữ phải neutral và
 không replay khi mở lại, AI dùng action mới/generation cũ bị từ chối, touch
-giữ và touchCancel ở viewport390px. Bốn nút cũ vẫn kiểm nguyên các ca trước.
+giữ và touchCancel ở cockpit ngang 844×390. Bốn nút cũ vẫn kiểm nguyên các ca trước.
+
+Các ca W/A/D kiểm tra hai phím rẽ chồng nhau khi giữ W, nhả phím mới để trở lại
+hướng còn giữ và dừng khi nhấn W/S đồng thời. Không coi mô phỏng là số đo xe thật.
 
 Ca AI dùng `/sim/event` để kiểm tra thời lượng native, STOP/generation cũ và
 AI tiếp tục khi đóng Web. Mỗi test reset simulator; không chạy đồng thời một
@@ -54,3 +59,28 @@ phải độ trễ ESP32, SPI hoặc motor.
 
 `python -m unittest discover -s test` bỏ qua browser khi không được chỉ định;
 đặt `AW_CAR_BROWSER_URL=http://127.0.0.1:8783` để chạy cùng discovery.
+
+Ca tải lại theo dõi từng WebSocket và generation: không nhầm lệnh lặp hợp lệ
+của trang cũ trước điều hướng với lệnh phát lại của trang mới. Kiểm phím đơn,
+hai phím, chuột và nhiều vị trí trong chu kỳ giữ 50 ms; phím cũ phải nhả trước
+khi cho lệnh mới.
+
+Ca56–58 kiểm trang tổng quan không phát drive, phím đang giữ trước khi mở
+cockpit, xoay dọc cảm ứng/STOP, SSID và IP độc lập, mất UART/STA/STATUS,
+chọn tên không gửi Wi-Fi, xóa mật khẩu, chỉ lưu tên mạng, giới hạn 10, xóa,
+reload, dữ liệu lưu hỏng và Storage bị chặn. Telemetry Wi-Fi fixture là giả
+lập, không kiểm kết nối Wi-Fi hoặc NVS của phần cứng.
+
+Ca59–61 kiểm popup dừng giữ, khóa điều khiển và không replay, STOP cố định
+khi cuộn, telemetry U19/U20/U21/VL hợp lệ/thiếu/yếu/quá hạn, không hiện số đo
+của mẫu lỗi; kiểm hit-test nút ở 844×390, 667×375 và 568×320. Ảnh
+`cockpit-sensors-*.png` và `cockpit-settings-small.png` dùng số liệu fixture.
+Ca60 kiểm sơ đồ xe theo thiết kế người dùng: bốn ô đúng hướng, nằm trong
+viewport và không chồng nhau, ẩn số đo lỗi, các nút chính cao ít nhất 44 px.
+Kiểm hit-test nút chính cả khi mở nhóm sáu động tác bổ sung và từng nút
+trong nhóm. Ảnh nhóm mở: `cockpit-primitives-*.png`. Ca61 dùng CDP đa chạm: ngón 1
+giữ Tiến, ngón 2 mở bánh răng, STOP tùy nhánh, đóng popup trước khi nhả ngón 1;
+không drive lại sau neutral, chỉ lần chạm mới được phép lái. Trước sửa ca61
+không mở được popup (timeout); sau sửa pointerdown cả hai nhánh PASS.
+Ca48 vẫn kiểm giữ dài và cancel không liên quan; đổi ga khi giữ không còn
+được phép tiếp tục lượt cũ theo yêu cầu mới.

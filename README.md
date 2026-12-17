@@ -6,7 +6,9 @@ AI sang Motion qua UART. Manual hoạt động qua AW-CAR tại `192.168.4.1`.
 Wi-Fi router phục vụ Xiaozhi, OTA và log.
 
 [Bản hiện hành, mốc nghiệm thu và phần cứng chờ bổ sung](docs/current-release.md)
-ghi mã nguồn và mã firmware của cả ba board. `main` là nhánh chính thức.
+ghi Motion đã OTA trên nhánh cảm biến và các mốc lịch sử của ba board;
+[ghi nhận giữ Tiến thực tế ngày 13/12/2026](docs/continuous-manual-review.md#ghi-nhận-thử-thực-tế-motion-eaff7db31aa8)
+không phải nghiệm thu toàn bộ xe. `main` là nhánh chính thức.
 `prototype-v1` và `prototype-v2` là hai mốc phục hồi.
 
 | Thư mục | Nội dung |
@@ -25,6 +27,9 @@ trước khi đổi giao thức và [bảng chân đang chạy](docs/current-rel
 trước khi đi dây.
 
 ## Bảng kết nối toàn mạch
+
+[Xem README cảm biến V4](esp/motion/sensors/README.md) để tra nhiệm vụ, chân đấu,
+thông số và tình trạng thử trên xe.
 
 Bảng V4 dưới đây là bảng tham chiếu đã lập trước đó. [Project PCB ủi V4](schematic/pcb-in/ban-di-day-dang-do/README.md) đã được người dùng tự chế tạo và đang lắp linh kiện; xem [báo cáo tiến độ](docs/pcb-etch-status.md). Chưa xác nhận schematic và bảng chân đồng bộ đầy đủ với PCB lưu cuối. Số `Pxx` là số
 chân package FPGA của Tang Nano 9K, còn `GPIOxx` là GPIO ESP32-S3.
@@ -101,7 +106,7 @@ JXB1 gồm 10 chân GPIO, lấy nguồn và GND từ giắc khác. SDA/SCL trên
 chung bus ToF. Một số chân JXT1 dùng chung chức năng RGB LCD trên board Tang;
 cần cấu hình RTL và xem xét thiết bị gắn trên board khi sử dụng.
 
-### Siêu âm dự kiến trên PCB V4
+### Siêu âm HC-SR04 trên PCB V4
 
 | Vị trí | TRIG từ Motion | ECHO tới Motion |
 | --- | --- | --- |
@@ -110,5 +115,5 @@ cần cấu hình RTL và xem xét thiết bị gắn trên board khi sử dụn
 | Phải U21 | GPIO21 | GPIO4 qua chia áp |
 
 Mỗi giắc có thứ tự 5 V AUX, TRIG, ECHO, GND. Mạch ECHO chia áp trước GPIO
-ESP32-S3. Các kênh này là bố trí PCB dự kiến, cần kiểm tra firmware và module
-thực tế trước khi sử dụng.
+ESP32-S3. Firmware Motion đọc lần lượt và hiển thị ba kênh trên dashboard.
+Kiểm tra bộ chia áp trên bo đã lắp và đối chiếu từng kênh trước khi nghiệm thu.

@@ -2,13 +2,18 @@
 
 ## Dùng bản hiện hành
 
-- [Source, mã firmware và phạm vi nghiệm thu ba board](current-release.md)
+- [Motion hiện tại (14/12/2026) và các mốc firmware lịch sử ba board](current-release.md)
+- [Ghi nhận giữ Tiến thực tế trên Motion eaff7db31aa8 (13/12/2026)](continuous-manual-review.md#ghi-nhận-thử-thực-tế-motion-eaff7db31aa8)
 - [Tiến độ PCB ủi V4 và phạm vi đã xác nhận](pcb-etch-status.md)
 - [Dashboard và Thanh ga](dashboard.md)
 - [Câu lệnh Xiaozhi, pinyin và nghĩa tiếng Việt](voice-commands.md)
 - [Build và nạp](build.md), [OTA và log](ota-usage.md)
 - [Giao thức UART/SPI](protocol.md), [Brain](brain.md)
 - [Đo độ trễ từ Web đến FPGA ACK](latency-measurement.md)
+- [Đối chiếu đường PWM và thử đề-pa tự lùi](reverse-startup-review.md)
+- [Đối chiếu tự xoay, survey và giới hạn MPU](spin-startup-review.md)
+- [Điều tra heartbeat, mailbox và lease Manual (review)](hold-lease-review.md)
+- [Manual giữ liên tục và tự né (review)](continuous-manual-review.md)
 - [Schematic tham chiếu](../schematic/README.md), [nguồn tham khảo](upstream.md)
 
 ## Lịch sử và mô phỏng

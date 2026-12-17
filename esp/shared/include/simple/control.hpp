@@ -13,7 +13,7 @@ public:
     void set_mode(Mode mode);
     void takeover() { stop(Reason::Takeover); }
     void disconnect() { if(mode_==Mode::Manual) stop(Reason::Released); }
-    bool manual(Action action,uint8_t speed,uint64_t now_ms);
+    bool manual(Action action,uint8_t speed,uint64_t now_ms,bool allow_boost=true);
     bool ai(const AiMove& move,uint64_t now_ms);
     void brain(const BrainState& state,uint64_t now_ms);
     void fpga(const SpiStatus& state,uint64_t now_ms);
@@ -35,7 +35,7 @@ private:
     int16_t desired_left_{},desired_right_{},left_{},right_{};
     int8_t last_left_sign_{},last_right_sign_{};
     uint64_t deadline_{},last_left_at_{},last_right_at_{},wake_until_{},brain_at_{},fpga_at_{},now_{};
-    bool driver_{},brain_seen_{},fpga_seen_{},maintenance_{};
+    bool driver_{},brain_seen_{},fpga_seen_{},maintenance_{},allow_boost_{true};
     BrainState brain_{};
     SpiStatus fpga_{};
     StartupEnvelope startup_{};

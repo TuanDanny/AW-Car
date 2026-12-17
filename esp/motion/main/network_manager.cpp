@@ -2,7 +2,9 @@
 #include "laser_diag.hpp"
 #include "runtime.hpp"
 #include "sensor_telemetry.hpp"
+#include "ultrasonic.hpp"
 #include "management.hpp"
+#include <algorithm>
 #include <cstdio>
 #include "simple/network_policy.hpp"
 #include <cstring>
@@ -45,12 +47,59 @@ void describe_motion(char* out,size_t size) {
         distance,tof.ack,tof.status,mpu.identity,accel_z);
     if(size>256 && length>0 && size_t(length)<size) {
         const auto web=web_diagnostics();
-        std::snprintf(out+length-1,size-length+1,
+        const int web_length = std::snprintf(out+length-1,size-length+1,
             ",\"mpu_addr\":%d,\"ws\":{\"opened\":%lu,\"closed\":%lu,\"status_requests\":%lu,\"status_replies\":%lu,\"send_errors\":%lu,\"recv_errors\":%lu}}",
             mpu.address,
             static_cast<unsigned long>(web.opened),static_cast<unsigned long>(web.closed),
             static_cast<unsigned long>(web.status_requests),static_cast<unsigned long>(web.status_replies),
             static_cast<unsigned long>(web.send_errors),static_cast<unsigned long>(web.recv_errors));
+        if (web_length <= 0 || size_t(web_length) >= size - length + 1) {
+            out[length - 1] = '}';
+            out[length] = '\0';
+            return;
+        }
+        const auto sensors = ultrasonic_diagnostics();
+        const uint64_t now = esp_timer_get_time();
+        const auto mm = [&](size_t i) {
+            const auto& sample = sensors[i].range;
+            const bool recent = sample.at_us && sample.at_us <= now &&
+                now - sample.at_us <= uint64_t(kUltrasonicDisplayMaxAgeUs);
+            return recent ? unsigned(sample.mm) : 0U;
+        };
+        const auto age_ms = [&](size_t i) {
+            const auto at = sensors[i].range.at_us;
+            return at && at <= now ? unsigned(std::min<uint64_t>((now - at) / 1000, 999999)) : 999999U;
+        };
+        char detail[512];
+        const int more = std::snprintf(detail, sizeof(detail),
+            ",\"avoid\":[\"%s\",\"%s\"],\"us_mm\":[%u,%u,%u],\"us_status\":[\"%s\",\"%s\",\"%s\"],\"us_age_ms\":[%u,%u,%u],\"pwm_ack\":[%d,%d],\"clearance_cm\":%u,\"blocked_ranges\":%u,\"spi_diag\":{\"ok\":%lu,\"io\":%lu,\"frame\":%lu,\"ack\":%lu}}",
+            FrontAvoidance::phase_name(s.front_avoidance), simple::action_name(s.car.action),
+            mm(0), mm(1), mm(2), sensors[0].status, sensors[1].status, sensors[2].status,
+            age_ms(0), age_ms(1), age_ms(2),
+            s.ack_left, s.ack_right, unsigned(s.clearance_mm / 10), unsigned(s.blocked_ranges),
+            static_cast<unsigned long>(s.spi_ok),static_cast<unsigned long>(s.spi_io_errors),
+            static_cast<unsigned long>(s.spi_frame_errors),static_cast<unsigned long>(s.spi_ack_errors));
+        const size_t offset = size_t(length + web_length - 2);
+        if (more > 0 && size_t(more) < sizeof(detail) && size_t(more) < size - offset) {
+            std::memcpy(out + offset, detail, size_t(more) + 1);
+            const size_t at=offset+size_t(more)-1;
+            const auto& h=s.hold;
+            const int n=std::snprintf(out+at,size-at,
+                ",\"hold_diag\":{\"rx\":%lu,\"batches\":%lu,\"coalesced\":%lu,\"max_batch\":%lu,\"seq\":%lu,\"client_ms\":%lu,\"generation\":%lu,\"rx_us\":%llu,\"consume_seq\":%lu,\"last_batch\":%lu,\"consume_rx_us\":%llu,\"consume_us\":%llu,\"queue_us\":%llu,\"max_queue_us\":%llu,\"ws_send_max_us\":%lu,\"expired\":%lu,\"expiry\":{\"seq\":%lu,\"generation\":%lu,\"phase\":\"%s\",\"reason\":%u,\"previous_us\":%llu,\"first_us\":%llu,\"last_us\":%llu,\"gap_us\":%llu,\"at_us\":%llu,\"zero_us\":%llu}}}",
+                static_cast<unsigned long>(h.received),static_cast<unsigned long>(h.consumed),
+                static_cast<unsigned long>(h.coalesced),static_cast<unsigned long>(h.max_batch),
+                static_cast<unsigned long>(h.seq),static_cast<unsigned long>(h.client_ms),static_cast<unsigned long>(h.generation),
+                static_cast<unsigned long long>(h.rx_us),static_cast<unsigned long>(h.consume_seq),
+                static_cast<unsigned long>(h.last_batch),static_cast<unsigned long long>(h.consume_rx_us),static_cast<unsigned long long>(h.consume_us),
+                static_cast<unsigned long long>(h.queue_us),static_cast<unsigned long long>(h.max_queue_us),
+                static_cast<unsigned long>(web.send_max_us),static_cast<unsigned long>(h.expiry_count),
+                static_cast<unsigned long>(h.expiry_seq),static_cast<unsigned long>(h.expiry_generation),
+                FrontAvoidance::phase_name(h.expiry_phase),unsigned(h.expiry_reason),
+                static_cast<unsigned long long>(h.expiry_previous_us),static_cast<unsigned long long>(h.expiry_first_us),
+                static_cast<unsigned long long>(h.expiry_last_us),static_cast<unsigned long long>(h.expiry_gap_us),
+                static_cast<unsigned long long>(h.expiry_at_us),static_cast<unsigned long long>(h.expiry_zero_us));
+            if (n<=0 || size_t(n)>=size-at) { out[at]='}';out[at+1]='\0'; }
+        }
     }
 }
 uint64_t now_ms() { return esp_timer_get_time()/1000; }

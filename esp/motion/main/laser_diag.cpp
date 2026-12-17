@@ -1,4 +1,5 @@
 #include "laser_diag.hpp"
+#include "runtime.hpp"
 
 #include "driver/i2c_master.h"
 #include "esp_log.h"
@@ -19,14 +20,16 @@ constexpr int kBusError=-2;
 constexpr int kNoAck=-3;
 constexpr int kInitError=-4;
 constexpr int kReadError=-5;
+constexpr int kLaserStale = -6;
+constexpr int64_t kLaserMaxAgeUs = 800000;
 
 portMUX_TYPE reading_mux=portMUX_INITIALIZER_UNLOCKED;
 LaserReading reading{};
 
-void publish(int status,bool ack,uint16_t mm=0) {
+void publish(int status,bool ack,uint16_t mm=0,int64_t started_us=0) {
     const auto sampled_us = esp_timer_get_time();
     portENTER_CRITICAL(&reading_mux);
-    reading={status,mm,ack,sampled_us};
+    reading={status,mm,ack,sampled_us,started_us};
     portEXIT_CRITICAL(&reading_mux);
 }
 
@@ -94,14 +97,17 @@ void laser_task(void*) {
                 ESP_LOGI(kTag,"VL53L0X ready at 0x29 on SDA11/SCL12");
                 for(;;) {
                     VL53L0X_RangingMeasurementData_t sample{};
+                    const auto started_us=esp_timer_get_time();
                     const auto result=VL53L0X_PerformSingleRangingMeasurement(&sensor,&sample);
                     if(result!=VL53L0X_ERROR_NONE) {
                         publish(kReadError,true);
+                        Runtime::get().sensor_updated();
                         ESP_LOGW(kTag,"ranging API error %d",int(result));
                         break;
                     }
-                    publish(sample.RangeStatus,true,sample.RangeMilliMeter);
-                    vTaskDelay(pdMS_TO_TICKS(200));
+                    publish(sample.RangeStatus,true,sample.RangeMilliMeter,started_us);
+                    Runtime::get().sensor_updated();
+                    vTaskDelay(pdMS_TO_TICKS(kLaserPauseMs));
                 }
             } else {
                 publish(kInitError,true);
@@ -120,8 +126,12 @@ void laser_task(void*) {
 
 LaserReading laser_reading() {
     portENTER_CRITICAL(&reading_mux);
-    const auto sample=reading;
+    auto sample = reading;
     portEXIT_CRITICAL(&reading_mux);
+    if (sample.status == 0 && sample.sampled_us && esp_timer_get_time() - sample.sampled_us > kLaserMaxAgeUs) {
+        sample.status = kLaserStale;
+        sample.mm = 0;
+    }
     return sample;
 }
 
