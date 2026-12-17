@@ -500,6 +500,34 @@ void recovery_reverse_startup() {
     using namespace simple;
     using namespace motion;
     using Phase = FrontAvoidance::Phase;
+    CHECK(reflex_timing::reverse_duration_us(500,500)==120000);
+    CHECK(reflex_timing::reverse_duration_us(400,500)==163333);
+    CHECK(reflex_timing::reverse_duration_us(300,500)==206666);
+    CHECK(reflex_timing::reverse_duration_us(200,500)==250000);
+    CHECK(reflex_timing::reverse_duration_us(1,500)==250000);
+    CHECK(reflex_timing::reverse_duration_us(900,500)==120000);
+    // Verify the nearest of all three current samples sets the latched
+    // deadline, and changes during the pulse cannot extend it.
+    for (uint16_t clearance : {300,400,500,600,700}) {
+        for (unsigned side : {0U,1U,2U}) {
+            for (uint32_t nearest : {100U,200U,250U,300U}) {
+                FrontAvoidance avoid;
+                const auto duration=reflex_timing::reverse_duration_us(nearest,clearance);
+                const auto tick = [&](uint64_t now, bool close_side, uint32_t rear=900) {
+                    UltrasonicRanges ranges{{{clearance,now},{clearance,now},{clearance,now}}};
+                    if (close_side) ranges[side].mm=nearest;
+                    const UltrasonicRange back{rear,now};
+                    CHECK(avoid.renew(now,64));
+                    return avoid.update(now,ranges,true,now,
+                        SearchSensors{back,now,now-100000,ranges,back},clearance);
+                };
+                for (uint64_t at : {1000000ULL,1010000ULL,1110000ULL}) CHECK(tick(at,true)==Action::Neutral);
+                CHECK(tick(1260000,true)==Action::Backward);
+                CHECK(tick(1260000+duration-1,false)==Action::Backward);
+                CHECK(tick(1260000+duration,false)==Action::Neutral);
+            }
+        }
+    }
     for (uint8_t speed : {64,82,100}) {
         for (unsigned abort : {0U,1U,2U,3U}) {
             FrontAvoidance avoid;
@@ -522,7 +550,7 @@ void recovery_reverse_startup() {
             CHECK(tick(360)==Action::Backward && avoid.phase()==Phase::SearchReverse);
             CHECK(c.driver_enabled() && c.state().reason==Reason::Waking && !c.state().left && !c.state().right);
             if (abort==1) { // Scheduler misses entire pulse: no late PWM.
-                CHECK(tick(510)==Action::Neutral);
+                CHECK(tick(525)==Action::Neutral);
             } else if (abort==2) { // STOP before the first nonzero command.
                 avoid.cancel();c.stop();c.tick(365);CHECK(!avoid.active());
             } else {
@@ -533,8 +561,8 @@ void recovery_reverse_startup() {
                     CHECK(tick(370,600)==Action::Neutral && avoid.phase()==Phase::SearchBlocked);
                 } else {
                     CHECK(tick(410)==Action::Backward && c.state().left<0 && c.state().left==c.state().right);
-                    CHECK(tick(509)==Action::Backward && c.state().left<0 && c.state().left==c.state().right);
-                    CHECK(tick(510)==Action::Neutral);
+                    CHECK(tick(523)==Action::Backward && c.state().left<0 && c.state().left==c.state().right);
+                    CHECK(tick(525)==Action::Neutral);
                 }
             }
             CHECK(!c.driver_enabled() && !c.state().left && !c.state().right);
@@ -1013,8 +1041,8 @@ void continuous_manual_hold() {
     CHECK(turns==2 && reverses==0 && prior==Action::Neutral && avoid.active());
     CHECK(tick(at,900,900,800,600)==Action::Forward);
 
-    // Reopen a previously tried side only on corroborated measured change,
-    // never on repeated ticks of one acquisition or on missing data alone.
+    // Reopen a previously tried side on corroborated change, never from
+    // repeated ticks of one acquisition or a short no-echo transient.
     unsigned cycle_failures=0;
     for (unsigned side : {1U,2U}) {
         avoid.cancel();
@@ -1035,7 +1063,7 @@ void continuous_manual_hold() {
         const auto stamp=at;
         for (;at<stamp+200000;at+=interval) CHECK(poll(at,1100,stamp)==Action::Neutral);
         CHECK(poll(at,900,at)==Action::Neutral); at+=interval;
-        for (unsigned i=0;i<8;++i,at+=interval) CHECK(poll(at,0,at,false)==Action::Neutral);
+        for (unsigned i=0;i<2;++i,at+=interval) CHECK(poll(at,0,at,false)==Action::Neutral);
         CHECK(moves==1);
         // Each half-cycle needs distinct acquisitions spanning 100 ms.
         for (unsigned i=0;i<3;++i,at+=interval) CHECK(poll(at,400,at)==Action::Neutral);
@@ -1072,6 +1100,37 @@ void continuous_manual_hold() {
         std::printf("cycle side=%u moves=%u expected=6\n",side,moves);
     }
     CHECK(cycle_failures==0);
+
+    // A measured side that becomes no-echo can receive one bounded probe.
+    // Cached samples, a transient and continued no-echo cannot repeat it.
+    for (unsigned side : {1U,2U}) {
+        avoid.cancel();
+        unsigned moves=0; Action previous=Action::Neutral;
+        const auto intended=side==1?Action::Left:Action::Right;
+        const auto poll = [&](uint64_t now, uint32_t mm, uint64_t stamp, RangeQuality quality) {
+            UltrasonicRanges r{{{400,now},{400,now},{400,now}}};
+            r[side]={mm,stamp,quality};
+            const UltrasonicRange rear{600,now};
+            CHECK(avoid.renew(now,64));
+            const auto out=avoid.update(now,r,true,now,SearchSensors{rear,now,now-100000,r,rear});
+            if (out!=Action::Neutral && out!=previous) { CHECK(out==intended); ++moves; }
+            previous=out;
+            return out;
+        };
+        for (at=start;at<start+5000000;at+=interval) poll(at,900,at,RangeQuality::Measured);
+        CHECK(moves==1 && previous==Action::Neutral);
+        const auto cached=at;
+        for (unsigned i=0;i<5;++i,at+=interval) CHECK(poll(at,0,cached,RangeQuality::NoEcho)==Action::Neutral);
+        CHECK(moves==1);
+        CHECK(poll(at,900,at,RangeQuality::Measured)==Action::Neutral); at+=interval;
+        for (unsigned i=0;i<2;++i,at+=interval) CHECK(poll(at,0,at,RangeQuality::NoEcho)==Action::Neutral);
+        CHECK(poll(at,900,at,RangeQuality::Measured)==Action::Neutral); at+=interval;
+        const auto end=at+5000000;
+        for (;at<end;at+=interval) poll(at,0,at,RangeQuality::NoEcho);
+        CHECK(moves==2 && previous==Action::Neutral);
+        avoid.cancel();
+        CHECK(avoid.update(at,{},true,at)==Action::Neutral);
+    }
 
     // Rear uses the same repeatable cycle, but only a confirmed near/clear
     // pair (<=600, >=750 at the default setting), never a relative increase.
@@ -1262,6 +1321,7 @@ void front_clear_evidence() {
 
 void ultrasonic_schedule() {
     using S = motion::UltrasonicSchedule;
+    CHECK(2 * S::kSlotUs > 60000);
     S schedule;
     CHECK(schedule.index() == 0);
     schedule.advance(S::Priority::Sides); CHECK(schedule.index() == 1);
@@ -1270,6 +1330,18 @@ void ultrasonic_schedule() {
     schedule.advance(S::Priority::Front); CHECK(schedule.index() == 0);
     schedule.advance(S::Priority::Front); CHECK(schedule.index() == 2);
     schedule.advance(S::Priority::Normal); CHECK(schedule.index() == 0);
+    // Priority can change after every measurement. Every transition must
+    // select another module so the same module has at least two slots.
+    for (unsigned sequence = 0; sequence < 729; ++sequence) {
+        S transitions;
+        auto encoded = sequence;
+        for (unsigned step = 0; step < 6; ++step) {
+            const auto before = transitions.index();
+            transitions.advance(static_cast<S::Priority>(encoded % 3));
+            CHECK(transitions.index() != before);
+            encoded /= 3;
+        }
+    }
     motion::FrontAvoidance guard;
     CHECK(guard.renew(1000, 64, simple::Action::Right));
     CHECK(guard.prioritizes_sides());

@@ -43,8 +43,10 @@ không ECHO có thể do ngoài tầm, mất nguồn hoặc tuột dây; xe có 
    lỗi/mất mẫu không tự cắt bước. Sau lùi, dừng đo lại và xét lại hai bên.
 
 Mỗi bước dùng duty từ thanh ga và envelope đề-pa Manual (gain 140%, tau 150 ms
-trong cấu hình thử hiện tại). Xoay/Probe có mốc cắt thử 200 ms; tự lùi giữ
-mốc cắt 150 ms từ lúc vào pha, không tính lại khi driver
+trong cấu hình thử hiện tại). Xoay/Probe có mốc cắt thử 200 ms. Tự lùi dùng
+120–250 ms theo khoảng cách hợp lệ gần nhất của ba siêu âm khi bắt đầu lùi.
+Từ 20 cm trở xuống dùng 250 ms, tại ngưỡng chọn dùng 120 ms, giữa hai mốc
+nội suy tuyến tính. Thời hạn được giữ cố định từ lúc vào pha, không tính lại khi driver
 thức hoặc có ACK. Điều kiện dừng có thể cắt sớm; không đảm bảo có PWM nếu
 toàn bộ bước bị bỏ lỡ. Đây là tham số thử, cần đo khởi động và quãng trôi
 trên xe; xem [đối chiếu đường PWM](../../../../docs/reverse-startup-review.md).

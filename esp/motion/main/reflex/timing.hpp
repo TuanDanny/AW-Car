@@ -25,7 +25,15 @@ constexpr uint64_t kEncounterClearUs = 1000000;
 constexpr uint64_t kSearchStepUs = 200000;
 // Trial: give the existing startup envelope a longer bounded reverse pulse.
 // Not calibrated on loaded motors; never extend for wake/reversal/ACK.
-constexpr uint64_t kReverseStepUs = 150000;
+constexpr uint64_t kReverseMinUs = 120000;
+constexpr uint64_t kReverseMaxUs = 250000;
+constexpr uint32_t kReverseNearMm = 200;
+constexpr uint64_t reverse_duration_us(uint32_t nearest_mm, uint32_t clearance_mm) {
+    if (clearance_mm <= kReverseNearMm || nearest_mm <= kReverseNearMm) return kReverseMaxUs;
+    if (nearest_mm >= clearance_mm) return kReverseMinUs;
+    return kReverseMinUs + (kReverseMaxUs - kReverseMinUs) *
+        (clearance_mm - nearest_mm) / (clearance_mm - kReverseNearMm);
+}
 constexpr uint64_t kGyroFreshUs = 150000;
 constexpr uint32_t kReverseMarginMm = 100; // Added to the selected clearance.
 } // namespace motion::reflex_timing

@@ -4,7 +4,7 @@
 
 namespace motion {
 
-constexpr uint32_t kLaserPauseMs = 100;
+constexpr uint32_t kLaserPauseMs = 10;
 
 struct LaserReading {
     int status=-1;

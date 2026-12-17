@@ -16,7 +16,9 @@ inline constexpr const char* ultrasonic_timeout_status(bool invalid_pulse) {
 class UltrasonicSchedule {
 public:
     enum class Priority : uint8_t { Normal, Front, Sides };
-    static constexpr uint32_t kSlotUs = 65000;
+    // Alternating channels keeps consecutive triggers of a module at least
+    // 66 ms apart. Crosstalk still needs measurement on the assembled car.
+    static constexpr uint32_t kSlotUs = 33000;
     static constexpr uint32_t kEchoTimeoutUs = 30000;
 
     size_t index() const { return index_; }

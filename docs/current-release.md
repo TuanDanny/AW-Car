@@ -1,4 +1,18 @@
-> **Motion đang chạy, 14/12/2026:** OTA `simplev1-f7a29b1946fd`,
+> **Motion ghi nhận ngày 17/12/2026:** OTA `simplev1-8f10704e4401` đã được
+> xác nhận `valid`, SHA-256 app lúc nạp
+> `1bec6bef7e61c20954672e998103c77053b7329c4c74d811720ce9f21fb25604`.
+> Build được tạo từ worktree có thay đổi chưa commit; mã nguồn firmware đã
+> đối chiếu với build trước khi cập nhật README. README được sửa sau khi nạp,
+> nên phép tính build ID từ cây hiện tại có thể khác dù mã thực thi không đổi.
+> Người dùng đánh giá chuyển động hiện tại tốt. Bản dùng slot siêu âm 33 ms,
+> nghỉ VL53L0X 10 ms và lùi tìm đường 120–250 ms theo khoảng cách gần nhất.
+> Lượt ghi giữ Tiến ghi nhận các lần PWM về 0 khi gặp vật cản và SPI không lỗi.
+> Người dùng cũng báo xe có va chạm khi chạy nhanh. Quãng dừng, chồng sóng
+> và lỗi lệnh cũ khi nghẽn chưa được nghiệm thu. Chính sách bỏ qua mẫu lỗi,
+> mất ECHO hoặc quá hạn vẫn được áp dụng. Xem các mốc bên dưới như lịch sử.
+>
+
+> **Mốc Motion trước, 14/12/2026:** OTA `simplev1-f7a29b1946fd`,
 > trạng thái `valid`; app SHA-256 lúc nạp
 > `0051c117bc311812f3452076a74d67ed269ea0ae02f3f683bb5d4ba23bb76751`.
 > Mã và giao diện tương ứng đã được commit tới `1557032`; bản build được tạo

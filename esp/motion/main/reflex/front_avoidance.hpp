@@ -132,7 +132,7 @@ private:
         int8_t trend{};
         void reset_confirmation() { first_us = 0; trend = 0; }
         bool eligible(const UltrasonicRange& sample, uint64_t now, uint64_t since,
-                      uint32_t threshold);
+                      uint32_t threshold, bool allow_no_echo = false);
         void consume(const UltrasonicRange& sample, bool allow_initial_change);
     };
     void reset_retry_confirmation() {
@@ -145,7 +145,7 @@ private:
     Phase phase_{Phase::Idle};
     LeaseFailure lease_failure_{LeaseFailure::None};
     simple::Action turn_{simple::Action::Neutral};
-    uint64_t last_input_us_{}, step_since_us_{};
+    uint64_t last_input_us_{}, step_since_us_{}, reverse_duration_us_{};
     uint64_t search_started_us_{}, scan_since_us_{}, zero_since_us_{};
     simple::Action requested_{simple::Action::Neutral};
     uint8_t duty_{}, checked_ranges_{}, blocked_ranges_{};

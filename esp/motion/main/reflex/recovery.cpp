@@ -54,8 +54,22 @@ bool sampled_since(const UltrasonicRanges& observations, uint64_t since, uint64_
 }
 
 bool FrontAvoidance::RetryEvidence::eligible(const UltrasonicRange& s, uint64_t now,
-                                             uint64_t since, uint32_t threshold) {
+                                             uint64_t since, uint32_t threshold, bool allow_no_echo) {
     if (stage == Stage::Untried) return true; // Existing fail-open first step.
+    // A previously measured side may receive one additional probe when fresh,
+    // independent no-echo samples persist. Probe consumption changes the
+    // stage, so a disconnected sensor cannot trigger repeated turns.
+    const bool no_echo = allow_no_echo && stage == Stage::InitialChange &&
+        s.quality == RangeQuality::NoEcho && s.at_us >= since &&
+        timestamp_fresh(s.at_us, now, kRangeFreshUs);
+    if (no_echo && s.at_us >= last_us) {
+        if (trend != 2 || (last_us && s.at_us - last_us > kRangeFreshUs)) reset_confirmation();
+        if (s.at_us > last_us) {
+            last_us = s.at_us;
+            if (!first_us) { first_us = s.at_us; trend = 2; }
+        }
+        return first_us && last_us - first_us >= kRetryStableUs;
+    }
     if (!measured(s, now, since) || s.at_us < last_us) {
         reset_confirmation();
         if (s.at_us <= now && s.at_us > last_us) last_us = s.at_us;
@@ -117,7 +131,7 @@ simple::Action FrontAvoidance::update_search(uint64_t now, bool zero_ack, uint64
             park(Phase::SearchBlocked);
             return Action::Neutral;
         }
-        if (gyro_fresh && now - step_since_us_ < kReverseStepUs) return Action::Backward;
+        if (gyro_fresh && now - step_since_us_ < reverse_duration_us_) return Action::Backward;
         begin_scan();
         return Action::Neutral;
     }
@@ -167,7 +181,7 @@ simple::Action FrontAvoidance::update_search(uint64_t now, bool zero_ack, uint64
     // expired while waiting for gyro. No need for a synthetic open edge.
     uint8_t eligible = 0;
     for (unsigned side = 1; side <= 2; ++side)
-        if (retry_[side-1].eligible(observations[side], now, scan_since_us_, clearance))
+        if (retry_[side-1].eligible(observations[side], now, scan_since_us_, clearance, true))
             eligible |= uint8_t(1U << side);
     const bool rear_eligible = retry_[2].eligible(rear, now, scan_since_us_, reverse_clearance);
     if (eligible) {
@@ -185,8 +199,12 @@ simple::Action FrontAvoidance::update_search(uint64_t now, bool zero_ack, uint64
             return turn_;
         }
     }
-    if (rear_eligible && (parked || kSearchUs - elapsed >= kReverseStepUs)) {
+    if (rear_eligible && (parked || kSearchUs - elapsed >= kReverseMaxUs)) {
         if (!measured(rear, now) || (measured(rear, now, scan_since_us_) && rear.mm > reverse_clearance)) {
+            uint32_t nearest = clearance;
+            for (const auto& sample : observations)
+                if (measured(sample, now) && sample.mm < nearest) nearest = sample.mm;
+            reverse_duration_us_ = reverse_duration_us(nearest, clearance);
             retry_[2].consume(rear, false);
             // A reverse request (including an interrupted pulse) does not
             // establish a pose change. Keep the attempt history; the next

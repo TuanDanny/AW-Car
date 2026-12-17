@@ -1,5 +1,16 @@
 # Cảm biến AW-Car V4
 
+**Nhánh thử nghiệm:** các HC-SR04 phát luân phiên theo slot tối thiểu 33 ms,
+cửa sổ ECHO 30 ms. Cùng một module được phát lại sau ít nhất 66 ms. Cần đo
+chồng sóng và thời gian thực tế trên cụm cảm biến trước khi điều khiển xe.
+Lịch thực tế còn phụ thuộc tick FreeRTOS và thời gian xử lý.
+VL53L0X trong nhánh thử giảm thời gian nghỉ sau mỗi phép đo từ 100 ms xuống
+10 ms, giữ nguyên cấu hình phép đo. Tốc độ và độ tin cậy cần đo trên xe.
+Khi một hướng đã xoay theo mẫu hợp lệ chuyển sang không ECHO, các mẫu mới
+ổn định trong ít nhất 100 ms cho phép một lượt xoay dò bổ sung. Mất nguồn hay
+đứt dây có thể tạo cùng trạng thái, theo chính sách thử nghiệm fail-open.
+Sau lượt dò này, không ECHO kéo dài không tự cấp thêm lượt dò cùng hướng.
+
 Xe hiện dùng **3 siêu âm HC-SR04, 1 laser VL53L0X, 1 MPU 6 trục và 1 encoder bánh xe**.
 Motion đọc năm cảm biến đầu. Tang Nano 9K đọc encoder và gửi số đếm về Motion qua SPI.
 
@@ -32,7 +43,7 @@ lượt. Xung ECHO ở mốc 50 cm dài khoảng 2,9 ms.
 IC có tầm danh định tới **2 m** với điều kiện đo phù hợp. Xe từng hiển thị
 **1.000 mm** khi thử. Giắc U12 có thứ tự **1 GND, 2 VIN/VCC 3,3 V từ buck
 ngoại vi, 3 SCL, 4 SDA**. Firmware dùng I²C0 **100 kHz**, đo từng lần rồi đợi
-thêm **100 ms** sau mỗi mẫu. Cần xác nhận hướng lắp nhìn về sau và tính nhịp
+thêm **10 ms** sau mỗi mẫu. Cần xác nhận hướng lắp nhìn về sau và tính nhịp
 đọc khi thử chức năng chặn lùi.
 [Datasheet ST](https://www.st.com/resource/en/datasheet/vl53l0x.pdf)
 · [Driver Motion](../main/laser_diag.cpp)
@@ -80,7 +91,7 @@ Các quy tắc dưới đây mô tả bản thử trên nhánh cảm biến.
 
 - Bật **Bật né tránh** trong Manual và giữ **Tiến** hoặc **W**. Khi tiến, Motion đo
   theo vòng **U19 → U20 → U19 → U21**. Mỗi lượt phát cách nhau ít nhất khoảng
-  **65 ms** nên U19 được đọc lại khoảng **130 ms**.
+  **33 ms** nên U19 được đọc lại khoảng **66 ms**.
 - Khi U19 đo hợp lệ bằng hoặc dưới ngưỡng, Motion cắt lệnh rồi vào pha tìm
   lối. Mỗi lần chọn hướng đợi ACK PWM 0, chờ ít nhất 250 ms, xác nhận gyro
   báo yên và lấy mẫu bắt đầu sau khi xe dừng. Nhả nút, STOP hoặc thiếu lệnh
@@ -103,7 +114,7 @@ Các quy tắc dưới đây mô tả bản thử trên nhánh cảm biến.
   Từ bản sửa này, không ECHO mới cho phép xe chạy theo lựa chọn người dùng.
 - ACK duty 0 xác nhận FPGA đã nhận lệnh. Cần đo thời gian xe đứng hẳn và
   khoảng hở thực tế trong khi xoay từng xung thử 200 ms có đề-pa hoặc tự lùi từng xung
-  thử 150 ms có đề-pa. Quãng dịch chuyển và quãng trôi cần đo lại.
+  thử 120–250 ms có đề-pa. Quãng dịch chuyển và quãng trôi cần đo lại.
 - Cần đo nhịp lấy mẫu VL53L0X và quãng dừng lùi với hướng lắp thật.
 
 ## Ngưỡng chung và chặn lùi

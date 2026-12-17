@@ -47,7 +47,7 @@ Log quản trị có `mpu_id` và `az` (gia tốc trục Z, mg) để kiểm tra
 HC-SR04 dùng ba giắc PCB V4 có chia áp ECHO. Chân Motion lần lượt là U19 trước
 TRIG GPIO1/ECHO GPIO15, U20 trái GPIO2/GPIO16 và U21 phải GPIO21/GPIO4.
 Một task ưu tiên thấp trên core 0 phát TRIG lần lượt, cách nhau ít nhất khoảng
-65 ms. MCPWM capture đo hai cạnh ECHO, task chờ tối đa khoảng 30 ms mỗi lượt.
+33 ms. MCPWM capture đo hai cạnh ECHO, task chờ tối đa khoảng 30 ms mỗi lượt.
 Khung Web STATUS có `sensors.ultrasonic.front/left/right`, mỗi kênh gồm
 `status` và `mm` khi mẫu hợp lệ. Khoảng cách ước tính theo vận tốc âm ở 20 °C.
 Mỗi mục hiển thị riêng lỗi ECHO hoặc mẫu quá hạn. Theo lựa chọn người dùng,
@@ -62,7 +62,7 @@ khoảng trống và không tạo số đo giả trên Web.
 Bật **Bật né tránh** trong Manual, rồi giữ **Tiến** hoặc phím **W**. Motion
 chọn hướng né trong lúc giữ. Nhả Tiến hoặc W để dừng.
 Khi tiến, lịch U19 → U20 → U19 → U21 đưa chu kỳ đo phía trước về khoảng
-130 ms. Khi tìm lối hoặc đứng chờ lối, trở về lịch đều ba kênh. Mẫu trước hợp lệ ở ngưỡng
+66 ms. Khi tìm lối hoặc đứng chờ lối, trở về lịch đều ba kênh. Mẫu trước hợp lệ ở ngưỡng
 đã chọn trở xuống kích hoạt dừng và tìm lối. Motion đợi ACK PWM 0, gyro báo
 yên và mẫu mới trước mỗi bước. Nếu phía trước có mẫu mới đạt ngưỡng cộng
 50 mm hoặc không có mẫu trước dùng được, xe tiếp tục tiến sau lượt đo có
@@ -80,7 +80,7 @@ rằng phía sau trống. Lùi có bảo vệ dùng ga và đề-pa như lái ta
 Manual giữ ga và đề-pa bình thường cho cả bốn hướng.
 
 Trong xoay tại chỗ do người lái yêu cầu có bảo vệ, lịch siêu âm luân phiên trái/phải với khoảng
-65 ms mỗi lượt; siêu âm trước không được cập nhật trong suốt lượt xoay. Khi
+33 ms mỗi lượt; siêu âm trước không được cập nhật trong suốt lượt xoay. Khi
 thoát xoay, lịch trở lại bình thường. Xoay tay chỉ kiểm bên cùng hướng; lệnh
 kết hợp kiểm vùng ứng với hướng yêu cầu và ưu tiên hơn tự né. Khi bị chặn,
 đứng đo lại và tiếp tục lệnh đang giữ nếu không còn mẫu hợp lệ chặn hướng.
@@ -95,7 +95,7 @@ Motion xét tự lùi một bước khi VL không có mẫu dùng
 <= biên này cắt dừng. Sau đó xe dừng và
 đo lại. Xoay dùng duty thanh ga, envelope đề-pa Manual, mốc cắt thử 200 ms.
 Không cắt vì bất kỳ số đo/trạng thái U19 nào trong lúc xoay; xét tiến sau
-settle và khảo sát. Tự lùi giữ envelope và mốc cắt 150 ms tính từ lúc vào pha.
+settle và khảo sát. Tự lùi giữ envelope, thời hạn 120–250 ms tùy theo khoảng cách khi vào pha.
 Không gia hạn vì thức driver hoặc đợi ACK. Ngân sách 3 giây chỉ giới hạn
 mỗi đợt tìm lối. Khi hết ngân sách hoặc bị chặn, Motion đứng đo tiếp nếu lệnh
 giữ còn hợp lệ, giữ lịch sử thử hướng để tránh xoay/lùi lặp. Hướng chưa thử
