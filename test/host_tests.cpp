@@ -1274,7 +1274,8 @@ void front_clear_evidence() {
                 return action;
             };
             const auto run=[&](uint64_t duration,uint32_t front,uint32_t opportunity) {
-                for (const auto end=at+duration;at<end;) step({front,at},opportunity);
+                const auto end=at+duration;
+                while (at<end) step({front,at},opportunity);
             };
             run(5000000,400,900);
             CHECK(moves==1 && previous==Action::Neutral && avoid.phase()==Phase::SearchTimeout);
