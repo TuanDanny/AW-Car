@@ -104,8 +104,8 @@ Các quy tắc dưới đây mô tả bản thử trên nhánh cảm biến.
 
 ## Giới hạn cần đo trên xe
 
-- Ba đầu siêu âm phát luân phiên để tránh nhận nhầm tiếng vọng. Khi tiến, U19
-  có lượt khoảng 130 ms. Mô phỏng quét 132 mốc cho thấy mất tối đa 134 ms để
+- Ba đầu siêu âm phát luân phiên để hạn chế nhận nhầm tiếng vọng. Khi tiến, U19
+  có lượt tối thiểu khoảng 66 ms. Mô phỏng quét 68 mốc cho thấy mất tối đa 70 ms để
   cắt duty khi có mẫu hợp lệ ở 50 cm. Đây là thời gian mô phỏng trước lúc cắt
   lệnh, chưa gồm quãng trôi của bánh và độ trễ ngoài mô hình; không ECHO không
   còn được dùng làm điều kiện dừng theo chính sách hiện tại.
@@ -188,7 +188,7 @@ trace từng pha nằm trong `build/front-avoidance/summary.json` sau khi chạy
   Nhịp hiển thị 500 ms trên Web không tham gia đường quyết định này.
 - Ở bản trước, VL53L0X nghỉ **200 ms** sau mỗi phép đo. Với thời gian đo điển hình
   **33 ms** theo ST, ước tính khoảng **233 ms** mỗi mẫu nếu điều kiện đo
-  tương ứng. Bản thử hiện giảm thời gian nghỉ còn **100 ms**. Giới hạn tuổi
+  tương ứng. Bản thử tại thời điểm đó giảm thời gian nghỉ còn **100 ms**. Giới hạn tuổi
   mẫu 800 ms chỉ dành cho chẩn đoán laser.
 - Quét Python **10.000 pha lấy mẫu mỗi kịch bản**. Giả sử tốc độ quay đều
   **180°/s** và một đầu dò chỉ thấy lối trong cửa sổ góc **15°**, lối xuất
