@@ -10,8 +10,8 @@
 | Nguồn mẫu, kết nối FPGA và thứ tự ưu tiên lệnh | [runtime.cpp](../runtime.cpp) |
 
 Quay phải tại chỗ chỉ kiểm bên phải; quay trái chỉ xét trái. Tiến rẽ phải và quay quanh bánh phải kiểm
-trước và phải. Lùi với đầu xe quay phải kiểm sau và trái. Hai cảm biến xiên
-45° cung cấp khoảng cách theo hướng nhìn của chúng. Thân xe có thể quét qua
+trước và phải. Lùi với đầu xe quay phải kiểm sau và trái. Hướng trục siêu âm đã chốt là U19 0°, U20 +45° và U21 −45°
+so với hướng tiến, chiều trái dương. Các cảm biến cung cấp khoảng cách theo hướng nhìn của chúng. Thân xe có thể quét qua
 vùng ngoài hai hướng nhìn này khi quay tại chỗ.
 
 Khi giữ Tiến với Né tránh, vật trước ở ngưỡng hoặc gần hơn kích hoạt một lượt
