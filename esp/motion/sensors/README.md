@@ -1,5 +1,11 @@
 # Cảm biến AW-Car V4
 
+Mã đọc cảm biến Motion nằm ngay trong thư mục này: `ultrasonic.cpp` đọc ba
+HC-SR04, `laser_diag.cpp` đọc VL53L0X và `sensor_telemetry.cpp` đọc MPU, đầu
+vào dò mép và tổng hợp dữ liệu. `ultrasonic_schedule.hpp` quy định lịch đo;
+logic quyết định né nằm trong [reflex](../main/reflex/README.md). Encoder được
+đọc ở FPGA, không có driver encoder ESP trong thư mục này.
+
 **Nhánh thử nghiệm:** các HC-SR04 phát luân phiên theo slot tối thiểu 33 ms,
 cửa sổ ECHO 30 ms. Cùng một module được phát lại sau ít nhất 66 ms. Cần đo
 chồng sóng và thời gian thực tế trên cụm cảm biến trước khi điều khiển xe.
@@ -37,7 +43,7 @@ lần lượt là R5/R6, R7/R8 và R9/R10. Với ECHO cao 5,1 V, điện áp sau
 khoảng 3,06 V. Code phát xung TRIG 12 µs và chờ ECHO khoảng 30 ms tối đa mỗi
 lượt. Xung ECHO ở mốc 50 cm dài khoảng 2,9 ms.
 [Datasheet ElecFreaks](https://cdn.sparkfun.com/datasheets/Sensors/Proximity/HCSR04.pdf)
-· [Driver Motion](../main/ultrasonic.cpp)
+· [Driver Motion](ultrasonic.cpp)
 
 **VL53L0X.** Laser ToF **940 nm**, góc nhìn **25°**, địa chỉ I²C 7 bit **0x29**.
 IC có tầm danh định tới **2 m** với điều kiện đo phù hợp. Xe từng hiển thị
@@ -46,7 +52,7 @@ ngoại vi, 3 SCL, 4 SDA**. Firmware dùng I²C0 **100 kHz**, đo từng lần r
 thêm **10 ms** sau mỗi mẫu. Cần xác nhận hướng lắp nhìn về sau và tính nhịp
 đọc khi thử chức năng chặn lùi.
 [Datasheet ST](https://www.st.com/resource/en/datasheet/vl53l0x.pdf)
-· [Driver Motion](../main/laser_diag.cpp)
+· [Driver Motion](laser_diag.cpp)
 
 **MPU 6 trục.** Ba trục gia tốc và ba trục con quay. Firmware đặt thang
 **±2 g** và **±250°/s**, đọc khoảng **100 ms/lần** qua I²C1 **100 kHz**.
@@ -54,7 +60,7 @@ Board trả lời ở địa chỉ **0x68** và có mã nhận dạng **0x74**, 
 MPU6515 theo bảng mã của driver Linux. Dữ liệu hiện dùng cho dashboard
 và chẩn đoán.
 [Bảng mã nhận dạng MPU của Linux](https://kernel.googlesource.com/pub/scm/linux/kernel/git/torvalds/linux/+/1334d2a3b3235d062e5e1f51aebe7a64ed57cf72/drivers/iio/imu/inv_mpu6050/inv_mpu_iio.h)
-· [Driver Motion](../main/sensor_telemetry.cpp)
+· [Driver Motion](sensor_telemetry.cpp)
 
 **Encoder.** Giắc U10/U17 trên PCB có thứ tự **1 GND, 2 5V_AUX, 3 OUT**.
 Tang dùng clock **27 MHz** để đếm cạnh lên và theo dõi chu kỳ giữa các cạnh.

@@ -1,7 +1,7 @@
 # Firmware Motion
 
-[README cảm biến V4](../sensors/README.md) ghi nhiệm vụ, thông số và cách đấu
-của siêu âm, VL53L0X, MPU và encoder trên xe.
+[Thư mục cảm biến V4](../sensors/README.md) chứa mã đọc cảm biến Motion và ghi
+nhiệm vụ, thông số và cách đấu của siêu âm, VL53L0X, MPU và encoder trên xe.
 [Thư mục phản xạ](reflex/README.md) giải thích cách xem quy tắc hướng, thời hạn
 và các pha né, cùng cách đọc dữ liệu khi đo.
 

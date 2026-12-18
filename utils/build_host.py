@@ -35,9 +35,9 @@ def build(run: bool = True) -> dict:
     # exactly which native implementation a running browser/soak is exercising.
     digest = hashlib.sha256()
     digest.update(str((base,cxx.stat().st_mtime_ns)).encode())
-    motion = ROOT / "esp/motion/main"
+    sensors = ROOT / "esp/motion/sensors"
     for source in [*SOURCES, ROOT / "test/sim_api.cpp", *sorted(MOTION_REFLEX.glob("*.hpp")),
-                   motion / "ultrasonic_schedule.hpp", motion / "laser_diag.hpp",
+                   sensors / "ultrasonic_schedule.hpp", sensors / "laser_diag.hpp",
                    *sorted((ROOT / "esp/shared/include/simple").glob("*.hpp"))]:
         digest.update(source.read_bytes())
     suffix = digest.hexdigest()[:12]
