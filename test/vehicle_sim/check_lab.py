@@ -7,6 +7,7 @@ import math
 from pathlib import Path
 import time
 from urllib.request import Request, urlopen
+from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -16,7 +17,49 @@ BLOCKED = [[1.35,.9,.1,1.2]]
 TIGHT = [[1.25,.9,.1,1.2]]
 FAULTS = dict(front=False,left=False,right=False,rear=False,spi=False,hold=False,gyro=False)
 
+TRACE = """(() => {
+    const events = [];
+    let dropped = 0;
+    function record(event, fields={}) {
+        if (events.length >= 20000) { events.shift(); ++dropped; }
+        events.push({event, browser_ms: performance.now(), ...fields});
+    }
+    window.__leaseLabTrace = () => ({events: events.slice(), dropped,
+        diagnostics: window.awcarHoldDiagnostics?.() ?? null});
+    window.__leaseLabClear = () => { events.length = 0; dropped = 0; };
+    for (const name of ['pointerdown','pointerup','pointercancel','lostpointercapture']) {
+        window.addEventListener(name, e => record(name, {
+            pointer: e.pointerId, action: e.target.closest?.('[data-action]')?.dataset.action ?? null
+        }), true);
+    }
+    for (const name of ['keydown','keyup']) {
+        window.addEventListener(name, e => {
+            if (['KeyW','KeyA','KeyS','KeyD','Space'].includes(e.code))
+                record(name, {code: e.code, repeat: e.repeat});
+        }, true);
+    }
+    for (const name of ['blur','pagehide','pageshow'])
+        window.addEventListener(name, () => record(name));
+    document.addEventListener('visibilitychange', () => record('visibilitychange',{hidden:document.hidden}));
+    const original = WebSocket.prototype.send;
+    WebSocket.prototype.send = function(payload) {
+        const result = original.call(this,payload);
+        try {
+            const x = JSON.parse(payload);
+            if (['drive','neutral','stop','status','mode','clearance'].includes(x.t))
+                record('ws_send_returned',{kind:x.t, seq:x.hold_seq ?? null,
+                    generation:x.generation ?? null, client_ms:x.hold_ms ?? null,
+                    action:x.action ?? null, buffered:this.bufferedAmount});
+        } catch {}
+        return result;
+    };
+})();"""
+
 def run(url, output):
+    parsed = urlsplit(url)
+    if parsed.scheme != 'http' or parsed.hostname not in ('127.0.0.1','localhost') or parsed.path not in ('','/') or parsed.username or parsed.password or parsed.query or parsed.fragment:
+        raise ValueError('Vehicle lab tests require a loopback simulator URL')
+    url = url.rstrip('/')
     output.mkdir(parents=True,exist_ok=True)
     def get(path):
         with urlopen(url+path,timeout=3) as response:
@@ -28,6 +71,8 @@ def run(url, output):
             assert json.load(response)['ok']
     def state():
         return json.loads(get('/api/state'))
+    if state().get('simulator') is not True:
+        raise RuntimeError('Refusing control tests without explicit simulator marker')
     def rows():
         return list(csv.DictReader(io.StringIO(get('/api/log.csv').decode())))
     def wait(predicate, label, timeout=5):
@@ -45,14 +90,20 @@ def run(url, output):
         return any(r['phase']==name for r in rows())
     passed=[]
     hazards=[]
-    def save(name):
+    def save(name, browser_trace=None):
         (output/(name+'.csv')).write_bytes(get('/api/log.csv'))
+        client = browser_trace if browser_trace is not None else page.evaluate('window.__leaseLabTrace()')
+        board = json.loads(get('/api/trace'))
+        assert not client['dropped'] and not board['dropped'], 'Trace overflow: evidence incomplete'
+        (output/(name+'.trace.json')).write_text(json.dumps({'browser':client,'simulator':board},
+            indent=2),encoding='utf-8')
         passed.append(name)
         print('PASS',name,flush=True)
 
     with sync_playwright() as p:
         browser=p.chromium.launch(headless=True)
         page=browser.new_page(viewport={'width':1200,'height':900})
+        page.add_init_script(TRACE)
         try:
             page.goto(url+'/dashboard')
             page.locator('#open-cockpit').wait_for()
@@ -72,6 +123,7 @@ def run(url, output):
                 page.locator('#cockpit-speed').evaluate("(el, value) => {el.value=String(value);el.dispatchEvent(new Event('input',{bubbles:true}));el.blur()}",throttle)
                 page.locator('#settings-close').click()
                 page.locator('#forward').focus()
+                page.evaluate('window.__leaseLabClear()')
             def press(keys):
                 for key in keys: page.keyboard.down(key)
             def release(keys):
@@ -462,9 +514,11 @@ def run(url, output):
             reset()
             press('w')
             wait(lambda:state()['pwm'][0]>0,'disconnect case starts')
+            before_close=page.evaluate('window.__leaseLabTrace()')
+            before_close['capture_boundary']='before deliberate page.close(); server trace records disconnect'
             page.close()
             wait(stopped,'WS disconnect stops')
-            save('websocket_disconnect')
+            save('websocket_disconnect', before_close)
         finally:
             browser.close()
             settings(faults=FAULTS,reset=True)

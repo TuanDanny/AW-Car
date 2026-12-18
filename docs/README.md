@@ -13,6 +13,7 @@
 - [Đối chiếu đường PWM và thử đề-pa tự lùi](reverse-startup-review.md)
 - [Đối chiếu tự xoay, survey và giới hạn MPU](spin-startup-review.md)
 - [Điều tra heartbeat, mailbox và lease Manual (review)](hold-lease-review.md)
+- [Thiết kế thử nghiệm xử lý lệnh Manual đến muộn](manual-old-command-design.md)
 - [Manual giữ liên tục và tự né (review)](continuous-manual-review.md)
 - [Schematic tham chiếu](../schematic/README.md), [nguồn tham khảo](upstream.md)
 

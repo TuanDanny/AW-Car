@@ -54,3 +54,7 @@ không đánh dấu đạt từ cấu hình bootloader hoặc mô phỏng.
 
 [Phòng thử xe ảo 2D](vehicle_sim/README.md) cho phép điều khiển dashboard,
 đặt vật cản, giả lập lỗi và tải log trên localhost.
+
+[Lease lab](lease_lab/README.md) bổ sung trace đối chiếu input, WebSocket,
+mailbox giả lập, quyết định native, PWM và ACK; dùng riêng để điều tra
+lease/timeout, không nạp firmware hoặc điều khiển board.

@@ -130,6 +130,8 @@ collision_seen. Mốc host monotonic; có thể gộp nhiều sự kiện cùng 
 `*_at_us` bắt đầu, `*_sampled_us` công bố, `*_control_valid` cho điều khiển;
 `rear_status_code` là mã dashboard. Test thời hạn chính xác đến microsecond
 kiểm logic telemetry; browser/host có jitter, không chứng minh nhịp ESP32.
+Endpoint `/api/trace` và file `*.trace.json` bổ sung timeline input/WS,
+seq/generation, enqueue/consume, PWM/ACK; xem [Lease lab](../lease_lab/README.md).
 Trong lượt thử 12/12/2026 trên localhost, giữ 6 s đạt, gap lớn nhất 126 ms.
 Chặn heartbeat tái hiện lease_expired sau 252 ms, SPI errors không tăng.
 Mất ACK cho ack_lost với tuổi ACK 61 ms ở tick host; không đo được thời gian

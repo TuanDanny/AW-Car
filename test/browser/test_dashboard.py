@@ -15,12 +15,14 @@ import sys
 import time
 import unittest
 from urllib.request import urlopen
+from urllib.parse import urlsplit
 
 
 ROOT = Path(__file__).resolve().parents[2]
 OPTIONS = {
     "url": os.environ.get("AW_CAR_BROWSER_URL"),
     "output": Path(__file__).resolve().parent / "output",
+    "lease_trace": False,
 }
 
 
@@ -55,6 +57,38 @@ TRACE = """(() => {
   };
 })();"""
 
+# Optional test-only trace survives navigation via Playwright console events.
+# Do not serialize input text, credentials, raw frames or complete STATUS.
+LEASE_TRACE = """(() => {
+  function trace(event, extra={}) {
+    console.debug('__lease_lab__'+JSON.stringify({event, browser_ms:performance.now(),
+      document_clock:performance.timeOrigin,...extra}));
+  }
+  for (const event of ['pointerdown','pointerup','pointercancel','lostpointercapture']) {
+    window.addEventListener(event,e=>trace(event,{pointer:e.pointerId,
+      action:e.target.closest?.('[data-action]')?.dataset.action??null}),true);
+  }
+  for (const event of ['keydown','keyup'])
+    window.addEventListener(event,e=>{
+      if (['KeyW','KeyA','KeyS','KeyD','Space'].includes(e.code))
+        trace(event,{code:e.code,repeat:e.repeat});
+    },true);
+  for (const event of ['blur','pagehide','pageshow'])
+    window.addEventListener(event,()=>trace(event));
+  document.addEventListener('visibilitychange',()=>trace('visibilitychange',{hidden:document.hidden}));
+  const original=WebSocket.prototype.send;
+  WebSocket.prototype.send=function(payload) {
+    const result=original.call(this,payload);
+    try {
+      const x=JSON.parse(payload);
+      if (['drive','neutral','stop','status','mode','clearance'].includes(x.t))
+        trace('send_returned',{kind:x.t,seq:x.hold_seq??null,generation:x.generation??null,
+          client_ms:x.hold_ms??null,action:x.action??null,buffered:this.bufferedAmount});
+    } catch {}
+    return result;
+  };
+})();"""
+
 
 class Probe:
     def __init__(self, page):
@@ -64,12 +98,31 @@ class Probe:
         self.statuses = []
         self.socket_count = 0
         self.errors = []
+        self.lease_trace = []
+        self.trace_dropped = 0
         page.on("websocket", self._socket)
         page.on("pageerror", lambda error: self.errors.append(str(error)))
+        if OPTIONS["lease_trace"]:
+            page.on("console", self._console)
+
+    def _trace(self, event, **fields):
+        if not OPTIONS["lease_trace"]:
+            return
+        if len(self.lease_trace) >= 20000:
+            self.trace_dropped += 1
+            return
+        self.lease_trace.append(dict(event=event,host_us=time.monotonic_ns()//1000,**fields))
+
+    def _console(self, message):
+        if message.text.startswith('__lease_lab__'):
+            data=json.loads(message.text[len('__lease_lab__'):])
+            self._trace("browser", detail=data)
 
     def _socket(self, socket):
         self.socket_count += 1
         socket_id = self.socket_count
+        self._trace("socket_open", socket=socket_id)
+        socket.on("close", lambda: self._trace("socket_close", socket=socket_id))
         socket.on("framesent", lambda payload: self._sent(payload, socket_id))
         socket.on("framereceived", self._received)
 
@@ -84,6 +137,10 @@ class Probe:
                      "password_present": bool(value.get("password"))}
         self.sent.append((time.monotonic(), value))
         self.sent_sockets.append(socket_id)
+        if value.get("t") in ('drive','neutral','stop','status','mode','clearance'):
+            self._trace("frame_sent", socket=socket_id, kind=value["t"],
+                        seq=value.get("hold_seq"), generation=value.get("generation"),
+                        client_ms=value.get("hold_ms"), action=value.get("action"))
 
     def _received(self, payload):
         try:
@@ -92,6 +149,12 @@ class Probe:
             return
         if value.get("t") == "status":
             self.statuses.append(value)
+            self._trace("status_observed", generation=value.get("generation"),
+                        phase=value.get("front_avoidance"), reason=value.get("reason"),
+                        pwm=[value.get("left"),value.get("right")],
+                        ack_seq=value.get("fpga",{}).get("applied_seq"),
+                        ack=[value.get("fpga",{}).get("ack_left"),value.get("fpga",{}).get("ack_right")],
+                        hold=value.get("hold_diag"))
 
     @property
     def latest(self):
@@ -106,6 +169,12 @@ class DashboardTests(unittest.TestCase):
     def setUpClass(cls):
         if not OPTIONS["url"]:
             raise unittest.SkipTest("Browser opt-in: run test/browser/test_dashboard.py against the native simulator")
+        if OPTIONS["lease_trace"]:
+            parsed = urlsplit(OPTIONS["url"])
+            if (parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "localhost")
+                    or parsed.path not in ("", "/") or parsed.username or parsed.password
+                    or parsed.query or parsed.fragment):
+                raise RuntimeError("Lease trace requires a loopback simulator URL")
         from playwright.sync_api import sync_playwright
 
         deadline = time.monotonic() + 10
@@ -137,6 +206,9 @@ class DashboardTests(unittest.TestCase):
     def setUp(self):
         self.context = self.browser.new_context(viewport={"width": 1440, "height": 1000})
         self.context.add_init_script(TRACE)
+        self.trace_probes = []
+        if OPTIONS["lease_trace"]:
+            self.context.add_init_script(LEASE_TRACE)
         self.mute_status = False
         self.relays = []
         # These cases need the browser's native bufferedAmount; the Playwright
@@ -160,6 +232,17 @@ class DashboardTests(unittest.TestCase):
         self.page.locator("h1").click()
 
     def tearDown(self):
+        if OPTIONS["lease_trace"]:
+            # Close before exporting to include disconnect events. This is a
+            # browser-side observation, not a timestamp of Motion receipt.
+            self.context.close()
+            output=Path(OPTIONS["output"])
+            output.mkdir(parents=True,exist_ok=True)
+            (output/(self._testMethodName+".trace.json")).write_text(json.dumps(
+                {"pages":[{"events":p.lease_trace,"dropped":p.trace_dropped}
+                          for p in self.trace_probes]},indent=2),encoding="utf-8")
+            self.assertFalse(any(p.trace_dropped for p in self.trace_probes),"Browser trace overflow")
+            return
         self.context.close()
 
     def sim_event(self, payload, accepted=True):
@@ -193,6 +276,7 @@ class DashboardTests(unittest.TestCase):
         page = self.context.new_page()
         page.set_default_timeout(5000)
         probe = Probe(page)
+        self.trace_probes.append(probe)
         page.goto(OPTIONS["url"], wait_until="networkidle")
         page.wait_for_selector('#telemetry[data-fresh="true"]')
         return page, probe
@@ -1642,8 +1726,9 @@ def main():
     parser.add_argument("--output", type=Path, default=OPTIONS["output"])
     parser.add_argument("--only", help="Run tests whose names contain this text")
     parser.add_argument("--layout-only", action="store_true", help="Offline static layout only; no control behavior claims")
+    parser.add_argument("--lease-trace", action="store_true", help="Export bounded input/WS/STATUS timeline, without credentials")
     args = parser.parse_args()
-    OPTIONS.update(url=args.url or f"http://127.0.0.1:{args.port}", output=args.output)
+    OPTIONS.update(url=args.url or f"http://127.0.0.1:{args.port}", output=args.output, lease_trace=args.lease_trace)
     if args.layout_only:
         capture_static_layout()
         return 0

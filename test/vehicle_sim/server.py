@@ -77,6 +77,10 @@ class Lab(simulator.Native):
         self.last_gyro = self.prev_quiet = 0
         self.last_quiet = 0
         self.log = deque(maxlen=12000)
+        # Test-only causal trace. No raw WS payloads or credentials.
+        self.lease_trace = deque(maxlen=20000)
+        self.trace_dropped = 0
+        self.trace_pending = []
         self.collision = False
         self.collision_seen = False
         # Test-only publication at a known point inside a powered auto turn.
@@ -85,6 +89,9 @@ class Lab(simulator.Native):
 
     def event(self, kind, a=0, b=0, duration=0, generation=0):
         if kind in (2, 3, 4, 8) and hasattr(self, "intent"):
+            self.trace("control_event", kind=kind, value=a,
+                       discarded=[p["seq"] for p in self.trace_pending])
+            self.trace_pending.clear()
             self.intent = None
             self.last_input = -1
             self.reflex.dll.avoid_cancel(self.fixture)
@@ -101,6 +108,9 @@ class Lab(simulator.Native):
         self.turn_injection = None
         self.turn_injected_us = 0
         self.log.clear()
+        self.lease_trace.clear()
+        self.trace_dropped = 0
+        self.trace_pending.clear()
         self.intent = None
         self.last_input = 0
         self.distance = (ct.c_uint32 * 4)()
@@ -147,7 +157,20 @@ class Lab(simulator.Native):
                 return True
         return False
 
+    def trace(self, event, **fields):
+        if len(self.lease_trace) == self.lease_trace.maxlen:
+            self.trace_dropped += 1
+        self.lease_trace.append(dict(event=event, host_us=time.monotonic_ns()//1000,
+                                     sim_us=max(1000,self.now()*1000), **fields))
+
     def command(self, obj):
+        kind = obj.get('t')
+        # This is handler entry, not RF/TCP arrival. status/listen/wifi payloads
+        # are deliberately not retained.
+        self.trace("handler", kind=kind if kind in ('drive','neutral','stop','mode',
+                   'status','clearance','listen','wifi','latency','probe_status') else 'other',
+                   seq=obj.get('hold_seq') if type(obj.get('hold_seq')) is int else None,
+                   generation=obj.get('generation') if type(obj.get('generation')) is int else None)
         if obj.get('t') == 'drive':
             self.commands += 1
             state = self.state()
@@ -160,6 +183,7 @@ class Lab(simulator.Native):
                      obj.get('generation', state['generation']) == state['generation'])
             if not valid:
                 self.rejected += 1
+                self.trace("rejected", seq=obj.get('hold_seq') if type(obj.get('hold_seq')) is int else None)
                 return {'t':'result','ok':False,'reason':'rejected'}
             self.command_serial += 1
             # Inject loss between WS parsing and the control mailbox, not
@@ -167,6 +191,7 @@ class Lab(simulator.Native):
             if self.faults['hold']:
                 self.dropped_holds += 1
                 self.command_event = 'hold_dropped'
+                self.trace("drop", seq=obj.get('hold_seq') if type(obj.get('hold_seq')) is int else None)
                 return {'t':'result','ok':True,'reason':'simulated_hold_drop'}
             self.command_event = 'drive'
             self.received_us = max(1000, self.now()*1000)
@@ -175,13 +200,24 @@ class Lab(simulator.Native):
             self.last_drive_us = self.received_us
             if self.last_input <= 0 or self.avoid != obj.get('avoid', False):
                 self.reflex.dll.avoid_clear_hold_batch(self.fixture)
+                if self.trace_pending:
+                    self.trace("discard_pending", seqs=[p["seq"] for p in self.trace_pending])
+                    self.trace_pending.clear()
             if speed > 0:
                 self.reflex.dll.avoid_queue_hold(self.fixture,self.received_us)
             else:
                 self.reflex.dll.avoid_clear_hold_batch(self.fixture)
+                if self.trace_pending:
+                    self.trace("discard_pending", seqs=[p["seq"] for p in self.trace_pending])
+                    self.trace_pending.clear()
             self.intent = action
             self.avoid = obj.get('avoid', False)
             self.last_input = speed
+            record = dict(seq=obj.get('hold_seq') if type(obj.get('hold_seq')) is int else None,
+                          generation=state['generation'], received_us=self.received_us,
+                          action=action, speed=speed, avoid=self.avoid)
+            self.trace_pending.append(record)
+            self.trace("enqueue", **record)
             return {'t':'result','ok':True,'reason':'received'}
         if obj.get('t') == 'clearance':
             self.commands += 1
@@ -195,6 +231,8 @@ class Lab(simulator.Native):
                 self.last_input = -1
                 self.last_drive_us = 0
                 self.reflex.dll.avoid_clear_hold_batch(self.fixture)
+                self.trace("discard_pending", seqs=[p["seq"] for p in self.trace_pending])
+                self.trace_pending.clear()
             # C++ fixture consumes the changed setting and performs one STOP.
             return {'t':'result','ok':True,'reason':'clearance_received'}
         if obj.get('t') == 'neutral':
@@ -204,6 +242,8 @@ class Lab(simulator.Native):
             self.last_input = -1
             self.last_drive_us = 0
             self.reflex.dll.avoid_cancel(self.fixture)
+            self.trace("neutral", discarded=[p["seq"] for p in self.trace_pending])
+            self.trace_pending.clear()
         return super().command(obj)
 
     def state(self):
@@ -285,6 +325,8 @@ class Lab(simulator.Native):
                 self.last_gyro = us
                 self.next_gyro = now+.1
             inp, self.last_input = self.last_input, -1
+            consumed, self.trace_pending = self.trace_pending, []
+            before = tuple(self.output)
             action = simulator.ACTION.get(self.intent, 1)
             injected = False
             if (self.turn_injection and PHASES[self.output[0]] in ('search_step','search_probe')
@@ -300,6 +342,15 @@ class Lab(simulator.Native):
             self.reflex.dll.avoid_step_quality(self.fixture, us, inp, spi_ok, self.distance,
                 self.stamps, self.last_gyro, self.prev_quiet, action, self.avoid, self.clearance_cm * 10,
                 self.output, self.quality, self.received_us)
+            after = tuple(self.output)
+            # Record every consumed input and electronic state/ACK edge.
+            # The native fixture applies its input and ticks in one call.
+            if consumed or inp != -1 or before != after:
+                self.trace("consume_decide", tick_us=us, input=inp, batch=consumed,
+                           phase=PHASES[after[0]], action=ACTIONS[after[1]],
+                           pwm=list(after[2:4]), driver=bool(after[4]),
+                           ack=list(after[5:7]), ack_seq=self.spi_seq if spi_ok else None,
+                           tx_seq=self.sent_seq, ack_valid=bool(spi_ok and self.ack_us==us))
             # Synthetic first-order motor response. Values require measurement on the real car.
             # Assumption: transmitted commands arrive even if the ACK response
             # is lost. The actual Control driver-enable still gates the motor.
@@ -366,7 +417,7 @@ async def snapshot(request):
     sensors = lab.sensors or {}
     us = sensors.get('ultrasonic', {})
     ranges = [us.get(name,{}).get('mm') for name in NAMES[:3]] + [sensors.get('tof_mm')]
-    return web.json_response({'pose':lab.pose, 'obstacles':lab.obstacles, 'faults':lab.faults,
+    return web.json_response({'simulator':True, 'pose':lab.pose, 'obstacles':lab.obstacles, 'faults':lab.faults,
         'sensors':ranges, 'sensor_status':sensors, 'phase':PHASES[lab.output[0]], 'action':state['action'],
         'pwm':[state['left'],state['right']], 'ack':list(lab.output[5:7]), 'collision':lab.collision,
         'collision_seen':lab.collision_seen,
@@ -410,6 +461,12 @@ async def download(request):
     writer.writeheader(); writer.writerows(rows)
     return web.Response(text=out.getvalue(), content_type='text/csv', headers={'Content-Disposition':'attachment; filename="vehicle-log.csv"'})
 
+async def trace_download(request):
+    lab = request.app['native']
+    return web.json_response({'clock':'host monotonic us; sim_us rounded to ms',
+                              'native_source_sha256':lab.source_hash,
+                              'dropped':lab.trace_dropped,'events':list(lab.lease_trace)})
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', type=int, default=8788)
@@ -419,7 +476,8 @@ def main():
     app['html'] = ROOT / 'esp/motion/web/index.html'
     app.cleanup_ctx.append(context)
     app.add_routes([web.get('/', view), web.get('/dashboard', simulator.index), web.get('/ws', simulator.websocket),
-                    web.get('/api/state', snapshot), web.post('/api/settings', settings), web.get('/api/log.csv', download)])
+                    web.get('/api/state', snapshot), web.post('/api/settings', settings), web.get('/api/log.csv', download),
+                    web.get('/api/trace', trace_download)])
     web.run_app(app, host='127.0.0.1', port=args.port)
 
 if __name__ == '__main__': main()

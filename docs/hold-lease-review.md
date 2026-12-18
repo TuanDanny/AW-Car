@@ -274,3 +274,157 @@ Không chạy lại Gowin vì RTL không đổi. Không push/merge/OTA/flash, kh
 truy cập board/VM hoặc điều khiển xe. Blocker duy nhất để xác định nguyên nhân
 thật vẫn là trace đồng bộ input/browser/receipt của lượt lỗi; đề nghị review
 ứng viên quan sát và duyệt riêng lượt thu chẩn đoán khi VM ngắt vật lý.
+
+## Lease lab ngày 15/12/2026 trên 8bd5894
+
+Mốc source `8bd58949a832ad7f30efe68f3d1350e03c1ff918`. Phiên điều phối
+báo Motion chạy `simplev1-6d905bb97d4f`, một snapshot đếm 19 lần hết lease
+từ boot, sự kiện gần nhất có receive gap 250321 us; cực đại WS send từng
+khoảng 1,995 s. Đây là thông tin được cung cấp, không phải lượt đọc board
+mới của lab. Không ghép cực đại send với event gần nhất khi chưa có
+timestamp/seq tương ứng, không biết tay còn giữ ở từng event. Không gộp
+số đếm này với các boot lịch sử phía trên.
+
+### Môi trường tái hiện và chứng cứ
+
+Chỉ thêm source test/trace và tài liệu, không đổi firmware hoặc dashboard
+sản phẩm. Xem [Lease lab](../test/lease_lab/README.md) để chạy lại.
+Timeline ghi input/send/full-frame receive/enqueue/consume/decision/PWM/ACK;
+ghép generation/hold_seq, phân biệt clock browser, host monotonic và clock
+mô phỏng. ACK SPI là của frame TX trước, không phải WebSocket result. Không
+ghi mật khẩu, không lưu raw log vào Git. Native dùng `FrontAvoidance`,
+`HoldBatch`, `Control` và codec protocol thật với lịch sự kiện xác định;
+không chạy Runtime FreeRTOS. Relay loopback giữ FIFO, chặn dispatcher duy
+nhất giữa lúc nhận response sa bàn và gửi về browser; mô phỏng HOL của
+HTTPD, không phải thực thi `httpd_ws_send_frame` trên ESP-IDF.
+
+| Đối chứng native | Kết quả |
+| --- | --- |
+| ReceiveGap/ReceiveAge 249999 us | Chưa hết lease |
+| ReceiveGap/ReceiveAge 250000/250001 us | Hết lease, zero |
+| Heartbeat 50 ms gộp batch so với chỉ giữ scalar cuối | HoldBatch giữ continuity; scalar có thể hết lease giả |
+| Frame đọc đủ trước hạn, enqueue sau lúc quyết định | Baseline latch; mô hình oracle phân biệt được frame đã nhận trước hạn |
+| Browser gửi trước nhưng Motion đọc đủ sau hạn | Không được coi là renew trước hạn |
+| ACK quá 50 ms, receive vẫn tươi | ACK lost độc lập, không đổi thành lease_expired |
+| Manual thuần tiêu thụ sau 400/499/501 ms | Baseline cấp lại deadline 500 ms từ consume; test-only receive-origin không cấp lại toàn bộ thời gian, ở 501 ms không PWM |
+
+Native runner ban đầu PASS 93 assertions, 214 dòng timeline, lặp lại cho kết
+quả xác định. Bản cuối thêm đối chứng epoch, PASS 129 assertions và 290 dòng
+timeline CSV/JSON, có generation và ACK seq. Oracle deferral là phản chứng có thêm thông tin mà Runtime thật
+chưa có; nó còn cho phép trì hoãn quyết định, **không được đưa vào firmware**
+như một grace period. Receive-origin chỉ cô lập nguồn deadline trong test;
+không truyền clock cũ vào `Control::manual` thật vì cùng tham số `now` còn
+dùng kiểm ACK/wake và trạng thái. Chưa chứng minh parse/enqueue trễ đã xảy ra
+trên board.
+
+Relay final `build/lease_lab/browser_transport/20261215-225936/`:
+
+| Delay cấu hình 350 ms | Chặn thực (host) | Max gap send browser | Max gap receive mô phỏng | Max FIFO | Kết quả |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| drive → result | 357,05 ms | 125,3 ms | 359 ms | 8 | Lease expired, neutral, PWM 0 |
+| status → status | 357,73 ms | 117,1 ms | 403 ms | 8 | Lease expired, neutral, PWM 0 |
+
+FIFO đúng thứ tự, trace không tràn; browser end `lease_expired` chứ không
+phải timer gap trong hai ca này. Không coi các tick ở pha expired là nhiều
+sự kiện vật lý. Cả hai cơ chế response đều có thể làm gián đoạn receipt
+trong mô hình dù browser còn phát đều dưới ngưỡng 250 ms. Không kết luận
+STATUS hay result là thủ phạm của event trên xe. C++ dừng vì receipt thật
+trong miền clock mô hình đã quá hạn là hành vi an toàn, không phải lỗi
+so sánh 250 ms. Mô hình không đo RF/TCP/lwIP, HTTPD thực, task scheduling,
+SPI điện hay motor.
+
+### Phản chứng độc lập: replay Manual thuần sau timeout
+
+`manual_backlog.py` giữ FIFO dưới WebSocket.send trong 650 ms, chờ zero,
+nhả W trước khi xả từng frame cũ. Hai ca dùng dashboard và native sa bàn
+hiện hành, `build/lease_lab/manual_backlog/summary.json` (15/12):
+
+- Tắt Né: phase trước xả `idle`, drive cũ seq4/generation3 đã được queue
+  trước nhả, xả sau nhả làm PWM khác 0; neutral cuối FIFO dừng lại.
+- Bật Né: phase trước xả `lease_expired`, drive cũ không làm PWM trở lại;
+  neutral kết thúc hold đã latch.
+- Đối chứng dương: lượt nhấn thật mới sau neutral chạy được ở cả hai ca,
+  nhả mới về zero. Không coi PWM mô phỏng là chuyển động motor thật.
+
+Đây là lỗi no-replay có thể tái hiện ở Manual thuần trong mô hình, khác
+với nguyên nhân gây mất heartbeat khi bật Né. Đọc source thấy
+`runtime.cpp` nhánh Manual không Né dùng `core_.manual(...,now)` tại consume;
+`Control::manual` đặt `deadline_=now+500`; `tick` timeout clear target
+không đổi generation. Cùng generation hợp lệ đến sau timeout có thể được
+nhận lại. Đổi sang receive-origin chỉ xử lý tuổi **sau khi đọc frame**;
+frame cũ kẹt trước handler được timestamp mới vẫn không phân biệt được.
+Không dùng hold_seq tăng dần, `hold_ms` tự báo hay so clock tuyệt đối để
+khẳng định input còn mới. Cùng lý do, neutral không phải chứng cứ của
+một lượt nhấn mới nếu cả neutral và DRIVE sau đó nằm trong backlog.
+
+### Đề xuất review tối giản, chưa sửa production
+
+1. Giữ nguyên timeout 250/500 ms, ACK 50 ms và watchdog. Bổ sung trace
+   giới hạn RAM ở Motion, record theo owner/generation/seq: full-frame
+   read, validate, enqueue, snapshot/consume, quyết định, GPIO/PWM, ACK;
+   riêng WS ghi type/status-result, start/end, duration/return code của
+   send và ring sequence. Không tăng STATUS polling, không log credential;
+   thu bản ghi cùng event trước khi bị overwrite. Trước test phần cứng
+   phải có phê duyệt riêng và VM motor ngắt vật lý. Không lấy max send từ
+   boot làm bằng chứng nhân quả.
+2. Nếu xác nhận nghẽn response cùng lượt lỗi, ưu tiên giảm đường gửi đồng
+   bộ không thiết yếu: coalesce STATUS mới nhất và tránh tích lũy request
+   STATUS khi response đang pending; review riêng result của heartbeat
+   vì rejection phải vẫn đến được UI. Kiểm trước/sau cả STATUS và result,
+   giữ heartbeat độc lập, STOP, disconnect, generation, ACK, không replay.
+   Không coi `httpd_ws_send_frame_async` mặc nhiên là không blocking; nếu
+   vẫn chặn cùng task thì cần thiết kế đường gửi có giới hạn/đóng phiên lỗi
+   và chứng minh bằng trace. Không tăng queue để che HOL. Chưa chọn patch
+   transport vì chưa có trace thực định danh thủ phạm.
+3. Nếu tái hiện pre-deadline valid receive nhưng enqueue trễ, ưu tiên rút
+   ngắn/đưa validate+publish vào cùng ranh giới nhận có thể quan sát được;
+   tuyệt đối không renew từ frame chưa validate hoặc dời deadline để chờ.
+   Giữ zero khi không có chứng cứ hợp lệ. Test race trước/đúng/sau deadline,
+   invalid frame, STOP, owner/mode/generation, ACK. Oracle chỉ là đối chứng.
+4. Xử lý Manual thuần backlog như ticket riêng: tách deadline nhận hợp lệ
+   khỏi `now` xử lý/ACK, loại lệnh đã quá 500 ms tại consume. Cần thêm hàng
+   rào sau timeout để old DRIVE cùng generation không tự chạy lại. Phương
+   án review: đổi epoch/generation tại timeout và yêu cầu browser hủy hold
+   cũ, chỉ cấp lượt giữ mới sau status xác nhận epoch mới và thao tác mới;
+   từ chối frame thiếu/epoch cũ trong luồng lái được bảo vệ, không âm thầm
+   đổi tương thích client cũ. Kiểm cả backlog có neutral và nhiều lượt bấm,
+   frame đầu chưa từng tới server, fresh press, reconnect/takeover và STOP.
+   Đối chứng native `manual_timeout_old_vs_fresh_input`: baseline PWM trái
+   864 ở seq81/82/83 (cũ, cũ sau neutral, thiếu generation); test-only epoch
+   cho PWM 0 ở cả ba. Seq84 là nhấn mới sau khi quan sát epoch, PWM 864 ở cả
+   hai; seq85 thuộc epoch trước STOP và đến sau STOP, PWM 0 ở cả hai. Dùng
+   Control thật, wrapper test gọi stop(ManualTimeout) để đổi epoch, giữ
+   neutral/STOP vô điều kiện; không sửa source sản phẩm. Đây chưa phải test
+   browser với epoch mới, và oracle input chỉ dùng gán nhãn đối chứng.
+   Epoch sau timeout không giải quyết mọi frame cũ trước timeout; muốn
+   đảm bảo độ tuổi end-to-end cần cơ chế freshness riêng (không tin clock
+   client chưa đồng bộ). Chưa triển khai hoặc tuyên bố proof an toàn.
+
+Kết luận hiện tại: HOL response và biên receive/enqueue có thể tái hiện
+độc lập; Manual thuần có phản chứng no-replay. Chưa xác định nguồn gốc
+event 250321 us trên Motion. Không sửa thuật toán tránh vật, không đổi
+policy fail-open; ca hazard va chạm do cảm biến lỗi vẫn là phản chứng dự kiến.
+
+### Hồi quy và build
+
+| Kiểm tra trên source 8bd5894 + test-only | Kết quả |
+| --- | --- |
+| `python -B test/lease_lab/run_native.py` | 129 assertions, 290 dòng CSV/JSON PASS |
+| `python -B test/lease_lab/run_browser.py` | Hai response stall PASS, 82 cảnh sa bàn PASS + 1 hazard fail-open dự kiến |
+| `python -B test/lease_lab/manual_backlog.py --url http://127.0.0.1:8852 --output build/lease_lab/manual_backlog` | Tái hiện Manual thuần, đối chứng Né và nhấn mới PASS |
+| `python -B test/browser/test_dashboard.py --port 8853 --lease-trace --output build/lease_lab/dashboard_final` | 61/61 PASS, 132,778 s, server riêng; gồm đa chạm, focus, reload/takeover, stall, STOP, no-replay |
+| Host C++ trong unittest | 135771 assertions PASS |
+| Native reflex (artifact `build/lease-investigation-rerun-20261215/summary.json`) | 178 cảnh, 40 ca tìm lối, 197 mốc nhả |
+| `python -B -m unittest discover -s test` trên workspace chính | 62 test: 60 PASS, 1 skip browser đã chạy riêng, 1 error `test_structure` do thư mục người dùng `web-tu-chinh/` có sẵn |
+| Cây review sạch ở `build/lease_lab/review-worktree` (HEAD gốc + đúng 14 file task) | Cấu trúc PASS; 62 unittest: 61 PASS, 1 skip browser đã chạy riêng; cached diff check PASS |
+| `python -B utils/build_esp.py motion` | PASS `simplev1-6d905bb97d4f`, 1202896 bytes, SHA256 `20d1d53283a88a432afdfcf092ec1bc765283a986012973604989b40179d6e0b`, flashed=false |
+| `python -B utils/build_esp.py brain` | PASS `simplev1-ce867c8e8f1c`, flashed=false |
+| `python -B utils/build_fpga.py --rtl-only` | 4/4 PASS; watchdog 500 ms, CRC sai không gia hạn |
+| Gowin synth/PnR | Không chạy lại, không thay RTL |
+
+Không thay hai README hướng cảm biến hoặc thư mục `web-tu-chinh/`;
+không bỏ qua hook cấu trúc của workspace chính. Build không xác minh
+firmware đang chạy trên board. Không push/merge/OTA/flash, không truy cập
+board/COM/JTAG/VM hay điều khiển xe. Các output/trace lưu dưới build/.
+Commit review được tạo trong detached worktree sạch bằng hook chuẩn;
+không đưa commit vào nhánh làm việc khi kiểm tra cấu trúc ở đó còn lỗi.

@@ -84,3 +84,6 @@ không drive lại sau neutral, chỉ lần chạm mới được phép lái. Tr
 không mở được popup (timeout); sau sửa pointerdown cả hai nhánh PASS.
 Ca48 vẫn kiểm giữ dài và cancel không liên quan; đổi ga khi giữ không còn
 được phép tiếp tục lượt cũ theo yêu cầu mới.
+
+Tùy chọn `--lease-trace` xuất timeline browser/WS/STATUS qua reload/takeover
+trong thư mục output, không lưu mật khẩu. Xem [Lease lab](../lease_lab/README.md).
