@@ -1,5 +1,5 @@
 #include "../esp/motion/main/reflex/front_avoidance.hpp"
-#include "../esp/motion/main/ultrasonic_schedule.hpp"
+#include "../esp/motion/sensors/ultrasonic_schedule.hpp"
 #include "simple/control.hpp"
 #include "simple/pid.hpp"
 #include "simple/network_policy.hpp"
