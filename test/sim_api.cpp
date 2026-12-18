@@ -1,7 +1,7 @@
 #include "simple/control.hpp"
 #include "../esp/motion/main/reflex/front_avoidance.hpp"
-#include "../esp/motion/main/ultrasonic_schedule.hpp"
-#include "../esp/motion/main/laser_diag.hpp"
+#include "../esp/motion/sensors/ultrasonic_schedule.hpp"
+#include "../esp/motion/sensors/laser_diag.hpp"
 #include <cstdio>
 
 #ifdef _WIN32
