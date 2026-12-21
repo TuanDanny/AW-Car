@@ -15,9 +15,9 @@ HttpClient::HttpClient(NetworkInterface* network, int connect_id) : network_(net
 }
 
 HttpClient::~HttpClient() {
-    if (connected_) {
-        Close();
-    }
+    Close();
+    // The transport can still be finishing a remote disconnect callback.
+    tcp_.reset();
     vEventGroupDelete(event_group_handle_);
 }
 
@@ -159,8 +159,6 @@ std::string HttpClient::BuildHttpRequest() {
 
     // 结束头部
     request << "\r\n";
-    ESP_LOGD(TAG, "HTTP request headers:\n%s", request.str().c_str());
-
     // 请求体
     if (has_content) {
         request << *content_;
@@ -187,11 +185,8 @@ NetworkResult<> HttpClient::Open(const std::string& method, const std::string& u
         ResetRequestState();
     } else {
         // 如果之前有连接，先关闭
-        if (connected_) {
-            ESP_LOGI(TAG, "Closing previous connection (host or port changed, or connection not reusable)");
-            tcp_->Disconnect();
-            connected_ = false;
-        }
+        Close();
+        tcp_.reset();
 
         // 重置所有状态（不会清空 content_）
         ResetRequestState();
@@ -223,14 +218,14 @@ NetworkResult<> HttpClient::Open(const std::string& method, const std::string& u
         ESP_LOGI(TAG, "Established new connection to %s:%d protocol=%s cost=%u", host_.c_str(), port_, protocol_.c_str(), t_connected - t_connect);
     }
 
-    request_chunked_ = (method_ == "POST" || method_ == "PUT") && !content_.has_value();
+    request_chunked_ = (method_ == "POST" || method_ == "PUT") && !content_.has_value() &&
+                       headers_.find("content-length") == headers_.end();
 
     // 构建并发送 HTTP 请求
     std::string http_request = BuildHttpRequest();
     if (tcp_->Send(http_request) <= 0) {
         ESP_LOGE(TAG, "Send HTTP request failed");
-        tcp_->Disconnect();
-        connected_ = false;
+        Close();
         return Fail(NetworkError::TransmitFailed());
     }
 
@@ -242,17 +237,14 @@ NetworkResult<> HttpClient::Open(const std::string& method, const std::string& u
 }
 
 void HttpClient::Close() {
-    if (!connected_) {
-        return;
+    {
+        std::lock_guard<std::mutex> read_lock(read_mutex_);
+        if (!connected_.exchange(false)) return;
+        eof_ = true;
     }
-
-    connected_ = false;
-    server_keep_alive_ = false;  // 重置 Keep-Alive 标志
     write_cv_.notify_all();
-    tcp_->Disconnect();
-
-    eof_ = true;
     cv_.notify_all();
+    tcp_->Disconnect();
     ESP_LOGI(TAG, "HTTP connection closed");
 }
 
@@ -277,6 +269,7 @@ void HttpClient::OnTcpData(const std::string& data) {
     }
 
     std::lock_guard<std::mutex> lock(mutex_);
+    if (!connected_) return;
     rx_buffer_.append(data);
     ProcessReceivedData();
     cv_.notify_one();
@@ -284,6 +277,7 @@ void HttpClient::OnTcpData(const std::string& data) {
 
 void HttpClient::OnTcpDisconnected() {
     std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard<std::mutex> read_lock(read_mutex_);
     connected_ = false;
     server_keep_alive_ = false;  // 连接断开，重置 Keep-Alive 标志
 
@@ -433,7 +427,10 @@ void HttpClient::ProcessReceivedData() {
 
                 if (line.empty()) {
                     parse_state_ = ParseState::COMPLETE;
-                    eof_ = true;
+                    {
+                        std::lock_guard<std::mutex> read_lock(read_mutex_);
+                        eof_ = true;
+                    }
                     xEventGroupSetBits(event_group_handle_, EC801E_HTTP_EVENT_COMPLETE);
                 }
                 // 忽略 trailer 头部
@@ -449,7 +446,10 @@ void HttpClient::ProcessReceivedData() {
     if (parse_state_ == ParseState::BODY && !response_chunked_ &&
         content_length_ > 0 && total_body_received_ >= content_length_) {
         parse_state_ = ParseState::COMPLETE;
-        eof_ = true;
+        {
+            std::lock_guard<std::mutex> read_lock(read_mutex_);
+            eof_ = true;
+        }
         xEventGroupSetBits(event_group_handle_, EC801E_HTTP_EVENT_COMPLETE);
         ESP_LOGD(TAG, "HTTP response body received: %u/%u bytes", total_body_received_, content_length_);
     }

@@ -3,5 +3,5 @@ set(EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/../shared" "${CMAKE_CURRENT_
 set(IDF_TARGET esp32s3 CACHE STRING "AW-Car Brain target")
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 idf_build_set_property(MINIMAL_BUILD ON)
-set(PROJECT_VER "2.5.2-simplev1")
+set(PROJECT_VER "2.5.2-brain-v2")
 project(aw_car_brain)

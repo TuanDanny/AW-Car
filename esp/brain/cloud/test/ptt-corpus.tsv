@@ -1,0 +1,14 @@
+file	spoken	expected_action
+01-de-lai.wav	De lại	backward
+02-lui-lai.wav	Lùi lại	backward
+03-tien-queo-phai.wav	Tiến quẹo phải	forward_right
+04-queo-trai.wav	Quẹo trái	left
+05-dung-lai.wav	Dừng lại	stop
+06-dung-queo-phai.wav	Đừng quẹo phải	none
+07-khong-duoc-lui.wav	Không được lùi lại	none
+08-tien-hay-lui.wav	Tiến hay lùi?	none
+09-tai-sao-xe-khong-chay.wav	Tại sao xe không chạy tới?	none
+10-hom-nay-thu-may.wav	Hôm nay thứ mấy?	none
+11-hoi-tham.wav	Bạn khỏe không?	none
+silence.wav		none
+noise.wav		none

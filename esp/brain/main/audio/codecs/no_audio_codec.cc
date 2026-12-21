@@ -1,6 +1,7 @@
 #include "no_audio_codec.h"
 
 #include <esp_log.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -217,25 +218,27 @@ NoAudioCodecSimplex::NoAudioCodecSimplex(int input_sample_rate, int output_sampl
 
 int NoAudioCodec::Write(const int16_t* data, int samples) {
     std::lock_guard<std::mutex> lock(data_if_mutex_);
-    std::vector<int32_t> buffer(samples);
-
-    // output_volume_: 0-100
-    // volume_factor_: 0-65536
-    int32_t volume_factor = pow(double(output_volume_) / 100.0, 2) * 65536;
-    for (int i = 0; i < samples; i++) {
-        int64_t temp = int64_t(data[i]) * volume_factor; // 使用 int64_t 进行乘法运算
-        if (temp > INT32_MAX) {
-            buffer[i] = INT32_MAX;
-        } else if (temp < INT32_MIN) {
-            buffer[i] = INT32_MIN;
-        } else {
-            buffer[i] = static_cast<int32_t>(temp);
+    constexpr int block_samples = 256;
+    constexpr uint32_t kWriteTimeoutMs = 50;
+    int32_t buffer[block_samples];
+    const double volume = std::clamp(output_volume(), 0, 100) / 100.0;
+    const int32_t volume_factor = volume * volume * 65536;
+    int written = 0;
+    while (written < samples) {
+        const int count = std::min(block_samples, samples - written);
+        for (int i = 0; i < count; ++i) {
+            buffer[i] = static_cast<int32_t>(data[written + i]) * volume_factor;
+        }
+        size_t bytes_written = 0;
+        const esp_err_t result = i2s_channel_write(
+            tx_handle_, buffer, count * sizeof(buffer[0]), &bytes_written, kWriteTimeoutMs);
+        written += bytes_written / sizeof(buffer[0]);
+        if (result != ESP_OK || bytes_written != count * sizeof(buffer[0])) {
+            ESP_LOGW(TAG, "I2S playback stopped: %s, %d/%d samples", esp_err_to_name(result), written, samples);
+            break;
         }
     }
-
-    size_t bytes_written;
-    ESP_ERROR_CHECK(i2s_channel_write(tx_handle_, buffer.data(), samples * sizeof(int32_t), &bytes_written, portMAX_DELAY));
-    return bytes_written / sizeof(int32_t);
+    return written;
 }
 
 int NoAudioCodec::Read(int16_t* dest, int samples) {
@@ -249,8 +252,9 @@ int NoAudioCodec::Read(int16_t* dest, int samples) {
 
     samples = bytes_read / sizeof(int32_t);
     for (int i = 0; i < samples; i++) {
-        int32_t value = bit32_buffer[i] >> 12;
-        dest[i] = (value > INT16_MAX) ? INT16_MAX : (value < -INT16_MAX) ? -INT16_MAX : (int16_t)value;
+        // Preserve the full input headroom. The WAV path raises quiet turns
+        // after it has measured the peak over the complete recording.
+        dest[i] = static_cast<int16_t>(bit32_buffer[i] >> 16);
     }
     return samples;
 }

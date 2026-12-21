@@ -39,7 +39,8 @@
 
 #define OPUS_FRAME_DURATION_MS 60
 #define MAX_ENCODE_TASKS_IN_QUEUE 2
-#define MAX_PLAYBACK_TASKS_IN_QUEUE 2
+#define MAX_PLAYBACK_TASKS_IN_QUEUE 4
+#define MAX_RAW_PCM_SEND_TASKS_IN_QUEUE 20
 #define MAX_DECODE_PACKETS_IN_QUEUE (1200 / OPUS_FRAME_DURATION_MS)
 #define MAX_SEND_PACKETS_IN_QUEUE (2400 / OPUS_FRAME_DURATION_MS)
 #define AUDIO_TESTING_MAX_DURATION_MS 10000
@@ -101,6 +102,7 @@ struct AudioTask {
     uint32_t timestamp = 0;
     uint32_t playback_id = 0;
     uint32_t media_position_ms = 0;
+    std::function<void()> on_pcm_written;
 };
 
 struct DebugStatistics {
@@ -136,13 +138,18 @@ public:
     void EnableWakeWordDetection(bool enable);
     void ReleaseWakeWordResources();
     void EnableVoiceProcessing(bool enable);
+    // Gemini Live consumes raw 16 kHz PCM instead of Xiaozhi Opus packets.
+    void EnableRawPcmTransport(bool enable);
     void EnableAudioTesting(bool enable);
     void EnableDeviceAec(bool enable);
 
     void SetCallbacks(AudioServiceCallbacks& callbacks);
 
     bool PushPacketToDecodeQueue(std::unique_ptr<AudioStreamPacket> packet, bool wait = false);
+    bool PushPcmToPlaybackQueue(std::vector<int16_t>&& pcm, int sample_rate,
+                                std::function<void()> on_pcm_written = {});
     std::unique_ptr<AudioStreamPacket> PopPacketFromSendQueue();
+    std::unique_ptr<AudioStreamPacket> PopRawPcmPacketFromSendQueue();
     void PlaySound(const std::string_view& sound);
     bool ReadAudioData(std::vector<int16_t>& data, int sample_rate, int samples);
     void ResetDecoder();
@@ -159,6 +166,8 @@ private:
     std::mutex input_resampler_mutex_;
     esp_ae_rate_cvt_handle_t input_resampler_ = nullptr;
     esp_ae_rate_cvt_handle_t output_resampler_ = nullptr;
+    esp_ae_rate_cvt_handle_t live_output_resampler_ = nullptr;
+    std::mutex live_output_resampler_mutex_;
     bool log_output_conversion_ = false;
 
     // Encoder/Decoder state
@@ -187,6 +196,8 @@ private:
         AUDIO_TESTING_MAX_DURATION_MS / OPUS_FRAME_DURATION_MS;
     FixedQueue<std::unique_ptr<AudioStreamPacket>, kAudioTestingPacketCapacity> audio_decode_queue_;
     FixedQueue<std::unique_ptr<AudioStreamPacket>, MAX_SEND_PACKETS_IN_QUEUE> audio_send_queue_;
+    FixedQueue<std::unique_ptr<AudioStreamPacket>, MAX_RAW_PCM_SEND_TASKS_IN_QUEUE>
+        raw_pcm_send_queue_;
     FixedQueue<std::unique_ptr<AudioStreamPacket>, kAudioTestingPacketCapacity>
         audio_testing_queue_;
     FixedQueue<AudioTask, MAX_ENCODE_TASKS_IN_QUEUE> audio_encode_queue_;
@@ -194,7 +205,7 @@ private:
     bool decode_in_flight_ = false;
     bool output_in_flight_ = false;
     bool playback_drained_notified_ = true;
-    uint32_t playback_generation_ = 0;
+    std::atomic<uint32_t> playback_generation_{0};
     // For server AEC
     FixedQueue<uint32_t, MAX_TIMESTAMPS_IN_QUEUE> timestamp_queue_;
 
@@ -207,9 +218,10 @@ private:
 #endif
     std::atomic<bool> service_stopped_{true};
     std::atomic<bool> audio_input_need_warmup_{false};
+    std::atomic<bool> raw_pcm_transport_{false};
 
     esp_timer_handle_t audio_power_timer_ = nullptr;
-    std::chrono::steady_clock::time_point last_input_time_;
+    std::atomic<uint32_t> last_input_ms_{0};
     std::chrono::steady_clock::time_point last_output_time_;
 
     void AudioInputTask();

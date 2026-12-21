@@ -30,7 +30,7 @@ void Runtime::Start(StaNetwork* network, StatusLed* led) {
     ESP_ERROR_CHECK(xTaskCreatePinnedToCore([](void* arg) {
         static_cast<Runtime*>(arg)->Run();
     }, "brain_uart1", 4096, this, 9, &task_, 1) == pdPASS ? ESP_OK : ESP_ERR_NO_MEM);
-    ESP_LOGI("Brain", "simplev1 UART1 460800 TX17 RX18; Brain has no drive authority in Manual");
+    ESP_LOGI("Brain", "simplev1 UART1 460800 TX%d RX%d; Brain has no drive authority in Manual", BRAIN_UART_TX, BRAIN_UART_RX);
 }
 DriveContext Runtime::BeginExplicit() {
     std::lock_guard lock(mutex_);
@@ -65,7 +65,31 @@ bool Runtime::Move(const DriveContext& context, simple::Action action, int speed
         duration_ms < 100 || duration_ms > 3000 || !moves_) return false;
     std::lock_guard lock(mutex_);
     if (updating_ || stop_pending_ || !cloud_ || !context_.CanMove(context, Now())) return false;
-    PendingMove pending{context, {context.generation, action, uint8_t(speed), uint16_t(duration_ms)}};
+    return QueueMoveLocked(context, {context.generation, action, uint8_t(speed), uint16_t(duration_ms)});
+}
+bool Runtime::ArmVoiceIntent(const DriveContext& context, simple::Action action, int speed, int duration_ms) {
+    if (speed < 1 || speed > 100 || duration_ms < 100 || duration_ms > 3000) return false;
+    std::lock_guard lock(mutex_);
+    if (updating_ || stop_pending_ || !cloud_ || !moves_) return false;
+    return context_.ArmVoiceIntent(context, {context.generation, action, uint8_t(speed), uint16_t(duration_ms)}, Now());
+}
+bool Runtime::ConfirmVoiceIntent(const DriveContext& context) {
+    std::lock_guard lock(mutex_);
+    const auto move = context_.ConsumeVoiceIntent(context, Now());
+    if (!move || updating_ || stop_pending_ || !cloud_ || !moves_) return false;
+    return QueueMoveLocked(context, *move);
+}
+bool Runtime::MarkVoiceIntentPresented(const DriveContext& context, uint64_t dma_tail_ms) {
+    std::lock_guard lock(mutex_);
+    if (updating_ || stop_pending_ || !cloud_) return false;
+    return context_.MarkVoiceIntentPresented(context, Now(), dma_tail_ms);
+}
+void Runtime::ClearVoiceIntent() {
+    std::lock_guard lock(mutex_);
+    context_.ClearPending();
+}
+bool Runtime::QueueMoveLocked(const DriveContext& context, const simple::AiMove& move) {
+    PendingMove pending{context, move};
     const bool queued = xQueueOverwrite(moves_, &pending) == pdPASS;
     if (queued && task_) xTaskNotifyGive(task_);
     return queued;

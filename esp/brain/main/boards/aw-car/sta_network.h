@@ -25,6 +25,7 @@ private:
     QueueHandle_t configurations_{};
     TaskHandle_t task_{};
     esp_netif_t* netif_{};
+    esp_netif_t* ap_netif_{};
     esp_event_handler_instance_t wifi_handler_{}, ip_handler_{};
     std::atomic<bool> connected_{false};
     std::atomic<uint8_t> result_{0};

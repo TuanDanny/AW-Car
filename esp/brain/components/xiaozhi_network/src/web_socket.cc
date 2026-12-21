@@ -384,6 +384,14 @@ void WebSocket::OnTcpData(const std::string& data) {
                 }
                 break;
             case 0x8: // 关闭帧
+                if (payload_length >= 2) {
+                    const uint16_t close_code =
+                        (static_cast<uint16_t>(static_cast<uint8_t>(payload[0])) << 8) |
+                        static_cast<uint8_t>(payload[1]);
+                    ESP_LOGW(TAG, "Peer sent WebSocket close frame, code=%u", close_code);
+                } else {
+                    ESP_LOGW(TAG, "Peer sent WebSocket close frame without a status code");
+                }
                 connected_ = false;
                 if (on_disconnected_) {
                     on_disconnected_();

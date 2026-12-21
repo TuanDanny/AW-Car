@@ -1,0 +1,7 @@
+{
+  "functions": {
+    "api/speak.ts": {
+      "includeFiles": "node_modules/@spelling-creator/spellophone/**"
+    }
+  }
+}

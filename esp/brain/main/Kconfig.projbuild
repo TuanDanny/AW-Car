@@ -1,4 +1,22 @@
 menu "AW-Car Brain simplev1 (fixed hardware)"
+config BRAIN_SOFTAP_PASSWORD
+    string "Private Brain LAB SoftAP password (empty disables SoftAP)"
+    default ""
+    help
+        Set locally in an untracked sdkconfig. Use 8 to 63 ASCII characters.
+        Empty or invalid values disable the Brain SoftAP and local monitor.
+config BRAIN_GEMINI_LIVE
+    bool "Use Gemini Live for Vietnamese voice conversation"
+    default y
+config GEMINI_LIVE_MODEL
+    string "Gemini Live model"
+    default "models/gemini-3.8-live"
+config GEMINI_TOKEN_URL
+    string "HTTPS endpoint that issues short-lived Gemini tokens"
+    default ""
+config GEMINI_DEVICE_TOKEN
+    string "Device token for the Gemini token endpoint"
+    default ""
 config OTA_URL
     string "Xiaozhi activation/configuration endpoint"
     default "https://api.tenclass.net/xiaozhi/ota/"

@@ -43,6 +43,9 @@ AudioService::~AudioService() {
     if (output_resampler_ != nullptr) {
         esp_ae_rate_cvt_close(output_resampler_);
     }
+    if (live_output_resampler_ != nullptr) {
+        esp_ae_rate_cvt_close(live_output_resampler_);
+    }
 }
 
 void AudioService::Initialize(AudioCodec* codec) {
@@ -85,6 +88,21 @@ void AudioService::Initialize(AudioCodec* codec) {
     audio_engine_ = std::make_unique<LiteAudioEngine>();
 #endif
     audio_engine_->OnOutput([this](std::vector<int16_t>&& data) {
+        if (raw_pcm_transport_.load()) {
+            auto packet = std::make_unique<AudioStreamPacket>();
+            packet->sample_rate = 16000;
+            packet->frame_duration = 10;
+            packet->payload.resize(data.size() * sizeof(int16_t));
+            std::memcpy(packet->payload.data(), data.data(), packet->payload.size());
+            {
+                std::lock_guard<std::mutex> lock(audio_queue_mutex_);
+                // Live microphone frames are disposable when the network falls behind.
+                if (raw_pcm_send_queue_.full()) raw_pcm_send_queue_.pop_front();
+                raw_pcm_send_queue_.push_back(std::move(packet));
+            }
+            if (callbacks_.on_send_queue_available) callbacks_.on_send_queue_available();
+            return;
+        }
         PushTaskToEncodeQueue(kAudioTaskTypeEncodeToSendQueue, std::move(data));
     });
     audio_engine_->OnVadStateChange([this](bool speaking) {
@@ -225,7 +243,7 @@ bool AudioService::ReadAudioData(std::vector<int16_t>& data, int sample_rate, in
     }
 
     /* Update the last input time */
-    last_input_time_ = std::chrono::steady_clock::now();
+    last_input_ms_ = static_cast<uint32_t>(esp_timer_get_time() / 1000);
     debug_statistics_.input_count++;
 
 #if CONFIG_USE_AUDIO_DEBUGGER
@@ -334,6 +352,7 @@ void AudioService::AudioOutputTask() {
 
         auto task = std::move(audio_playback_queue_.front());
         audio_playback_queue_.pop_front();
+        const auto generation = playback_generation_.load();
         output_in_flight_ = true;
         audio_queue_cv_.notify_all();
         lock.unlock();
@@ -348,14 +367,25 @@ void AudioService::AudioOutputTask() {
             callbacks_.on_playback_progress(task.playback_id, task.media_position_ms);
         }
 
-        codec_->OutputData(task.pcm);
+        const auto slice = std::max(1, codec_->output_sample_rate() / 100) * codec_->output_channels();
+        size_t written = 0;
+        while (written < task.pcm.size() && generation == playback_generation_.load() &&
+               !service_stopped_.load()) {
+            const auto count = std::min<size_t>(slice, task.pcm.size() - written);
+            const int actual = codec_->OutputSamples(task.pcm.data() + written, static_cast<int>(count));
+            if (actual <= 0 || static_cast<size_t>(actual) > count) break;
+            written += actual;
+        }
+        if (generation != playback_generation_.load()) {
+            ESP_LOGI(TAG, "Playback cancelled: %u/%u samples", static_cast<unsigned>(written),
+                     static_cast<unsigned>(task.pcm.size()));
+        }
 
-        /* Update the last output time */
-        last_output_time_ = std::chrono::steady_clock::now();
         debug_statistics_.playback_count++;
 
         bool notify_drained = false;
         lock.lock();
+        last_output_time_ = std::chrono::steady_clock::now();
 #if CONFIG_USE_SERVER_AEC
         /* Record the timestamp for server AEC */
         if (task.timestamp > 0) {
@@ -370,6 +400,8 @@ void AudioService::AudioOutputTask() {
         audio_queue_cv_.notify_all();
         lock.unlock();
 
+        if (written == task.pcm.size() && generation == playback_generation_.load() &&
+            !service_stopped_.load() && task.on_pcm_written) task.on_pcm_written();
         if (notify_drained && callbacks_.on_playback_drained) {
             callbacks_.on_playback_drained();
         }
@@ -655,6 +687,54 @@ bool AudioService::PushPacketToDecodeQueue(std::unique_ptr<AudioStreamPacket> pa
     return true;
 }
 
+bool AudioService::PushPcmToPlaybackQueue(std::vector<int16_t>&& pcm, int sample_rate,
+                                         std::function<void()> on_pcm_written) {
+    if (pcm.empty() || sample_rate <= 0 || codec_ == nullptr) return false;
+    if (sample_rate != codec_->output_sample_rate()) {
+        std::lock_guard<std::mutex> resampler_lock(live_output_resampler_mutex_);
+        if (live_output_resampler_ == nullptr) {
+            auto cfg = RATE_CVT_CFG(sample_rate, codec_->output_sample_rate(), ESP_AUDIO_MONO);
+            if (esp_ae_rate_cvt_open(&cfg, &live_output_resampler_) != ESP_AE_ERR_OK ||
+                live_output_resampler_ == nullptr) {
+                ESP_LOGE(TAG, "Failed to initialize live output resampler %d -> %d", sample_rate,
+                         codec_->output_sample_rate());
+                return false;
+            }
+        }
+        uint32_t output_capacity = 0;
+        if (esp_ae_rate_cvt_get_max_out_sample_num(live_output_resampler_, pcm.size(),
+                                                   &output_capacity) != ESP_AE_ERR_OK ||
+            output_capacity == 0) {
+            return false;
+        }
+        std::vector<int16_t> resampled(output_capacity);
+        uint32_t actual_output = output_capacity;
+        if (esp_ae_rate_cvt_process(live_output_resampler_,
+                                    reinterpret_cast<esp_ae_sample_t*>(pcm.data()), pcm.size(),
+                                    reinterpret_cast<esp_ae_sample_t*>(resampled.data()),
+                                    &actual_output) != ESP_AE_ERR_OK ||
+            actual_output == 0 || actual_output > output_capacity) {
+            ESP_LOGE(TAG, "Live output resampling failed");
+            return false;
+        }
+        resampled.resize(actual_output);
+        pcm = std::move(resampled);
+    }
+
+    AudioTask task;
+    task.type = kAudioTaskTypeDecodeToPlaybackQueue;
+    task.pcm = std::move(pcm);
+    task.on_pcm_written = std::move(on_pcm_written);
+    std::lock_guard<std::mutex> lock(audio_queue_mutex_);
+    if (service_stopped_.load()) return false;
+    // Never block the WebSocket receive callback on speaker playback.
+    if (audio_playback_queue_.full()) audio_playback_queue_.pop_front();
+    playback_drained_notified_ = false;
+    audio_playback_queue_.push_back(std::move(task));
+    audio_queue_cv_.notify_all();
+    return true;
+}
+
 std::unique_ptr<AudioStreamPacket> AudioService::PopPacketFromSendQueue() {
     std::lock_guard<std::mutex> lock(audio_queue_mutex_);
     if (audio_send_queue_.empty()) {
@@ -664,6 +744,21 @@ std::unique_ptr<AudioStreamPacket> AudioService::PopPacketFromSendQueue() {
     audio_send_queue_.pop_front();
     audio_queue_cv_.notify_all();
     return packet;
+}
+
+std::unique_ptr<AudioStreamPacket> AudioService::PopRawPcmPacketFromSendQueue() {
+    std::lock_guard<std::mutex> lock(audio_queue_mutex_);
+    if (raw_pcm_send_queue_.empty()) return nullptr;
+    auto packet = std::move(raw_pcm_send_queue_.front());
+    raw_pcm_send_queue_.pop_front();
+    return packet;
+}
+
+void AudioService::EnableRawPcmTransport(bool enable) {
+    raw_pcm_transport_.store(enable);
+    std::lock_guard<std::mutex> lock(audio_queue_mutex_);
+    raw_pcm_send_queue_.clear();
+    if (enable) audio_send_queue_.clear();
 }
 
 void AudioService::EncodeWakeWord() {
@@ -741,7 +836,9 @@ void AudioService::EnableVoiceProcessing(bool enable) {
             return;
         }
         ResetDecoder();
-        audio_input_need_warmup_ = true;
+        // Raw PCM push-to-talk should start reading immediately. Delaying before
+        // the first read also delays the I2S clock if the microphone is idle.
+        audio_input_need_warmup_ = !raw_pcm_transport_.load();
         {
             std::lock_guard<std::mutex> lock(input_resampler_mutex_);
             if (input_resampler_ != nullptr) {
@@ -862,15 +959,18 @@ bool AudioService::MarkPlaybackDrainedLocked() {
 
 void AudioService::CheckAndUpdateAudioPowerState() {
     auto now = std::chrono::steady_clock::now();
-    auto input_elapsed =
-        std::chrono::duration_cast<std::chrono::milliseconds>(now - last_input_time_).count();
-    auto output_elapsed =
-        std::chrono::duration_cast<std::chrono::milliseconds>(now - last_output_time_).count();
+    const auto last_input_ms = last_input_ms_.load();
+    const auto input_elapsed = static_cast<uint32_t>(esp_timer_get_time() / 1000) - last_input_ms;
     if (input_elapsed > AUDIO_POWER_TIMEOUT_MS && codec_->input_enabled()) {
         // ADC continuous start/stop must run in the same task. Wake the audio
         // input task instead of closing the codec from the esp_timer task.
         xEventGroupSetBits(event_group_, AS_EVENT_AUDIO_INPUT_STOP_REQUEST);
     }
+    // Serialize the idle decision with the playback task claiming or finishing audio.
+    std::lock_guard<std::mutex> lock(audio_queue_mutex_);
+    if (output_in_flight_ || !audio_playback_queue_.empty()) return;
+    const auto output_elapsed =
+        std::chrono::duration_cast<std::chrono::milliseconds>(now - last_output_time_).count();
     if (output_elapsed > AUDIO_POWER_TIMEOUT_MS && codec_->output_enabled()) {
         // Keep TX clock when duplex RX is active; otherwise RX may stall on some boards.
         if (!(codec_->duplex() && codec_->input_enabled())) {

@@ -1,0 +1,6 @@
+# Applied after sdkconfig.defaults to a separate sdkconfig and build directory.
+# Reference only: installed CAR hardware and partition table are not verified.
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.car-reference.csv"
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y

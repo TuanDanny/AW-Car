@@ -1,0 +1,3 @@
+# Create a private sdkconfig outside version control.
+# Set an individual 8–63 byte ASCII password; empty disables the Brain SoftAP.
+CONFIG_BRAIN_SOFTAP_PASSWORD=""

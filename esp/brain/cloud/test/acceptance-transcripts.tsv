@@ -1,0 +1,34 @@
+transcript	expected_intent	expected_action
+Làm ơn bò tới trong vòng nửa giây.	drive	forward
+Bạn ơi, de lại ga bảy mươi phần trăm.	drive	backward
+Giúp mình ngoặt trái trong hai giây nhé.	drive	left
+Cho xe tiến chéo phải 900 ms đi.	drive	forward_right
+Lùi và cho đầu xe sang phải ga 25% đi.	drive	backward_right
+Ê xe, bẻ lái sang trái nha.	drive	left
+Xoay quanh bên trái trong một phẩy năm giây.	drive	pivot_left
+Cho xe de quẹo trái ga hai mươi phần trăm.	drive	backward_left
+Thắng lại nhé.	drive	stop
+Giảm ga thêm 5 điểm phần trăm.	drive	adjust_speed
+Ga chừng ba mươi thôi.		none
+Ý tui là de lại trong nửa giây.	defer	none
+Chuẩn bị bò tới với ga 25%.	defer	none
+Có, mình muốn.		none
+Muốn.	confirm	none
+Không phải cái đó.	cancel	none
+Bạn đừng có quẹo phải nghe.		none
+Đừng bò tới ngay trước cửa.		none
+Chưa bảo xe đi thẳng mà.		none
+Xe chạy tới hôm qua rồi.		none
+Nếu nghe “de lại” thì cần làm sao?		none
+Tại sao xe có thể tiến chéo trái?		none
+Mình nói chữ de chứ chưa bảo lái.		none
+Quẹo phải hay là cứ chạy thẳng?		none
+Bò tới ga 30% trong một giây rồi thụt lại.		none
+Chạy thẳng tầm hai mét.		none
+Đi thẳng chừng một giây nhé.		none
+Giá lại.		none
+Gia Lãi.		none
+De trái.		none
+Tiến hết ga với ga ba mươi phần trăm.	invalid_parameters	none
+Nói to lên.	volume_up	none
+Đổi chủ đề.	reset_dialogue	none

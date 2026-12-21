@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Brain · Hội thoại</title>
+<style>
+:root{color-scheme:dark;--bg:#101014;--panel:#17171d;--border:#303039;--text:#f2f1f5;--muted:#a6a5b0;--cyan:#65c9ea;--pink:#f04a9a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{width:min(900px,100% - 32px);margin:38px auto}
+h1{font-size:clamp(25px,5vw,36px);margin:0 0 24px}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:18px;padding:22px 25px;margin:16px 0}
+h2{font-size:19px;margin:0 0 12px}
+#status{color:var(--cyan);margin:0}
+article{border-top:1px solid var(--border);padding:15px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+article:first-child{margin-top:8px}
+strong{display:block;color:var(--pink);margin-bottom:3px}
+small{color:var(--muted)}
+.empty{color:var(--muted);padding:8px 0}
+@media(max-width:600px){main{margin:20px auto}.panel{padding:18px}}
+</style>
+</head>
+<body><main>
+<h1>Brain · Hội thoại tiếng Việt</h1>
+<section class="panel"><h2>Trạng thái</h2><p id="status" role="status">Đang kết nối…</p></section>
+<section class="panel"><h2>Hội thoại mới</h2><div id="chat" aria-live="polite"></div></section>
+</main>
+<script>
+const statusVi={
+  idle:"Đang chờ lệnh",
+  listening:"Đang nghe",
+  speaking:"Đang trả lời",
+  connecting:"Đang kết nối",
+  starting:"Đang khởi động",
+  error:"Đã xảy ra lỗi",
+  network:"Đang kết nối mạng"
+};
+async function update(){
+  try{
+    const data=await(await fetch("/api",{cache:"no-store"})).json();
+    document.getElementById("status").textContent=statusVi[data.status]||data.status;
+    const chat=document.getElementById("chat");
+    chat.replaceChildren();
+    if(!data.history.length){
+      const empty=document.createElement("p");
+      empty.className="empty";
+      empty.textContent="Đang chờ hội thoại mới từ Brain.";
+      chat.append(empty);
+    }
+    for(const [who,text] of data.history){
+      const row=document.createElement("article");
+      const name=document.createElement("strong");
+      name.textContent=who;
+      row.append(name,document.createTextNode(text));
+      chat.append(row);
+    }
+  }catch{
+    document.getElementById("status").textContent="Mất kết nối với trang theo dõi";
+  }
+  setTimeout(update,800);
+}
+update();
+</script>
+</body>
+</html>

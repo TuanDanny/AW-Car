@@ -2,11 +2,6 @@
 #include "config.h"
 #include <esp_log.h>
 #include <esp_timer.h>
-StatusLed& GetAwCarStatusLed() {
-    static StatusLed led;
-    return led;
-}
-
 StatusLed::StatusLed() {
     led_strip_config_t config{};
     config.strip_gpio_num = BUILTIN_LED_GPIO;

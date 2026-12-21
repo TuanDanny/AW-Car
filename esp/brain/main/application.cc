@@ -7,11 +7,13 @@
 #include "cjson_utils.h"
 #include "display.h"
 #include "mcp_server.h"
+#include "voice_turn_protocol.h"
 #include "mqtt_protocol.h"
 #include "settings.h"
 #include "system_info.h"
 #include "text_glyph_payload.h"
 #include "websocket_protocol.h"
+#include "boards/aw-car/local_web_monitor.h"
 
 #include <driver/gpio.h>
 #include <esp_log.h>
@@ -89,7 +91,6 @@ void Application::CancelStartupSound() {
 }
 
 void Application::Initialize() {
-    ESP_LOGI(TAG, "startup stage=oled_start uptime_ms=%lld", esp_timer_get_time()/1000);
     auto& board = Board::GetInstance();
     SetDeviceState(kDeviceStateStarting);
 
@@ -99,9 +100,6 @@ void Application::Initialize() {
     // Print board name/version info
     display->SetChatMessage("system", SystemInfo::GetUserAgent().c_str());
 
-    // Let the display settle before bringing up the I2S codec and audio tasks.
-    vTaskDelay(pdMS_TO_TICKS(250));
-    ESP_LOGI(TAG, "startup stage=audio_start uptime_ms=%lld", esp_timer_get_time()/1000);
     // Setup the audio service
     auto codec = board.GetAudioCodec();
     audio_service_.Initialize(codec);
@@ -259,6 +257,7 @@ void Application::Run() {
         if (bits & MAIN_EVENT_PLAYBACK_DRAINED) {
             if (audio_service_.IsPlaybackIdle()) {
                 notify_player_.OnPlaybackDrained();
+                if (protocol_) protocol_->OnPlaybackDrained();
             }
             // Deferred listening start (auto mode): the playback queue has
             // drained, so it is now safe to enable voice processing.
@@ -282,8 +281,17 @@ void Application::Run() {
         }
 
         if (bits & MAIN_EVENT_SEND_AUDIO) {
-            while (auto packet = audio_service_.PopPacketFromSendQueue()) {
-                if (protocol_ && !protocol_->SendAudio(std::move(packet))) {
+            if (protocol_ && protocol_->UsesRawPcmAudio()) {
+                while (auto packet = audio_service_.PopRawPcmPacketFromSendQueue()) {
+                    if (!protocol_->SendAudio(std::move(packet))) {
+                        // Realtime PCM becomes stale quickly; drop queued frames after a send error.
+                        while (audio_service_.PopRawPcmPacketFromSendQueue()) {}
+                        break;
+                    }
+                }
+            } else {
+                while (auto packet = audio_service_.PopPacketFromSendQueue()) {
+                    if (!protocol_ || protocol_->SendAudio(std::move(packet))) continue;
                     // Drop the remaining packets. Leaving them in the queue would
                     // stall the Opus codec task (it waits for queue space), which in
                     // turn deadlocks the whole audio input pipeline, as no new
@@ -346,6 +354,12 @@ void Application::HandleNetworkConnectedEvent() {
     auto state = GetDeviceState();
 
     if (state == kDeviceStateStarting || state == kDeviceStateWifiConfiguring) {
+#if CONFIG_BRAIN_GEMINI_LIVE
+        ESP_LOGI(TAG, "Direct audio API selected");
+        SetDeviceState(kDeviceStateActivating);
+        InitializeProtocol();
+        xEventGroupSetBits(event_group_, MAIN_EVENT_ACTIVATION_DONE);
+#else
         // Network is ready, start activation
         ESP_LOGI(TAG, "startup stage=cloud_start");
         SetDeviceState(kDeviceStateActivating);
@@ -362,28 +376,40 @@ void Application::HandleNetworkConnectedEvent() {
                 vTaskDelete(NULL);
             },
             "activation", 4096 * 2, this, 2, &activation_task_handle_);
+#endif
     }
 
     // Update the status bar immediately to show the network state
     auto display = Board::GetInstance().GetDisplay();
+    if (state == kDeviceStateIdle && last_error_message_.empty()) {
+        LocalWebMonitor::SetStatus("Sẵn sàng");
+        display->SetStatus(Lang::Strings::STANDBY);
+    }
     display->UpdateStatusBar(true);
 }
 
 void Application::HandleNetworkDisconnectedEvent() {
     CancelStartupSound();
+    brain::Runtime::Get().SetCloud(false);
     // Close current conversation when network disconnected
     auto state = GetDeviceState();
     if (state == kDeviceStateNotifying) {
         StopNotification();
     }
-    if (state == kDeviceStateConnecting || state == kDeviceStateListening ||
-        state == kDeviceStateSpeaking) {
+    const bool open_ptt = protocol_ && protocol_->UsesRawPcmAudio() && protocol_->IsAudioChannelOpened();
+    if (protocol_ && (open_ptt || state == kDeviceStateConnecting ||
+                      state == kDeviceStateListening || state == kDeviceStateSpeaking)) {
         ESP_LOGI(TAG, "Closing audio channel due to network disconnection");
         protocol_->CloseAudioChannel();
+        if (open_ptt) audio_service_.ResetDecoder();
     }
 
     // Update the status bar immediately to show the network state
     auto display = Board::GetInstance().GetDisplay();
+    if (!network_connected_.load() && state != kDeviceStateWifiConfiguring) {
+        LocalWebMonitor::SetStatus("Mất kết nối Wi-Fi");
+        display->SetStatus("Mất kết nối Wi-Fi");
+    }
     display->UpdateStatusBar(true);
 }
 
@@ -393,7 +419,9 @@ void Application::HandleActivationDoneEvent() {
     SystemInfo::PrintHeapStats();
     SetDeviceState(kDeviceStateIdle);
 
+#if !CONFIG_BRAIN_GEMINI_LIVE
     has_server_time_ = ota_->HasServerTime();
+#endif
 
     // Protocol start may have already raised MAIN_EVENT_ERROR. Do not replace
     // that alert with the "ready" UI/sound — the main loop can process both
@@ -401,13 +429,20 @@ void Application::HandleActivationDoneEvent() {
     const bool has_error = !last_error_message_.empty();
     if (!has_error) {
         auto display = Board::GetInstance().GetDisplay();
-        std::string message = std::string(Lang::Strings::VERSION) + ota_->GetCurrentVersion();
+        std::string message = std::string(Lang::Strings::VERSION)
+#if CONFIG_BRAIN_GEMINI_LIVE
+            + "Gemini Live";
+#else
+            + ota_->GetCurrentVersion();
+#endif
         display->ShowNotification(message.c_str());
         display->SetChatMessage("system", "");
     }
 
+#if !CONFIG_BRAIN_GEMINI_LIVE
     // Release OTA object after activation is complete
     ota_.reset();
+#endif
     auto& board = Board::GetInstance();
     board.SetPowerSaveLevel(PowerSaveLevel::LOW_POWER);
 
@@ -586,6 +621,11 @@ void Application::InitializeProtocol() {
 
     display->SetStatus(Lang::Strings::LOADING_PROTOCOL);
 
+    audio_service_.EnableRawPcmTransport(CONFIG_BRAIN_GEMINI_LIVE);
+#if CONFIG_BRAIN_GEMINI_LIVE
+    protocol_is_mqtt_ = false;
+    protocol_ = std::make_unique<VoiceTurnProtocol>();
+#else
     protocol_is_mqtt_ = !ota_->HasWebsocketConfig() || ota_->HasMqttConfig();
     if (ota_->HasMqttConfig()) {
         protocol_ = std::make_unique<MqttProtocol>();
@@ -595,6 +635,7 @@ void Application::InitializeProtocol() {
         ESP_LOGW(TAG, "No protocol specified in the OTA config, using MQTT");
         protocol_ = std::make_unique<MqttProtocol>();
     }
+#endif
 
     protocol_->OnConnected([this]() { brain::Runtime::Get().SetCloud(true); DismissAlert(); });
     protocol_->OnDisconnected([] { brain::Runtime::Get().SetCloud(false); });
@@ -677,6 +718,7 @@ void Application::InitializeProtocol() {
                 return;
             }
             if (strcmp(state->valuestring, "start") == 0) {
+                LocalWebMonitor::SetStatus("Đang trả lời");
                 Schedule([this]() {
                     aborted_ = false;
                     SetDeviceState(kDeviceStateSpeaking);
@@ -694,6 +736,7 @@ void Application::InitializeProtocol() {
             } else if (strcmp(state->valuestring, "sentence_start") == 0) {
                 auto text = cJSON_GetObjectItem(root, "text");
                 if (cJSON_IsString(text)) {
+                    LocalWebMonitor::SetReply(text->valuestring);
                     std::vector<TextGlyph> glyphs;
                     uint8_t bpp = 0;
                     if (!TextGlyphPayload::Parse(root, glyphs, bpp)) {
@@ -710,6 +753,7 @@ void Application::InitializeProtocol() {
         } else if (strcmp(type->valuestring, "stt") == 0) {
             auto text = cJSON_GetObjectItem(root, "text");
             if (cJSON_IsString(text)) {
+                LocalWebMonitor::SetHeard(text->valuestring);
                 std::vector<TextGlyph> glyphs;
                 uint8_t bpp = 0;
                 if (!TextGlyphPayload::Parse(root, glyphs, bpp)) {
@@ -727,6 +771,18 @@ void Application::InitializeProtocol() {
             if (cJSON_IsString(emotion)) {
                 Schedule([display, emotion_str = std::string(emotion->valuestring)]() {
                     display->SetEmotion(emotion_str.c_str());
+                });
+            }
+        } else if (strcmp(type->valuestring, "status") == 0) {
+            auto state = cJSON_GetObjectItemCaseSensitive(root, "state");
+            if (cJSON_IsString(state)) {
+                const std::string status = state->valuestring;
+                if (status.find("Đang nghe") != std::string::npos) LocalWebMonitor::SetStatus("Đang nghe");
+                else if (status.find("Đang hiểu") != std::string::npos) LocalWebMonitor::SetStatus("Đang xử lý");
+                else if (status.find("Đã kết nối") != std::string::npos) LocalWebMonitor::SetStatus("Sẵn sàng");
+                else LocalWebMonitor::SetStatus(state->valuestring);
+                Schedule([display, message = std::string(state->valuestring)]() {
+                    display->SetStatus(message.c_str());
                 });
             }
         } else if (strcmp(type->valuestring, "mcp") == 0) {
@@ -839,7 +895,13 @@ void Application::StartListening() {
 
 void Application::StopListening() {
     CancelStartupSound();
-    brain::Runtime::Get().Invalidate();
+    // A cloud car tool is often returned just after the push-to-talk release.
+    // Keep this turn's context alive until the next explicit turn, a network
+    // loss, or a Motion mode/generation change invalidates it. Otherwise the
+    // release event races the model and rejects every post-transcription move.
+    if (!protocol_ || !protocol_->UsesRawPcmAudio()) {
+        brain::Runtime::Get().Invalidate();
+    }
     Schedule([this] { HandleStopListeningEvent(); });
 }
 
@@ -855,20 +917,32 @@ void Application::StartFreshConversation(brain::DriveContext context) {
     if (state == kDeviceStateSpeaking) AbortSpeaking(kAbortReasonNone);
     audio_service_.EnableVoiceProcessing(false);
     audio_service_.ResetDecoder();
-    protocol_->CloseAudioChannel();
+    if (!protocol_->KeepsLiveSessionBetweenTurns() || !protocol_->IsAudioChannelOpened()) {
+        protocol_->CloseAudioChannel();
+    }
     SetDeviceState(kDeviceStateIdle);
     SetDeviceState(kDeviceStateConnecting);
     Board::GetInstance().SetPowerSaveLevel(PowerSaveLevel::PERFORMANCE);
     if (!protocol_->OpenAudioChannel()) { SetDeviceState(kDeviceStateIdle); return; }
     brain::Runtime::Get().BindSession(context, protocol_->session_id());
-    play_popup_on_listening_ = true;
+    // Keep alert audio out of the microphone capture. For PTT Gemini this
+    // avoids transcribing the local prompt as part of the user's command.
+    play_popup_on_listening_ = !protocol_->UsesRawPcmAudio();
     SetListeningMode(GetDefaultListeningMode());
 }
 
 void Application::HandleStopListeningEvent() {
     if (GetDeviceState() == kDeviceStateNotifying) StopNotification();
     audio_service_.EnableVoiceProcessing(false);
-    if (protocol_) { protocol_->SendStopListening(); protocol_->CloseAudioChannel(); }
+    if (protocol_) {
+        if (protocol_->UsesRawPcmAudio()) {
+            while (auto packet = audio_service_.PopRawPcmPacketFromSendQueue()) {
+                if (!protocol_->SendAudio(std::move(packet))) break;
+            }
+        }
+        protocol_->SendStopListening();
+        if (!protocol_->KeepsLiveSessionBetweenTurns()) protocol_->CloseAudioChannel();
+    }
     SetDeviceState(kDeviceStateIdle);
 }
 
@@ -972,6 +1046,18 @@ void Application::ContinueWakeWordInvoke(const std::string& wake_word) {
 
 void Application::HandleStateChangedEvent() {
     DeviceState new_state = state_machine_.GetState();
+    switch (new_state) {
+        case kDeviceStateIdle:
+            LocalWebMonitor::SetStatus(network_connected_.load() ? "Sẵn sàng" : "Mất kết nối Wi-Fi");
+            break;
+        case kDeviceStateConnecting: LocalWebMonitor::SetStatus("Đang kết nối"); break;
+        case kDeviceStateListening: LocalWebMonitor::SetStatus("Đang nghe"); break;
+        case kDeviceStateSpeaking: case kDeviceStateNotifying: LocalWebMonitor::SetStatus("Đang trả lời"); break;
+        case kDeviceStateStarting: LocalWebMonitor::SetStatus("Đang khởi động"); break;
+        case kDeviceStateWifiConfiguring: LocalWebMonitor::SetStatus("Đang cấu hình Wi-Fi"); break;
+        case kDeviceStateFatalError: LocalWebMonitor::SetStatus("Lỗi firmware"); break;
+        default: break;
+    }
     brain::Runtime::Get().SetAudio(new_state == kDeviceStateListening,
         new_state == kDeviceStateSpeaking || new_state == kDeviceStateNotifying);
     clock_ticks_ = 0;
@@ -991,7 +1077,7 @@ void Application::HandleStateChangedEvent() {
             // queues STATE_CHANGED after Alert(), and the idle handler would
             // otherwise wipe the status, emotion, and chat message.
             if (last_error_message_.empty()) {
-                display->SetStatus(Lang::Strings::STANDBY);
+                display->SetStatus(network_connected_.load() ? Lang::Strings::STANDBY : "Mất kết nối Wi-Fi");
                 display->ClearChatMessages();  // Clear messages first
                 display->SetEmotion(
                     "neutral");  // Then set emotion (wechat mode checks child count)

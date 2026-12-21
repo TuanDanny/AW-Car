@@ -11,6 +11,12 @@ build/
 *.raw
 sdkconfig
 sdkconfig.old
+sdkconfig.*.generated
+build-profiles-*/
+**/.env*
+!**/.env.example
+voice_stage_config.hpp
+board-*.jsonl
 .venv/
 node_modules/
 playwright-report/

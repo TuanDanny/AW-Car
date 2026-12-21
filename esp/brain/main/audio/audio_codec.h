@@ -6,6 +6,7 @@
 #include <driver/i2s_std.h>
 #include <esp_idf_version.h>
 
+#include <atomic>
 #include <vector>
 #include <string>
 #include <functional>
@@ -34,7 +35,7 @@ public:
     virtual void EnableInput(bool enable);
     virtual void EnableOutput(bool enable);
 
-    virtual void OutputData(std::vector<int16_t>& data);
+    int OutputSamples(const int16_t* data, int samples);
     virtual bool InputData(std::vector<int16_t>& data);
     virtual void Start();
 
@@ -55,13 +56,13 @@ protected:
 
     bool duplex_ = false;
     bool input_reference_ = false;
-    bool input_enabled_ = false;
-    bool output_enabled_ = false;
+    std::atomic<bool> input_enabled_{false};
+    std::atomic<bool> output_enabled_{false};
     int input_sample_rate_ = 0;
     int output_sample_rate_ = 0;
     int input_channels_ = 1;
     int output_channels_ = 1;
-    int output_volume_ = 70;
+    std::atomic<int> output_volume_{70};
     float input_gain_ = 0.0;
 
     virtual int Read(int16_t* dest, int samples) = 0;

@@ -87,6 +87,10 @@ OledDisplay::OledDisplay(esp_lcd_panel_io_handle_t panel_io, esp_lcd_panel_handl
         return;
     }
 
+    // The SSD1306 I2C transfer is synchronous. On a bus error the driver skips
+    // its completion callback, so LVGL must not spin waiting for it.
+    lv_display_set_flush_wait_cb(display_, [](lv_display_t*) {});
+
     lv_display_add_event_cb(display_, [](lv_event_t* event) {
         auto* self = static_cast<OledDisplay*>(lv_event_get_user_data(event));
         const auto now = esp_timer_get_time();

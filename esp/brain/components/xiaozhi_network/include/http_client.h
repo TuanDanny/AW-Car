@@ -1,6 +1,8 @@
 #ifndef HTTP_CLIENT_H
 #define HTTP_CLIENT_H
 
+#include <atomic>
+
 #include "http.h"
 #include "tcp.h"
 #include <freertos/FreeRTOS.h>
@@ -114,7 +116,7 @@ private:
     size_t content_length_ = 0;
     size_t total_body_received_ = 0;  // 总共接收的响应体字节数
     bool eof_ = false;
-    bool connected_ = false;
+    std::atomic<bool> connected_{false};
     bool headers_received_ = false;
     bool request_chunked_ = false;
     bool response_chunked_ = false;
