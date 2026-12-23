@@ -1,0 +1,47 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" version="26.0.0">
+  <diagram name="AW-CAR  |  BỐ TRÍ HƯỚNG NHÌN">
+    <mxGraphModel dx="1100" dy="560" grid="1" gridSize="10" page="1" pageWidth="1100" pageHeight="560" background="#e2e3e6">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="background" value="" style="rounded=0;strokeColor=none;fillColor=#e2e3e6;html=1;" vertex="1" parent="1">
+          <mxGeometry x="0" y="0" width="1100" height="560" as="geometry" />
+        </mxCell>
+        <mxCell id="title" value="AW-CAR  |  BỐ TRÍ HƯỚNG NHÌN" style="text;html=1;align=left;fontColor=#111111;fontSize=24;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="35" y="22" width="1030" height="36" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle" value="Góc trục cảm biến theo hướng tiến; hình chỉ minh họa, chưa biểu diễn vùng phủ đo thực." style="text;html=1;align=left;fontColor=#333333;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="35" y="57" width="1030" height="25" as="geometry" />
+        </mxCell>
+        <mxCell id="front" value="U19 · 0°&#10;PHÍA TRƯỚC" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#d6d7dc;strokeColor=#f0444c;strokeWidth=2;fontColor=#111111;fontSize=17;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="440" y="100" width="220" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="left" value="U20 · +45°&#10;TRÁI" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#d6d7dc;strokeColor=#202124;strokeWidth=2;fontColor=#111111;fontSize=17;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="80" y="140" width="220" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="right" value="U21 · −45°&#10;PHẢI" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#d6d7dc;strokeColor=#202124;strokeWidth=2;fontColor=#111111;fontSize=17;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="800" y="140" width="220" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="car" value="THÂN XE 4WD&#10;Dài ≈ 26 cm&#10;Rộng ≈ 13 cm&#10;Tiến hướng lên" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#d6d7dc;strokeColor=#f0444c;strokeWidth=2;fontColor=#111111;fontSize=17;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="450" y="230" width="200" height="225" as="geometry" />
+        </mxCell>
+        <mxCell id="rear" value="VL53L0X&#10;HƯỚNG VỀ SAU" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#d6d7dc;strokeColor=#202124;strokeWidth=2;fontColor=#111111;fontSize=17;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="440" y="480" width="220" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="a" value="0°" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#f0444c;strokeWidth=2;endArrow=block;endFill=1;fontSize=13;fontColor=#111111;labelBackgroundColor=#e2e3e6;" edge="1" parent="1" source="car" target="front">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="b" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#f0444c;strokeWidth=2;endArrow=block;endFill=1;fontSize=13;fontColor=#111111;labelBackgroundColor=#e2e3e6;edgeStyle=none;" edge="1" parent="1" source="car" target="left">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="c" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#f0444c;strokeWidth=2;endArrow=block;endFill=1;fontSize=13;fontColor=#111111;labelBackgroundColor=#e2e3e6;edgeStyle=none;" edge="1" parent="1" source="car" target="right">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="d" value="phía sau" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#f0444c;strokeWidth=2;endArrow=block;endFill=1;fontSize=13;fontColor=#111111;labelBackgroundColor=#e2e3e6;" edge="1" parent="1" source="car" target="rear">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

@@ -1,0 +1,70 @@
+<mxfile host="Electron">
+  <diagram name="AW-CAR  |  TỔNG QUAN HỆ CẢM BIẾN" id="0">
+    <mxGraphModel dx="5739" dy="3564" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1100" pageHeight="560" background="#0b0c0f" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="background" parent="1" style="rounded=0;strokeColor=none;fillColor=#0b0c0f;html=1;" value="" vertex="1">
+          <mxGeometry height="560" width="1140" y="-10" as="geometry" />
+        </mxCell>
+        <mxCell id="title" parent="1" style="text;html=1;align=left;fontColor=#ffffff;fontSize=24;fontStyle=1;" value="AW-CAR  |  TỔNG QUAN HỆ CẢM BIẾN" vertex="1">
+          <mxGeometry height="36" width="1030" x="35" y="-0.5" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle" parent="1" style="text;html=1;align=left;fontColor=#c7cbd1;fontSize=13;" value="Mũi tên thể hiện luồng dữ liệu; không thay thế sơ đồ đấu dây." vertex="1">
+          <mxGeometry height="25" width="1030" x="35" y="34.5" as="geometry" />
+        </mxCell>
+        <mxCell id="web" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#17191f;strokeColor=#eceff2;strokeWidth=2;fontColor=#ffffff;fontSize=17;align=center;verticalAlign=middle;spacing=8;" value="ĐIỆN THOẠI&#xa;Dashboard" vertex="1">
+          <mxGeometry height="74" width="190" x="30" y="92.5" as="geometry" />
+        </mxCell>
+        <mxCell id="brain" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#17191f;strokeColor=#eceff2;strokeWidth=2;fontColor=#ffffff;fontSize=17;align=center;verticalAlign=middle;spacing=8;" value="ESP32-S3 BRAIN&#xa;Âm thanh · AI" vertex="1">
+          <mxGeometry height="74" width="190" x="30" y="233" as="geometry" />
+        </mxCell>
+        <mxCell id="sensors" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#17191f;strokeColor=#f0444c;strokeWidth=2;fontColor=#ffffff;fontSize=17;align=center;verticalAlign=middle;spacing=8;" value="CẢM BIẾN&#xa;3 HC-SR04 · VL53L0X · MPU" vertex="1">
+          <mxGeometry height="82" width="250" x="30" y="367.5" as="geometry" />
+        </mxCell>
+        <mxCell id="motion" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#17191f;strokeColor=light-dark(#F0444C,#FF0000);strokeWidth=2;fontColor=#ffffff;fontSize=17;align=center;verticalAlign=middle;spacing=8;" value="ESP32-S3 MOTION&#xa;Đọc mẫu · phân xử&#xa;Phản xạ né" vertex="1">
+          <mxGeometry height="95" width="220" x="350" y="222.5" as="geometry" />
+        </mxCell>
+        <mxCell id="tang" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#17191f;strokeColor=#eceff2;strokeWidth=2;fontColor=#ffffff;fontSize=17;align=center;verticalAlign=middle;spacing=8;" value="TANG NANO 9K&#xa;SPI · PWM · encoder" vertex="1">
+          <mxGeometry height="95" width="190" x="665" y="222.5" as="geometry" />
+        </mxCell>
+        <mxCell id="drv" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#17191f;strokeColor=#eceff2;strokeWidth=2;fontColor=#ffffff;fontSize=17;align=center;verticalAlign=middle;spacing=8;" value="DRV8833&#xa;Trái / phải" vertex="1">
+          <mxGeometry height="95" width="150" x="950" y="222.5" as="geometry" />
+        </mxCell>
+        <mxCell id="enc" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#17191f;strokeColor=#eceff2;strokeWidth=2;fontColor=#ffffff;fontSize=17;align=center;verticalAlign=middle;spacing=8;" value="ENCODER BÁNH&#xa;Xung OUT" vertex="1">
+          <mxGeometry height="72" width="190" x="665" y="387.5" as="geometry" />
+        </mxCell>
+        <mxCell id="a" edge="1" parent="1" source="web" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#f0444c;strokeWidth=2;endArrow=block;endFill=1;fontSize=13;fontColor=#ffffff;labelBackgroundColor=#0b0c0f;" target="motion" value="WebSocket">
+          <mxGeometry relative="1" x="-0.2192" y="12" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="b" edge="1" parent="1" source="brain" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#f0444c;strokeWidth=2;endArrow=block;endFill=1;fontSize=13;fontColor=#ffffff;labelBackgroundColor=#0b0c0f;startArrow=block;startFill=1;" target="motion" value="UART hai chiều">
+          <mxGeometry relative="1" x="0.0769" y="12" as="geometry">
+            <mxPoint y="-1" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="c" edge="1" parent="1" source="sensors" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#f0444c;strokeWidth=2;endArrow=block;endFill=1;fontSize=13;fontColor=#ffffff;labelBackgroundColor=#0b0c0f;" target="motion" value="GPIO / I²C">
+          <mxGeometry relative="1" x="-0.3358" y="11" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="d" edge="1" parent="1" source="motion" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#f0444c;strokeWidth=2;endArrow=block;endFill=1;fontSize=13;fontColor=#ffffff;labelBackgroundColor=#0b0c0f;startArrow=block;startFill=1;" target="tang" value="SPI hai chiều">
+          <mxGeometry relative="1" x="0.0526" y="12" as="geometry">
+            <mxPoint y="-1" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e" edge="1" parent="1" source="tang" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#f0444c;strokeWidth=2;endArrow=block;endFill=1;fontSize=13;fontColor=#ffffff;labelBackgroundColor=#0b0c0f;" target="drv" value="PWM / chiều">
+          <mxGeometry relative="1" x="0.0588" y="13" as="geometry">
+            <mxPoint y="1" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="f" edge="1" parent="1" source="enc" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#f0444c;strokeWidth=2;endArrow=block;endFill=1;fontSize=13;fontColor=#ffffff;labelBackgroundColor=#0b0c0f;" target="tang" value="xung">
+          <mxGeometry relative="1" x="0.1429" y="20" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

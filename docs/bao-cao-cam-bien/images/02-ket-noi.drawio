@@ -1,0 +1,57 @@
+<mxfile host="Electron">
+  <diagram name="AW-CAR  |  ĐƯỜNG TÍN HIỆU" id="0">
+    <mxGraphModel dx="2189" dy="1066" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1100" pageHeight="560" background="#0b0c0f" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="background" parent="1" style="rounded=0;strokeColor=none;fillColor=#0b0c0f;html=1;" value="" vertex="1">
+          <mxGeometry height="560" width="1150" x="-40" y="-10" as="geometry" />
+        </mxCell>
+        <mxCell id="title" parent="1" style="text;html=1;align=left;fontColor=#ffffff;fontSize=24;fontStyle=1;" value="AW-CAR  |  ĐƯỜNG TÍN HIỆU" vertex="1">
+          <mxGeometry height="36" width="1030" x="35" y="22" as="geometry" />
+        </mxCell>
+        <mxCell id="sonar" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#17191f;strokeColor=#f0444c;strokeWidth=2;fontColor=#ffffff;fontSize=17;align=center;verticalAlign=middle;spacing=8;" value="BA HC-SR04&#xa;U19  ·  TRIG1 / ECHO15&#xa;U20  ·  TRIG2 / ECHO16&#xa;U21  ·  TRIG21 / ECHO4&#xa;TRIG nối GPIO trực tiếp" vertex="1">
+          <mxGeometry height="160" width="275" x="20" y="170" as="geometry" />
+        </mxCell>
+        <mxCell id="divider" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#17191f;strokeColor=#eceff2;strokeWidth=2;fontColor=#ffffff;fontSize=17;align=center;verticalAlign=middle;spacing=8;" value="BA BỘ CHIA ÁP&#xa;10 kΩ / 15 kΩ&#xa;Mỗi ECHO một bộ" vertex="1">
+          <mxGeometry height="115" width="220" x="370" y="192.5" as="geometry" />
+        </mxCell>
+        <mxCell id="motion" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#17191f;strokeColor=light-dark(#F0444C,#FF0000);strokeWidth=2;fontColor=#ffffff;fontSize=17;align=center;verticalAlign=middle;spacing=8;" value="ESP32-S3 MOTION&#xa;GPIO + I²C" vertex="1">
+          <mxGeometry height="100" width="220" x="690" y="200" as="geometry" />
+        </mxCell>
+        <mxCell id="vl" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#17191f;strokeColor=#eceff2;strokeWidth=2;fontColor=#ffffff;fontSize=17;align=center;verticalAlign=middle;spacing=8;" value="VL53L0X · SAU&#xa;SDA11 / SCL12" vertex="1">
+          <mxGeometry height="75" width="210" x="530" y="390" as="geometry" />
+        </mxCell>
+        <mxCell id="mpu" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#17191f;strokeColor=#eceff2;strokeWidth=2;fontColor=#ffffff;fontSize=17;align=center;verticalAlign=middle;spacing=8;" value="MPU · 6 TRỤC&#xa;SDA6 / SCL7" vertex="1">
+          <mxGeometry height="75" width="185" x="880" y="390" as="geometry" />
+        </mxCell>
+        <mxCell id="enc" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#17191f;strokeColor=#eceff2;strokeWidth=2;fontColor=#ffffff;fontSize=17;align=center;verticalAlign=middle;spacing=8;" value="ENCODER → TANG&#xa;Đếm xung · SPI về Motion" vertex="1">
+          <mxGeometry height="75" width="300" x="650" y="70" as="geometry" />
+        </mxCell>
+        <mxCell id="a" edge="1" parent="1" source="sonar" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#f0444c;strokeWidth=2;endArrow=block;endFill=1;fontSize=13;fontColor=#ffffff;labelBackgroundColor=#0b0c0f;" target="divider" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="d" edge="1" parent="1" source="divider" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#f0444c;strokeWidth=2;endArrow=block;endFill=1;fontSize=13;fontColor=#ffffff;labelBackgroundColor=#0b0c0f;" target="motion" value="ECHO ×3">
+          <mxGeometry relative="1" x="0.0233" y="-20" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e" edge="1" parent="1" source="vl" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#f0444c;strokeWidth=2;endArrow=block;endFill=1;fontSize=13;fontColor=#ffffff;labelBackgroundColor=#0b0c0f;" target="motion" value="I²C">
+          <mxGeometry relative="1" x="0.0196" y="15" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="f" edge="1" parent="1" source="mpu" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#f0444c;strokeWidth=2;endArrow=block;endFill=1;fontSize=13;fontColor=#ffffff;labelBackgroundColor=#0b0c0f;" target="motion" value="I²C">
+          <mxGeometry relative="1" x="-0.0286" y="-15" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="g" edge="1" parent="1" source="enc" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#f0444c;strokeWidth=2;endArrow=block;endFill=1;fontSize=13;fontColor=#ffffff;labelBackgroundColor=#0b0c0f;" target="motion" value="SPI qua Tang">
+          <mxGeometry relative="1" x="-0.0909" y="50" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

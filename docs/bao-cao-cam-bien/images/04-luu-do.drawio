@@ -1,0 +1,63 @@
+<mxfile host="Electron">
+  <diagram name="AW-CAR  |  TỪ CẢM BIẾN ĐẾN PHẢN XẠ" id="0">
+    <mxGraphModel dx="1089" dy="506" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1100" pageHeight="560" background="#0b0c0f" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="background" parent="1" style="rounded=0;strokeColor=none;fillColor=#0b0c0f;html=1;" value="" vertex="1">
+          <mxGeometry height="560" width="1100" as="geometry" />
+        </mxCell>
+        <mxCell id="title" parent="1" style="text;html=1;align=left;fontColor=#ffffff;fontSize=24;fontStyle=1;" value="AW-CAR  |  TỪ CẢM BIẾN ĐẾN PHẢN XẠ" vertex="1">
+          <mxGeometry height="36" width="1030" x="35" y="22" as="geometry" />
+        </mxCell>
+        <mxCell id="sample" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#17191f;strokeColor=#eceff2;strokeWidth=2;fontColor=#ffffff;fontSize=17;align=center;verticalAlign=middle;spacing=8;" value="LẤY MẪU&#xa;Siêu âm · VL · MPU" vertex="1">
+          <mxGeometry height="80" width="185" x="30" y="130" as="geometry" />
+        </mxCell>
+        <mxCell id="quality" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#17191f;strokeColor=#eceff2;strokeWidth=2;fontColor=#ffffff;fontSize=17;align=center;verticalAlign=middle;spacing=8;" value="KIỂM TRA MẪU&#xa;Giá trị · tuổi · trạng thái" vertex="1">
+          <mxGeometry height="80" width="200" x="265" y="130" as="geometry" />
+        </mxCell>
+        <mxCell id="decide" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#17191f;strokeColor=light-dark(#F0444C,#FF0000);strokeWidth=2;fontColor=#ffffff;fontSize=17;align=center;verticalAlign=middle;spacing=8;" value="MOTION&#xa;So ngưỡng theo&#xa;hướng di chuyển" vertex="1">
+          <mxGeometry height="80" width="200" x="540" y="130" as="geometry" />
+        </mxCell>
+        <mxCell id="command" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#17191f;strokeColor=#eceff2;strokeWidth=2;fontColor=#ffffff;fontSize=17;align=center;verticalAlign=middle;spacing=8;" value="TANG + DRIVER&#xa;Nhận lệnh · PWM" vertex="1">
+          <mxGeometry height="80" width="215" x="830" y="130" as="geometry" />
+        </mxCell>
+        <mxCell id="blocked" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#17191f;strokeColor=#f0444c;strokeWidth=2;fontColor=#ffffff;fontSize=17;align=center;verticalAlign=middle;spacing=8;" value="GẶP VẬT CẢN&#xa;Đưa lệnh về 0" vertex="1">
+          <mxGeometry height="80" width="200" x="540" y="310" as="geometry" />
+        </mxCell>
+        <mxCell id="survey" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#17191f;strokeColor=#eceff2;strokeWidth=2;fontColor=#ffffff;fontSize=17;align=center;verticalAlign=middle;spacing=8;" value="ĐO LẠI &amp;amp; TÌM HƯỚNG&lt;br&gt;Xoay từng bước hoặc lùi&lt;br&gt;Khi có điều kiện phù hợp" vertex="1">
+          <mxGeometry height="95" width="235" x="820" y="302.5" as="geometry" />
+        </mxCell>
+        <mxCell id="display" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#17191f;strokeColor=#eceff2;strokeWidth=2;fontColor=#ffffff;fontSize=17;align=center;verticalAlign=middle;spacing=8;" value="DASHBOARD&#xa;Trạng thái và khoảng cách" vertex="1">
+          <mxGeometry height="80" width="230" x="250" y="317.5" as="geometry" />
+        </mxCell>
+        <mxCell id="a" edge="1" parent="1" source="sample" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#f0444c;strokeWidth=2;endArrow=block;endFill=1;fontSize=13;fontColor=#ffffff;labelBackgroundColor=#0b0c0f;" target="quality" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="b" edge="1" parent="1" source="quality" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#f0444c;strokeWidth=2;endArrow=block;endFill=1;fontSize=13;fontColor=#ffffff;labelBackgroundColor=#0b0c0f;" target="decide" value="mẫu mới">
+          <mxGeometry relative="1" x="-0.0667" y="10" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="c" edge="1" parent="1" source="decide" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#f0444c;strokeWidth=2;endArrow=block;endFill=1;fontSize=13;fontColor=#ffffff;labelBackgroundColor=#0b0c0f;" target="command" value="không chặn">
+          <mxGeometry relative="1" x="-0.1111" y="10" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="d" edge="1" parent="1" source="decide" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#f0444c;strokeWidth=2;endArrow=block;endFill=1;fontSize=13;fontColor=#ffffff;labelBackgroundColor=#0b0c0f;" target="blocked" value="bị chặn">
+          <mxGeometry relative="1" y="25" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e" edge="1" parent="1" source="blocked" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#f0444c;strokeWidth=2;endArrow=block;endFill=1;fontSize=13;fontColor=#ffffff;labelBackgroundColor=#0b0c0f;" target="survey" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="f" edge="1" parent="1" source="quality" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#f0444c;strokeWidth=2;endArrow=block;endFill=1;fontSize=13;fontColor=#ffffff;labelBackgroundColor=#0b0c0f;" target="display" value="hiển thị">
+          <mxGeometry relative="1" x="-0.0698" y="25" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

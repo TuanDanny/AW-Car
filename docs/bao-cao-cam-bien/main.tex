@@ -1,0 +1,319 @@
+\documentclass[12pt,a4paper]{report}
+\usepackage{fontspec}
+\setmainfont{lmroman12-regular.otf}[BoldFont=lmroman12-bold.otf,ItalicFont=lmroman12-italic.otf,BoldItalicFont=lmroman10-bolditalic.otf]
+\setsansfont{lmsans10-regular.otf}[BoldFont=lmsans10-bold.otf,ItalicFont=lmsans10-oblique.otf]
+\setmonofont{lmmono10-regular.otf}
+\usepackage{geometry}
+\usepackage{indentfirst}
+\usepackage{needspace}
+\geometry{left=30mm,right=25mm,top=25mm,bottom=25mm}
+\usepackage{graphicx,amsmath,booktabs,longtable,array,float,xcolor,hyperref}
+\usepackage[font={small,it},justification=centering]{caption}
+\hypersetup{colorlinks=true,linkcolor=black,urlcolor=red!60!black,citecolor=red!60!black,breaklinks=true}
+\renewcommand{\contentsname}{Mục lục}
+\renewcommand{\listfigurename}{Danh mục hình}
+\renewcommand{\listtablename}{Danh mục bảng}
+\renewcommand{\chaptername}{Chương}
+\renewcommand{\bibname}{Tài liệu tham khảo}
+\renewcommand{\figurename}{Hình}
+\renewcommand{\tablename}{Bảng}
+\setlength{\parindent}{1.2em}
+\setlength{\parskip}{0.35em}
+\renewcommand{\arraystretch}{1.25}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\reportfigure}[3]{\begin{figure}[H]\centering\includegraphics[width=\textwidth]{images/#1.png}\caption{#2}\label{#3}\end{figure}}
+\newcommand{\reportkicad}[3]{\begin{figure}[H]\centering\includegraphics[width=0.86\textwidth]{images/#1.png}\caption{#2}\label{#3}\end{figure}}
+\begin{document}
+\hypersetup{pageanchor=false}
+\begin{titlepage}\centering
+{\large TRƯỜNG: \dotfill\\[0.4cm] KHOA / BỘ MÔN: \dotfill\\[1.8cm]}
+{\large\bfseries BÁO CÁO ĐỀ TÀI\\[0.9cm]}
+{\LARGE\bfseries XE ĐIỀU KHIỂN BỐN BÁNH AW--CAR\\[0.5cm]}
+{\Large\bfseries HỆ CẢM BIẾN VÀ PHẢN XẠ NÉ VẬT CẢN\\[1.5cm]}
+{\large Tổng quan hệ thống, phân tích cảm biến và kiểm thử\\[1.5cm]}
+\begin{flushleft}\hspace{1cm}Sinh viên thực hiện: \dotfill\\[0.5cm]
+\hspace{1cm}Nhóm / lớp: \dotfill\\[0.5cm]
+\hspace{1cm}Giảng viên hướng dẫn: \dotfill\\[0.5cm]
+\hspace{1cm}Môn học: Cảm biến và tích hợp hệ thống\end{flushleft}
+\vfill{\large Địa điểm, tháng \ldots\ năm \ldots}
+\end{titlepage}
+\hypersetup{pageanchor=true}
+\pagenumbering{roman}
+\setcounter{tocdepth}{1}
+\tableofcontents\clearpage
+\listoffigures\clearpage
+\listoftables\clearpage
+\chapter*{Danh mục từ viết tắt}\addcontentsline{toc}{chapter}{Danh mục từ viết tắt}
+\begin{longtable}{|L{0.18\textwidth}|L{0.72\textwidth}|}\hline
+\textbf{Ký hiệu} & \textbf{Ý nghĩa} \\\hline\endhead
+ADC & Bộ chuyển đổi tín hiệu tương tự sang số. \\ \hline
+ECHO & Xung phản hồi của module siêu âm, có độ rộng liên quan đến thời gian truyền âm. \\ \hline
+FPGA & Mạch logic khả trình. \\ \hline
+GPIO & Chân vào/ra số đa dụng. \\ \hline
+I²C & Bus nối tiếp hai dây dữ liệu SDA và xung SCL. \\ \hline
+IMU / MPU & Bộ đo quán tính / module đo gia tốc và tốc độ góc. \\ \hline
+PWM & Điều chế độ rộng xung. \\ \hline
+SPI / UART & Hai giao diện truyền thông nối tiếp. \\ \hline
+ToF & Thời gian truyền tới mục tiêu và quay lại. \\ \hline
+TRIG & Xung kích hoạt phép đo của module siêu âm. \\ \hline
+VL & Tên viết tắt của cảm biến VL53L0X trong báo cáo. \\\hline\end{longtable}
+\chapter*{Tóm tắt đề tài}\addcontentsline{toc}{chapter}{Tóm tắt đề tài}
+AW--Car là đề tài xây dựng mô hình xe điều khiển bốn bánh có khả năng nhận biết vật cản và hỗ trợ người dùng lựa chọn hướng di chuyển. Xe sử dụng hai nhóm động cơ trái và phải; người dùng gửi lệnh qua giao diện Web. Mục tiêu của đề tài là kết hợp kiến thức về cảm biến, vi điều khiển và xử lý tín hiệu số để tạo hệ thống quan sát môi trường và phản ứng với tình huống khi xe di chuyển.
+
+Hệ thống gồm hai bộ ESP32-S3 và một FPGA Tang Nano 9K. ESP32-S3 Motion tiếp nhận lệnh điều khiển, thu thập dữ liệu cảm biến và đưa ra quyết định chuyển động. ESP32-S3 Brain đảm nhiệm các chức năng âm thanh và giao tiếp AI. Tang Nano 9K nhận lệnh từ Motion, tạo tín hiệu điều khiển động cơ và thu nhận xung từ encoder bánh xe. Các khối trao đổi dữ liệu để phối hợp hoạt động.
+
+Báo cáo tập trung vào hệ cảm biến, gồm ba cảm biến siêu âm HC-SR04 theo dõi phía trước và hai bên, cảm biến khoảng cách VL53L0X hướng về phía sau, cảm biến quán tính MPU và một encoder bánh xe. Nội dung trình bày nguyên lý hoạt động, vai trò, cách kết nối và xử lý dữ liệu của từng loại; đồng thời mô tả cách Motion sử dụng kết quả đo cùng lệnh người lái để hỗ trợ dừng hoặc tìm hướng đi khi chức năng né vật cản được bật.
+
+Quá trình thực hiện bao gồm tìm hiểu tài liệu kỹ thuật, đối chiếu mã nguồn với cấu hình hệ thống, mô phỏng một số tình huống và quan sát hoạt động trên xe. Kết quả cho thấy hệ thống đã tích hợp được dữ liệu phục vụ điều khiển và thử nghiệm né vật cản. Tuy nhiên, vùng quan sát, độ trễ và quãng dừng còn cần được đo thêm trên xe thực tế; do đó báo cáo không khẳng định xe có thể tránh mọi vật cản trong mọi điều kiện.
+\clearpage\pagenumbering{arabic}
+\chapter{Giới thiệu đề tài}
+\section{Lý do chọn đề tài}
+Trong các hệ thống xe tự hành và robot di động, cảm biến giữ vai trò thu thập thông tin về môi trường xung quanh. Nếu chỉ điều khiển động cơ theo lệnh của người dùng, xe khó chủ động xử lý khi gặp vật cản. Việc kết hợp các cảm biến khoảng cách và cảm biến chuyển động giúp xe có thêm dữ liệu để lựa chọn hướng di chuyển phù hợp.
+
+Xuất phát từ kiến thức đã học trong môn Cảm biến và tích hợp hệ thống, nhóm lựa chọn xây dựng mô hình xe bốn bánh AW--Car. Thông qua đề tài, nhóm có thể tìm hiểu nguyên lý đo, cách kết nối cảm biến với vi điều khiển và vận dụng kết quả đo vào một hệ thống thực tế.
+\section{Phạm vi thực hiện}
+\subsection{Ý tưởng triển khai}
+Xe sử dụng ba cảm biến HC-SR04 bố trí ở phía trước, chếch trái và chếch phải; VL53L0X quan sát phía sau. ESP32-S3 Motion thu thập dữ liệu khoảng cách, kết hợp thông tin từ MPU và encoder để hỗ trợ xử lý chuyển động. Người dùng có thể điều khiển xe và theo dõi trạng thái cảm biến trên giao diện Web.
+\subsection{Nội dung thực hiện}
+Nhóm tìm hiểu nguyên lý hoạt động, thiết kế đường kết nối, xây dựng chương trình lấy mẫu và xử lý dữ liệu cảm biến. Các giá trị khoảng cách được so sánh với ngưỡng lựa chọn để hỗ trợ dừng, đổi hướng hoặc tìm đường khi gặp vật cản. Phạm vi đề tài tập trung vào mô hình xe và phản xạ cục bộ, chưa xây dựng bản đồ môi trường hay hệ thống định vị tự hành hoàn chỉnh.
+\subsection{Mục tiêu hướng đến}
+Hoàn thiện hệ thống thu thập và hiển thị dữ liệu cảm biến, vận dụng kết quả đo vào chức năng né vật cản, đồng thời khảo sát những hạn chế của phép đo trong quá trình xe hoạt động.
+
+\chapter{Tổng quan hệ thống AW--Car}
+\section{Kiến trúc toàn xe}
+AW--Car là mô hình xe bốn bánh sử dụng hai nhóm động cơ trái và phải. Người vận hành gửi lệnh qua dashboard; hệ thống tiếp nhận lệnh, quan sát trạng thái xe và tạo tín hiệu điều khiển cho hai nhóm động cơ. Thiết kế phân công nhiệm vụ cho hai ESP32-S3 và một FPGA Tang Nano 9K, qua đó tách phần giao diện, xử lý cảm biến và tạo tín hiệu điều khiển động cơ thành các khối có chức năng rõ ràng.
+
+Trong quá trình vận hành, Motion là đầu mối kết hợp lệnh của người dùng với thông tin từ cảm biến. Sau khi xử lý, Motion chuyển yêu cầu sang Tang Nano 9K; Tang tạo tín hiệu điều khiển cho các driver và tiếp nhận xung encoder để phản hồi trạng thái bánh xe. Brain trao đổi với Motion để bổ sung chức năng giao tiếp bằng âm thanh và AI. Cách phân chia này giúp nhóm tìm hiểu, kiểm tra và phát triển từng khối trong mối liên hệ với hoạt động chung của xe.
+
+Hình \ref{fig:overview} trình bày quan hệ giữa các khối ở mức toàn hệ thống. Mũi tên mô tả luồng thông tin hoặc điều khiển; hình không thay thế sơ đồ dây và không biểu diễn toàn bộ các đường cấp nguồn.
+\reportfigure{01-tong-quan}{Các khối chính và luồng dữ liệu trong hệ thống AW--Car.}{fig:overview}
+\Needspace{18\baselineskip}
+\section{Nhiệm vụ của các khối}
+\begin{longtable}{|L{0.24\textwidth}|L{0.66\textwidth}|}\hline \textbf{Khối} & \textbf{Nhiệm vụ} \\\hline\endhead
+Dashboard & Cho phép người dùng chọn chế độ, gửi lệnh điều khiển và theo dõi trạng thái xe qua kết nối mạng với Motion. \\
+ESP32-S3 Brain & Đảm nhiệm các chức năng âm thanh, giao tiếp AI và hiển thị OLED; trao đổi lệnh, trạng thái với Motion qua UART. \\
+ESP32-S3 Motion & Tiếp nhận lệnh, đọc cảm biến khoảng cách và quán tính, phân xử chuyển động rồi gửi lệnh sang Tang. \\
+Tang Nano 9K & Nhận lệnh qua SPI, tạo tín hiệu PWM và chiều cho hai nhóm động cơ; tiếp nhận xung encoder và cung cấp dữ liệu phản hồi. \\
+DRV8833 và động cơ & Driver nhận tín hiệu điều khiển từ Tang để cấp công suất cho hai nhóm động cơ trái và phải. \\
+Hệ cảm biến & Ba đầu siêu âm, một đầu đo phía sau, MPU và encoder cung cấp thông tin phục vụ quan sát và xử lý chuyển động. \\\hline\end{longtable}
+
+\section{Các đường trao đổi chính}
+Dashboard và Motion trao đổi qua kết nối mạng; Brain trao đổi với Motion qua UART. Motion gửi lệnh và nhận trạng thái từ Tang qua SPI. Tang xuất tín hiệu PWM và chiều tới các driver, đồng thời nhận xung encoder. Các đường này có nhiệm vụ khác nhau: trạng thái hoặc ACK cho biết dữ liệu đã được xử lý ở mức giao tiếp, không trực tiếp chứng minh bánh xe đã dừng hay xe đã di chuyển đúng quãng đường mong muốn \cite{repo,release}.
+
+Chương này giới thiệu các khối và quan hệ giữa chúng. Cách bố trí, kết nối từng đầu đo và quá trình sử dụng mẫu cảm biến được trình bày riêng trong Chương \ref{chap:sensor-system}.
+
+\chapter{Danh mục cảm biến và cơ sở lựa chọn}
+\enlargethispage{2\baselineskip}
+Hệ cảm biến của mô hình gồm ba HC-SR04, một VL53L0X, một MPU sáu trục và \textbf{một encoder bánh xe}. Nhóm lựa chọn các thiết bị theo thông tin cần thu thập: khoảng cách đến vật cản, chuyển động của thân xe và xung từ bánh. Mỗi loại đảm nhiệm một vai trò riêng; kết quả đo được tổng hợp để hỗ trợ điều khiển, không thay thế hoàn toàn việc quan sát và kiểm tra trên xe.
+
+\begin{longtable}{|L{0.24\textwidth}|L{0.33\textwidth}|L{0.32\textwidth}|}\hline \textbf{Thiết bị} & \textbf{Công dụng} & \textbf{Lý do lựa chọn} \\\hline\endfirsthead\hline \textbf{Thiết bị} & \textbf{Công dụng} & \textbf{Lý do lựa chọn} \\\hline\endhead
+Ba HC-SR04 & Đo khoảng cách theo hướng trước, chếch trái và chếch phải. & Giao tiếp TRIG/ECHO đơn giản; có thể bố trí nhiều hướng để hỗ trợ né vật cản. \\
+Một VL53L0X & Đo khoảng cách phía sau, hỗ trợ xét điều kiện lùi. & Phép đo ToF bằng ánh sáng, kết nối I²C và kích thước module nhỏ. \\
+Một MPU sáu trục & Cung cấp số đo gia tốc và tốc độ góc của thân xe. & Bổ sung thông tin chuyển động và hỗ trợ xác nhận xe đã tương đối yên khi dò hướng. \\
+Một encoder một kênh & Cung cấp xung từ một bánh cho Tang Nano 9K. & Theo dõi số xung; có thể ước lượng chuyển động bánh sau khi hiệu chuẩn. \\\hline
+\caption{Danh mục và vai trò cảm biến trên xe.}\\\end{longtable}
+
+Ba HC-SR04 cùng loại được đặt theo các hướng khác nhau để bổ sung thông tin khi xe tiến và xét hướng rẽ. VL53L0X phụ trách quan sát phía sau; dữ liệu của nó không thay thế việc kiểm tra khu vực ngoài hướng nhìn của cảm biến. MPU cung cấp thông tin về thân xe, trong khi encoder chỉ phản ánh chuyển động của bánh được lắp cảm biến.
+
+
+\chapter{Hệ cảm biến: bố trí, kết nối và luồng xử lý}\label{chap:sensor-system}
+Chương này đi từ vị trí lắp và đường kết nối của từng cảm biến đến cách Motion tiếp nhận, kiểm tra và sử dụng dữ liệu. Các sơ đồ tập trung vào hệ cảm biến, bổ sung chi tiết cho kiến trúc toàn xe ở Chương 2.
+\section{Sơ đồ kết nối hệ cảm biến}
+Hình \ref{fig:wiring} mô tả đường tín hiệu từ các đầu đo đến bộ xử lý. Ba HC-SR04 được cấp nguồn 5 V; Motion phát TRIG trực tiếp và nhận ECHO sau mạch chia áp. VL53L0X và MPU trao đổi với Motion qua hai bus I²C riêng: VL53L0X dùng GPIO11/12, còn MPU dùng GPIO6/7. Encoder đưa xung tới Tang; Tang chuyển thông tin phản hồi về Motion qua SPI \cite{sensorrepo}.
+\reportfigure{02-ket-noi}{Sơ đồ luồng tín hiệu cảm biến.}{fig:wiring}
+Các nhánh I²C trong hình dùng để minh họa luồng dữ liệu, không thể hiện hai cảm biến dùng chung bus. Xe hiện dùng một encoder; vị trí lắp và chân nối thực tế cần đối chiếu trên xe.
+
+\section{Bố trí cảm biến trên xe}
+
+\reportfigure{03-bo-tri}{Hướng trục ba cảm biến siêu âm.}{fig:layout}
+Hình không mô tả chính xác độ phủ hoặc tỉ lệ cơ khí.
+Chọn trục tiến là $0^\circ$; U20 hướng về phía trái $+45^\circ$, U21 hướng phải $-45^\circ$. Góc này là \emph{hướng trục lắp}, không phải góc mở thực tế của cảm biến. Khoảng trống giữa các hướng nhìn, phản xạ xiên và hình dạng thân xe có thể tạo điểm mù. Kích thước thân xe khoảng $26\times13$ cm do người dùng cung cấp, cần đo lại trên cấu hình đã lắp đủ.
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.76\textwidth]{images/05-huong-truc.png}
+\caption{Hướng lắp các đầu đo nhìn từ trên xe.}
+\end{figure}
+Ba đầu siêu âm không được đặt song song. Đầu giữa theo hướng tiến, hai đầu bên nhìn chếch ra ngoài để quan sát khi xe đổi hướng. VL53L0X đặt phía sau để hỗ trợ kiểm tra đường lùi. Khi lắp, cần tránh để bánh hoặc khung che mặt phát và thu.
+
+\section{Trích sơ đồ cảm biến từ KiCad}
+Các hình dưới đây được trích từ file \code{candidate.kicad\_sch} trong thư mục \code{schematic/pcb-in/ban-di-day-dang-do} của dự án. Các hình U19, U20 và U21 cho thấy từng nhánh siêu âm cùng mạch chia áp ECHO; Các ảnh chụp tiếp theo thể hiện kết nối MPU, VL53L0X và nhánh encoder. Các hình là ảnh chụp sơ đồ KiCad do nhóm cung cấp; file schematic gốc không bị thay đổi. Tên lưới cho biết các điểm nối cùng tín hiệu trên sơ đồ, không biểu thị một dây vật lý duy nhất.
+\reportkicad{14-kicad-u19-user}{Schematic KiCad: U19 và mạch chia áp ECHO.}{fig:kicad-u19}
+\reportkicad{15-kicad-u20-user}{Trích schematic KiCad: U20 và mạch chia áp ECHO.}{fig:kicad-u20}
+\reportkicad{16-kicad-u21-user}{Schematic KiCad: U21 và mạch chia áp ECHO.}{fig:kicad-u21}
+\reportkicad{10-kicad-mpu}{Kết nối cảm biến quán tính MPU.}{fig:kicad-mpu}
+\reportkicad{11-kicad-vl53}{Kết nối cảm biến khoảng cách VL53L0X.}{fig:kicad-vl}
+\reportkicad{12-kicad-encoder-level}{Mạch chuyển mức cho tín hiệu encoder.}{fig:kicad-level}
+Sơ đồ thể hiện hai đường encoder dự kiến, nhưng cấu hình xe hiện tại chỉ sử dụng một encoder. Cần đối chiếu bên đang lắp và kênh thực tế trước khi đấu nối.
+\reportkicad{13-kicad-encoder}{Ví dụ đầu nối encoder phía phải trên sơ đồ.}{fig:kicad-encoder}
+Những hình này giúp đối chiếu tên lưới và chân trên sơ đồ, nhưng không thay thế kiểm tra điện áp, linh kiện và dây thực tế. Ký hiệu góc trên schematic cần quy đổi theo quy ước trục trong báo cáo; hai đầu bên đều hướng chếch $45^\circ$.
+
+\section{Luồng dữ liệu và phản xạ}
+Hình \ref{fig:flow} tóm tắt đường đi của dữ liệu từ cảm biến đến lệnh điều khiển. Motion tiếp nhận mẫu cùng trạng thái và thời điểm; dashboard hiển thị thông tin phục vụ người dùng. Riêng xung encoder được Tang xử lý trước khi dữ liệu đi về Motion qua SPI.
+\reportfigure{04-luu-do}{Luồng xử lý rút gọn từ lấy mẫu đến quyết định và phản hồi.}{fig:flow}
+Khi chức năng Né tránh được bật, Motion đối chiếu mẫu khoảng cách có thể sử dụng với ngưỡng và hướng chuyển động. Nếu phát hiện vật cản phía trước trong khi người dùng giữ lệnh Tiến, Motion đưa lệnh chuyển động về không và đánh giá điều kiện tìm hướng. Tùy mẫu cảm biến và trạng thái điều khiển, xe có thể xoay từng bước, dừng để đo lại hoặc lùi theo điều kiện của chương trình \cite{reflex}.
+
+Trạng thái không ECHO hoặc mẫu lỗi không xác nhận đường đi thực sự thông thoáng. Theo chính sách thử nghiệm của phiên bản tham chiếu, mẫu không dùng được có thể bị bỏ qua, do đó xe vẫn có nguy cơ đi vào vật không được phát hiện. Nhả nút, STOP, mất lệnh giữ hoặc thiếu ACK theo điều kiện firmware sẽ hủy quyền tiếp tục chuyển động. Lệnh PWM bằng không và ACK chỉ phản ánh trạng thái điều khiển; thời gian dừng hẳn còn phụ thuộc quán tính, nguồn và tải, cần được đo trên xe.
+
+\section{Cây thư mục từ repo đến mã cảm biến}
+Cây sau rút gọn theo commit \code{e726f3e}; các nhánh không liên quan trực tiếp được lược bớt. Xem cây đầy đủ tại \href{https://github.com/TuanDanny/AW-Car/tree/e726f3e}{repo AW--Car trên GitHub} \cite{repo}.
+\begin{verbatim}
+AW-Car/
+|-- docs/                   Tai lieu he thong
+|-- esp/
+|   `-- motion/
+|       |-- sensors/        Thu thap cam bien
+|       `-- main/reflex/    Xu ly phan xa ne
+|-- fpga/rtl/               RTL encoder va SPI
+|-- schematic/pcb-in/       So do mach va PCB
+`-- test/
+    |-- rtl/                Kiem thu logic FPGA
+    `-- vehicle_sim/        Mo phong xe
+\end{verbatim}
+Từ thư mục gốc, đi vào \code{esp/motion/sensors} để tìm mã đo khoảng cách và MPU; các điều kiện xử lý tiếp nằm trong \code{esp/motion/main/reflex}. Encoder được xử lý ở \code{fpga/rtl}; các phần sau sẽ mở rộng tiếp đường dẫn và vai trò từng file. Cấu trúc mã được cố định theo commit nêu trên, còn hình KiCad được trích từ file tại máy và cần đối chiếu với mạch đã lắp.
+
+\chapter{Cảm biến siêu âm HC-SR04}
+\section{Vị trí mã nguồn HC-SR04}
+Ba đầu U19, U20 và U21 dùng chung bộ đo và lập lịch; mã không tách thành ba thư mục riêng.
+\begin{verbatim}
+esp/motion/sensors/
+|-- ultrasonic.cpp             TRIG, ECHO va cong bo mau
+|-- ultrasonic.hpp             Giao dien du lieu
+`-- ultrasonic_schedule.hpp    Thoi gian va thu tu do
+\end{verbatim}
+File \href{https://github.com/TuanDanny/AW-Car/blob/e726f3e/esp/motion/sensors/ultrasonic.cpp}{\code{ultrasonic.cpp}} thực hiện phép đo; \href{https://github.com/TuanDanny/AW-Car/blob/e726f3e/esp/motion/sensors/ultrasonic_schedule.hpp}{\code{ultrasonic\_schedule.hpp}} quy định slot và thứ tự phát. Cách lựa chọn hướng được trình bày trong \href{https://github.com/TuanDanny/AW-Car/tree/e726f3e/esp/motion/main/reflex}{thư mục phản xạ}.
+
+\section{Nguyên lý và tính khoảng cách}
+HC-SR04 nhận xung TRIG, phát một chùm sóng siêu âm và đo thời gian ECHO. Với vận tốc âm $v$ và thời gian truyền khứ hồi $t$, khoảng cách gần đúng là
+\begin{equation}d=\frac{v\,t}{2}.\end{equation}
+Trong đó:
+\begin{itemize}
+\item $d$: khoảng cách từ cảm biến đến vật cản (m).
+\item $v$: vận tốc truyền âm trong không khí (m/s).
+\item $t$: thời gian sóng siêu âm truyền từ cảm biến đến vật cản và phản hồi về cảm biến (s).
+\item Hệ số $2$: quy đổi quãng đường khứ hồi thành khoảng cách một chiều.
+\end{itemize}
+Nếu dùng $v\approx343$ m/s ở điều kiện phòng, $d$ tính theo cm xấp xỉ $t$ tính bằng micro giây chia cho $58{,}3$. Vận tốc âm thay đổi theo nhiệt độ và môi trường; ví dụ khoảng cách 1 m tương ứng khoảng 5,83 ms thời gian bay khứ hồi, không đồng nghĩa toàn bộ hệ có thể phát lặp an toàn sau đúng khoảng đó. Cần tính thời gian tắt dao động, nhiễu và ECHO muộn \cite{hcsr04,ti}.
+
+Tài liệu module thông dụng ghi nguồn 5 V, tần số khoảng 40 kHz và dải danh định 2--400 cm \cite{hcsr04}. Góc quan sát được công bố cho module chỉ có tính tham khảo: mục tiêu nhỏ, bề mặt mềm hoặc nghiêng có thể trả sóng yếu.
+\section{Kết nối và bảo vệ mức tín hiệu}
+\begin{table}[H]\centering\begin{tabular}{|l|l|l|l|}\hline \textbf{Vị trí} & \textbf{Ký hiệu} & \textbf{TRIG} & \textbf{ECHO tới Motion} \\\hline Trước & U19 & GPIO1 & GPIO15 \\ Trái & U20 & GPIO2 & GPIO16 \\ Phải & U21 & GPIO21 & GPIO4 \\\hline\end{tabular}\caption{Chân tín hiệu siêu âm trong mã Motion.}\end{table}
+TRIG được điều khiển từ Motion. Theo sơ đồ V4, mỗi ECHO đi qua điện trở nối tiếp 10 k$\Omega$ và điện trở 15 k$\Omega$ xuống GND. Với đầu ra lý tưởng 5 V, mức tại điểm chia áp là $5\times15/(10+15)=3$ V; cần nối chung mass và đối chiếu giá trị linh kiện, điện áp thực trước khi cấp nguồn. Không nối thẳng ECHO 5 V vào GPIO 3,3 V khi chưa xác định mức an toàn \cite{sensorrepo}.
+\section{Ví dụ tính toán và sai số}
+Nếu ECHO kéo dài $2915\,\mu$s, khoảng cách tính được là $343\times2915\times10^{-6}/2\approx0,50$ m. Đây là ví dụ tính theo lý thuyết, không phải số đo thực nghiệm. Với ngưỡng mặc định 50 cm, mẫu này nằm gần biên quyết định dừng. Vì vậy, sai số đo và độ trễ cập nhật có thể ảnh hưởng đến thời điểm phản xạ.
+
+Khi nhiệt độ thay đổi, có thể dùng gần đúng $v=331,3+0,606T$ (m/s), với $T$ tính bằng độ C. Sai số còn đến từ góc phản xạ, nhiễu giữa các đầu phát và độ phân giải bộ định thời. Cần đo nhiều lần tại cùng một khoảng cách chuẩn để tính sai số trung bình và độ phân tán, thay vì chỉ chọn một mẫu đẹp.
+
+\section{Lịch đo và giới hạn}
+\subsection{Cơ sở chọn thời gian}
+Ba cảm biến siêu âm dùng chung môi trường truyền âm. Nếu phát quá gần nhau, một cảm biến có thể thu sóng phản xạ từ lần phát khác. Để giảm khả năng này, chương trình cho ba đầu đo phát luân phiên thay vì phát đồng thời. Tại mốc mã \code{e726f3e}, lớp lập lịch quy định slot tối thiểu 33 ms và cửa sổ chờ ECHO 30 ms cho mỗi lượt \cite{usschedule,uscode}.
+
+Từ công thức thời gian bay khứ hồi $t=2d/v$, với $v=343$ m/s và mục tiêu cách 70 cm, thời gian truyền âm lý tưởng là $t=2\times0{,}70/343\approx4{,}08$ ms. Với 1 m, thời gian tương ứng khoảng 5,83 ms; với 4 m, thời gian khoảng 23,32 ms. Các giá trị này chỉ tính thời gian truyền âm lý tưởng, chưa bao gồm độ trễ của module, phản xạ muộn hoặc nhiễu \cite{hcsr04}.
+
+Cửa sổ 30 ms đủ dài để nhận ECHO lý tưởng ở khoảng cách 4 m trong điều kiện trên. Slot 33 ms dài hơn cửa sổ 30 ms khoảng 3 ms theo giá trị cấu hình. Đây là lựa chọn lập lịch thận trọng để dành thêm thời gian giữa các lượt, chứ không phải kết luận rằng 3 ms đủ triệt tiêu sóng dư trong mọi môi trường. Mã nguồn ghi nhận các giá trị đã chọn nhưng không chứng minh chúng là tối ưu; cần đo giao thoa trên xe để đánh giá và điều chỉnh \cite{usschedule,sensorrepo}.
+
+\subsection{Cách chương trình thực hiện}
+Trong \code{ultrasonic.cpp}, Motion tạo xung TRIG rộng 12 $\mu$s, dùng bộ thu MCPWM ghi nhận hai cạnh ECHO, rồi tính khoảng cách theo thời gian giữa hai cạnh. Khi không có xung hoàn chỉnh trong cửa sổ chờ, chương trình công bố trạng thái phù hợp thay vì tự tạo một khoảng cách đo. Sau khi xử lý mẫu, task chờ phần còn lại của slot trước khi chuyển đầu đo; nếu có mẫu sớm, chương trình không chờ hết 30 ms để công bố mẫu \cite{uscode}.
+
+Thứ tự phụ thuộc chế độ ưu tiên. Ở chế độ thông thường, ba đầu đo lần lượt trước--trái--phải; theo lịch tối thiểu, mỗi đầu được kích lại sau ba slot, tức khoảng $3\times33=99$ ms. Khi ưu tiên phía trước, thứ tự là trước--trái--trước--phải: đầu trước có nhịp tối thiểu khoảng $2\times33=66$ ms, còn mỗi đầu bên khoảng $4\times33=132$ ms. Khi ưu tiên hai bên, chương trình luân phiên trái--phải, mỗi bên khoảng 66 ms theo lịch \cite{usschedule}.
+
+Các khoảng 66, 99 và 132 ms là khoảng cách theo slot tối thiểu, không phải cam kết về độ trễ thực đo. Lịch chạy của hệ điều hành, xử lý phần mềm và độ trễ ECHO có thể làm thời gian thực dài hơn. Thời điểm có kết quả còn tùy vật cản và trạng thái cảm biến; mất ECHO có thể chiếm gần hết cửa sổ chờ. Vì vậy, cần đo thời gian từ lúc vật xuất hiện đến khi nhận mẫu, phát lệnh dừng và xe dừng thực tế; không suy ra khả năng tránh va chạm chỉ từ chu kỳ phát.
+
+\chapter{VL53L0X và cảm biến quán tính}
+\section{VL53L0X ở phía sau}
+VL53L0X dùng nguyên lý ToF ánh sáng, phát tia hồng ngoại 940 nm và đọc khoảng cách qua I²C \cite{vl53}. Mã Motion dùng địa chỉ 7 bit \code{0x29}, SDA GPIO11 và SCL GPIO12. Hướng lắp phía sau cần bảo đảm mắt cảm biến không nhìn vào khung xe. Mặt kính, ánh sáng môi trường, độ phản xạ và bố trí thực tế ảnh hưởng kết quả.
+
+RangeStatus hợp lệ mới cho một giá trị đo để so sánh ngưỡng. Mẫu lỗi pha, tín hiệu yếu hoặc quá hạn không tự chứng minh đường trống. Theo chính sách thử nghiệm hiện tại của dự án, mẫu không dùng được bị bỏ qua trong nhiều quyết định; vì vậy mất nguồn hay dây tín hiệu có thể khiến xe vẫn được phép đi. Đây là giới hạn cần được người vận hành hiểu rõ, không phải cơ chế phát hiện vật an toàn.
+\subsection{Vị trí mã nguồn VL53L0X}
+\begin{verbatim}
+esp/motion/sensors/
+|-- laser_diag.cpp    Khoi tao, do va cong bo trang thai VL
+`-- laser_diag.hpp    Giao dien du lieu
+\end{verbatim}
+\href{https://github.com/TuanDanny/AW-Car/blob/e726f3e/esp/motion/sensors/laser_diag.cpp}{\code{laser\_diag.cpp}} khởi tạo và thực hiện phép đo phía sau; phần thư viện thiết bị được gọi từ file này. \href{https://github.com/TuanDanny/AW-Car/blob/e726f3e/esp/motion/main/reflex/ranges.hpp}{\code{ranges.hpp}} thuộc khối phản xạ và xử lý điều kiện khoảng cách theo trạng thái mẫu.
+
+\section{MPU sáu trục}
+MPU cung cấp ba trục gia tốc và ba trục tốc độ góc. Theo mã, bus I²C dùng SDA GPIO6, SCL GPIO7 và địa chỉ \code{0x68}. Tài liệu hệ thống ghi đã quan sát mã định danh \code{0x74}; cần kiểm tra mã in trên chip trước khi khẳng định chính xác model. Dữ liệu gyro giúp xác nhận xe đã tương đối yên giữa các bước khảo sát, không phải số đo góc xoay đã hiệu chuẩn.
+
+Ước lượng góc từ gyro cần tích phân $\theta(t)=\int\omega(t)\,dt$ và hiệu chỉnh độ lệch không, trục gắn, thời gian lấy mẫu. Sai số lệch không tích lũy theo thời gian; không suy ra góc chính xác chỉ từ thời gian kích động cơ. Tài liệu nhà sản xuất về IMU cho thấy sự khác nhau giữa thang đo gia tốc và tốc độ góc \cite{imu}.
+
+\subsection{Vị trí mã nguồn MPU}
+\begin{verbatim}
+esp/motion/sensors/
+|-- sensor_telemetry.cpp    Khoi tao va doc MPU
+`-- sensor_telemetry.hpp    Giao dien du lieu
+\end{verbatim}
+\href{https://github.com/TuanDanny/AW-Car/blob/e726f3e/esp/motion/sensors/sensor_telemetry.cpp}{\code{sensor\_telemetry.cpp}} quản lý kết nối I²C, đọc và công bố trạng thái MPU. Dữ liệu chuyển động được sử dụng trong luồng phản xạ; cần đối chiếu điều kiện cụ thể trong \href{https://github.com/TuanDanny/AW-Car/blob/e726f3e/esp/motion/main/reflex/recovery.cpp}{\code{recovery.cpp}}.
+
+\chapter{Encoder và phản hồi chuyển động}
+Xe hiện dùng một encoder một kênh OUT, tạo chuỗi xung theo chuyển động của bánh được lắp; Tang đồng bộ và đếm cạnh trước khi chuyển dữ liệu về Motion qua SPI. Với $N$ xung, $P$ xung trên một vòng bánh và đường kính $D$, quãng đường lý tưởng là $s=N\pi D/P$. Công thức cần $P$ của hệ bánh thực tế, đơn vị và hiệu chỉnh trượt. Một kênh xung không xác định được chiều quay; không thay số đo chiều bằng hướng lệnh điều khiển. Thiết kế Tang và phân tích encoder được trình bày riêng trong báo cáo khối FPGA \cite{tang}.
+
+\section{Vị trí mã nguồn encoder}
+\begin{verbatim}
+fpga/rtl/
+|-- encoder.sv             Dong bo va dem xung encoder
+`-- spi32.sv               Giao tiep SPI voi Motion
+test/rtl/
+`-- tb_pwm_encoder.sv      Kiem thu PWM va encoder
+\end{verbatim}
+\href{https://github.com/TuanDanny/AW-Car/blob/e726f3e/fpga/rtl/encoder.sv}{\code{encoder.sv}} thực hiện phần xử lý xung trên Tang. Dữ liệu được đưa về Motion qua giao tiếp SPI của hệ thống; \href{https://github.com/TuanDanny/AW-Car/blob/e726f3e/test/rtl/tb_pwm_encoder.sv}{\code{tb\_pwm\_encoder.sv}} là một testbench liên quan, không phải phép đo thực tế trên bánh xe.
+
+\chapter{Xử lý dữ liệu và quyết định né}
+\section{Chất lượng và tuổi mẫu}
+Mẫu cần có trạng thái, thời điểm và giá trị để tránh nhầm dữ liệu cũ với dữ liệu mới. Ở mốc mã tham chiếu, giới hạn tuổi mẫu dùng trong phản xạ là 250 ms. Trạng thái không ECHO, ECHO bận, tín hiệu yếu hoặc lỗi không nên được trình bày thành một khoảng cách đo hợp lệ. Riêng chính sách thử nghiệm của xe hiện cho phép tiếp tục theo một số hướng nếu mẫu không dùng được; dây tuột và vật ở ngoài vùng đo có thể cho biểu hiện tương tự \cite{reflex,sensorrepo}.
+\section{Ngưỡng và bước tìm đường}
+Ngưỡng mặc định là 500 mm. Mẫu đo hợp lệ, còn mới và nằm trong ngưỡng mới là căn cứ phát hiện vật theo hướng đang xét. Ví dụ, nếu đầu trước đo 420 mm khi xe tiến với ngưỡng 500 mm, hệ thống chuyển sang xử lý vật cản. Nếu đầu đo không trả ECHO thì không thể kết luận khoảng cách lớn hơn 500 mm. Hai trường hợp cần được phân biệt trên giao diện và khi đánh giá kết quả.
+Giao diện cho chọn ngưỡng 30, 40, 50, 60 hoặc 70 cm. Khi quay tại chỗ, logic tham chiếu xét cảm biến bên cùng hướng; thân xe vẫn có thể quét vào vùng không được quan sát. Khi tự né, hướng xa và đủ điều kiện được ưu tiên, sau đó có thể thăm dò hướng không có mẫu dùng được theo chính sách đã chọn. Nếu lùi tìm đường, firmware so sánh điều kiện phía sau và đo lại trong bước lùi.
+
+Mã tham chiếu đặt thời hạn thử một bước xoay là 200 ms; tự lùi 120--250 ms nội suy theo khoảng cách gần nhất và ngưỡng, dùng envelope đề-pa hiện có. Những giá trị này là tham số thời gian, không bảo đảm góc xoay hay quãng lùi cố định. MPU quá hạn có thể ngăn tiếp tục tìm hướng theo luồng phản xạ. Hết một đợt tìm đường không có nghĩa được tiếp tục di chuyển khi thiếu heartbeat hoặc thiếu ACK \cite{reflex}.
+
+\chapter{Kiểm thử, kết quả và giới hạn}
+\section{Phân biệt các loại bằng chứng}
+\begin{longtable}{|L{0.24\textwidth}|L{0.65\textwidth}|}\hline \textbf{Loại bằng chứng} & \textbf{Ý nghĩa và giới hạn} \\\hline\endhead
+Datasheet & Nêu điều kiện và thông số danh định của thiết bị; không thay thử module và vật cản cụ thể. \\
+Mã nguồn & Cho biết ngưỡng, thời gian và logic dự kiến tại commit được nêu. \\
+Mô phỏng & Kiểm tra nhánh quyết định trong mô hình, không bao gồm đầy đủ động cơ, ma sát và phản xạ âm. \\
+Log, ACK & Xác nhận trạng thái hoặc lệnh đã truyền tại thời điểm ghi, không chứng minh xe đã dừng về cơ học. \\
+Thử xe & Cần ghi cấu hình, vật cản, tải, tốc độ, pin, số lần thử và cách đo để có thể lặp lại. \\\hline\end{longtable}
+Tài liệu dự án ghi nhận thử giữ Tiến, PWM về không khi có vật cản và SPI không lỗi trong một số lượt; người dùng cũng từng báo va chạm khi xe chạy nhanh \cite{release}. Quan sát này chưa xác định được tỉ lệ thành công, khoảng dừng hoặc nguyên nhân cho mọi tình huống.
+\section{Kế hoạch đo bổ sung}
+\enlargethispage{2\baselineskip}
+\begin{enumerate}
+\item Đo vùng phát hiện từng cảm biến ở các góc và khoảng cách khác nhau; thử bề mặt vuông góc, nghiêng, nhỏ và mềm.
+\item Ghi thời điểm vật xuất hiện, mẫu được cập nhật, lệnh PWM về không, ACK và lúc bánh dừng; tính quãng trôi ở nhiều mức ga và tải.
+\item Kiểm tra giao thoa khi ba đầu phát luân phiên, so sánh lịch cấu hình với nhịp thực đo.
+\item Thử mất ECHO, lỗi VL, MPU quá hạn, dây tuột và STOP trong môi trường có kiểm soát; ghi rõ chính sách cho phép chạy khi mất mẫu.
+\item Hiệu chuẩn encoder, hướng trục MPU và xác nhận lại pinout so với PCB đã lắp.
+\end{enumerate}
+
+\chapter{Kết luận và hướng phát triển}
+Hệ cảm biến kết hợp đo khoảng cách siêu âm, đo quang phía sau, quán tính và xung bánh; Motion là nơi tổng hợp mẫu và đưa quyết định phản xạ. Phân tách đường quan sát với khối PWM trên Tang giúp việc kiểm thử từng lớp rõ ràng hơn. Phần mềm đã có các ca mô phỏng và những lượt thử xe ban đầu, nhưng giới hạn cảm biến, chồng sóng và quãng dừng vẫn cần đo có phương pháp.
+
+Các bước tiếp theo là hoàn thiện đo vùng phủ, hiệu chuẩn MPU và encoder, đánh giá độ tin cậy khi mất dữ liệu, và xây dựng kiểm thử lặp lại với nhiều tốc độ. Mọi đề xuất phanh hoặc thay đổi chính sách mất mẫu cần được thiết kế và thử riêng trước khi áp dụng.
+
+\chapter*{Câu hỏi thường gặp khi bảo vệ}\addcontentsline{toc}{chapter}{Câu hỏi thường gặp khi bảo vệ}
+\textbf{Vì sao dùng ba siêu âm?} Để quan sát các hướng trước, chếch trái và chếch phải; ba đầu đo không bảo đảm phủ kín mọi vị trí quanh xe.
+
+\textbf{Vì sao không kích đồng thời?} Sóng từ đầu phát này có thể được đầu thu khác nhận, làm nhầm khoảng cách. Đo luân phiên giảm nguy cơ nhưng vẫn cần kiểm tra giao thoa thật.
+
+\textbf{Không ECHO có chắc đường trống?} Không. Ngoài vật quá xa, dây tuột, mất nguồn, góc phản xạ xấu và vật hấp thụ âm đều có thể dẫn tới không có mẫu dùng được.
+
+\textbf{Encoder có đo được chiều quay không?} Với một tín hiệu OUT, bộ đếm chỉ biết số cạnh. Muốn suy chiều cần tín hiệu bổ sung và logic phù hợp.
+
+\begin{thebibliography}{9}\addcontentsline{toc}{chapter}{Tài liệu tham khảo}
+\bibitem{hcsr04} ELECFREAKS, ``Ultrasonic Ranging Module HC-SR04,'' \url{https://cdn.sparkfun.com/datasheets/Sensors/Proximity/HCSR04.pdf}.
+\bibitem{vl53} STMicroelectronics, \emph{VL53L0X Time-of-Flight Ranging Sensor Datasheet}, \url{https://www.st.com/resource/en/datasheet/vl53l0x.pdf}.
+\bibitem{imu} InvenSense, \emph{MPU-6500 Product Specification}, PS-MPU-6500A-01, bản lưu tại \url{https://electropeak.com/pub/media/wysiwyg/files/MPU6500.pdf}. Tài liệu tham khảo nguyên lý dòng MPU; mã thực tế cần xác nhận.
+\bibitem{ti} Texas Instruments, \emph{Ultrasonic Sensing Basics}, application report SLAA907D, \url{https://www.ti.com/lit/an/slaa907d/slaa907d.pdf}.
+\bibitem{repo} Nhóm AW--Car, kho mã nguồn, mốc \code{e726f3e}, \url{https://github.com/TuanDanny/AW-Car/tree/e726f3e}.
+\bibitem{usschedule} Nhóm AW--Car, ``Mã lập lịch siêu âm tại commit e726f3e,'' \url{https://github.com/TuanDanny/AW-Car/blob/e726f3e/esp/motion/sensors/ultrasonic_schedule.hpp}.
+\bibitem{uscode} Nhóm AW--Car, ``Mã đo và công bố dữ liệu siêu âm tại commit e726f3e,'' \url{https://github.com/TuanDanny/AW-Car/blob/e726f3e/esp/motion/sensors/ultrasonic.cpp}.
+\bibitem{sensorrepo} Nhóm AW--Car, ``Cảm biến AW--Car V4,'' \url{https://github.com/TuanDanny/AW-Car/blob/e726f3e/esp/motion/sensors/README.md}.
+\bibitem{reflex} Nhóm AW--Car, ``Phản xạ né vật cản trên Motion,'' \url{https://github.com/TuanDanny/AW-Car/blob/e726f3e/esp/motion/main/reflex/README.md}.
+\bibitem{release} Nhóm AW--Car, ``Mốc tích hợp và trạng thái firmware,'' \url{https://github.com/TuanDanny/AW-Car/blob/e726f3e/docs/current-release.md}.
+\bibitem{tang} Nhóm AW--Car, \emph{Báo cáo Tang Nano 9K và encoder}, tài liệu nội bộ trong \code{docs/bao-cao-tang-nano}.
+\end{thebibliography}
+\appendix
+\chapter{Bảng đối chiếu khi lắp và thử}
+Trước khi đo, ghi phiên bản firmware, sơ đồ đấu dây thực tế, nguồn và mức ga. Kiểm tra hướng lắp, mass chung, điện áp sau chia ECHO, địa chỉ I²C, trạng thái MPU, kết nối encoder và chiều xoay bánh. Ghi kết quả theo từng lượt; không mặc định một lần thử thành nghiệm thu toàn bộ. Những thông tin trên bìa như tên trường, nhóm, giảng viên và ngày tháng được để trống chờ nhóm điền.
+\end{document}
