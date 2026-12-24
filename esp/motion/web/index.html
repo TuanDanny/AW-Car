@@ -611,8 +611,8 @@
     .cockpit-sensor[data-valid="true"] strong { color: #5eead4; }
 
     .cockpit-right-stack { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: 0 0 auto; }
-    .cockpit-actions { display: flex; flex: 0 0 auto; gap: 8px; }
-    .cockpit-velocity { color: #cfe5fa; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .cockpit-actions { display: flex; align-items: center; flex: 0 0 auto; gap: 8px; }
+    .cockpit-velocity { color: #cfe5fa; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .encoder-calibration { margin-top: 12px; display: grid; gap: 8px; }
     .encoder-calibration input, .encoder-calibration select { width: 100%; }
     .cockpit-exit, .cockpit-stop {
@@ -1072,8 +1072,8 @@
         <div class="cockpit-sensor" id="cockpit-rear" aria-label="Cảm biến sau VL"><span>VL</span><strong id="cockpit-rear-mm">—</strong><small id="cockpit-rear-state">Chưa có dữ liệu</small></div>
       </div>
       <div class="cockpit-right-stack">
-        <div class="cockpit-velocity" aria-label="Tốc độ bánh ước tính">Tốc độ bánh: <span id="cockpit-velocity">—</span> m/s</div>
         <div class="cockpit-actions">
+          <div class="cockpit-velocity" aria-label="Tốc độ bánh ước tính">Bánh: <span id="cockpit-velocity">—</span> m/s</div>
           <button id="cockpit-settings" class="cockpit-exit cockpit-icon" type="button" aria-label="Cài đặt" title="Cài đặt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m10 2-.6 3-2 .9-2.6-1.6-2.5 2.5L3.9 9l-.9 2-3 .6v3.5l3 .6.9 2-1.6 2.6 2.5 2.5 2.6-1.6 2 .9.6 3h3.5l.6-3 2-.9 2.6 1.6 2.5-2.5-1.6-2.6.9-2 3-.6v-3.5l-3-.6-.9-2 1.6-2.6-2.5-2.5-2.6 1.6-2-.9-.6-3z" transform="translate(1 -0.6) scale(.92)"/><circle cx="12" cy="12" r="3.5"/></svg></button>
           <button id="cockpit-stop" class="cockpit-stop" type="button">STOP</button>
           <button id="close-cockpit" class="cockpit-exit cockpit-icon" type="button" aria-label="Thoát điều khiển" title="Thoát"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
