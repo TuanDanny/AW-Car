@@ -23,3 +23,11 @@ Không đổi SPI/RTL/PID, priority, guard đảo chiều hoặc thời lượng
 
 Build: `python ../../utils/build_esp.py motion` từ thư mục này hoặc xem root hướng dẫn.
 Không nạp cho tới khi VM ngắt, các dây SPI/tháo fixture theo sơ đồ đã được xác nhận.
+
+Dashboard ngang hiển thị tốc độ ước lượng của bánh gắn encoder. Trong Cài đặt,
+kiểm tra đường kính bánh mặc định 65 mm, nhập số xung trên một vòng bánh đã tính tỉ số truyền và
+chọn bên gắn encoder; thông số lưu trên trình duyệt thiết bị. Khi chưa hiệu
+chuẩn, thiếu hai cạnh để xác định chu kỳ, không có xung trong 1,5 giây hoặc mất
+liên kết, giao diện hiện dấu gạch ngang. Một encoder không xác định chiều quay;
+tốc độ bánh có thể khác tốc độ thân xe do trượt hoặc khi xe xoay. Mất dây và
+bánh đứng yên đều có thể làm mất xung, cần kiểm tra phần cứng khi hiệu chuẩn.

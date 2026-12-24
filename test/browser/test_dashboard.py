@@ -745,6 +745,9 @@ class DashboardTests(unittest.TestCase):
         self.page.wait_for_function("matchMedia('(pointer: coarse)').matches")
         self.wait_zero()
         self.assertTrue(self.page.locator('.rotate-note').is_visible())
+        # CSS media queries can update before the resize/change event is delivered.
+        # Require the JS safety handler to disable the button within a bounded time.
+        self.page.wait_for_function("document.querySelector('#forward').disabled", timeout=250)
         self.assertTrue(self.page.locator('#forward').is_disabled())
         self.page.screenshot(path=str(prepare_output() / 'cockpit-portrait.png'))
         self.page.keyboard.up('w')

@@ -77,6 +77,8 @@ esp_err_t status(httpd_req_t* request) {
     cJSON_AddNumberToObject(f,"ack_left",s.ack_left);cJSON_AddNumberToObject(f,"ack_right",s.ack_right);
     cJSON_AddNumberToObject(f,"right_count",s.fpga.right_count);cJSON_AddBoolToObject(f,"left_seen",(s.fpga.flags&2)!=0);
     cJSON_AddBoolToObject(f,"right_seen",(s.fpga.flags&4)!=0);
+    cJSON_AddNumberToObject(f,"left_period_ticks",s.fpga.left_period_ticks);cJSON_AddNumberToObject(f,"right_period_ticks",s.fpga.right_period_ticks);
+    cJSON_AddNumberToObject(f,"left_age_ticks",s.fpga.left_age_ticks);cJSON_AddNumberToObject(f,"right_age_ticks",s.fpga.right_age_ticks);
     auto* b=cJSON_AddObjectToObject(r,"brain");cJSON_AddBoolToObject(b,"connected",s.brain_connected);
     cJSON_AddBoolToObject(b,"wifi",s.brain_connected&&(s.brain.flags&simple::kWifiReady));
     cJSON_AddBoolToObject(b,"cloud",s.brain_connected&&(s.brain.flags&simple::kCloudReady));
