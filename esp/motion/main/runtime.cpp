@@ -142,18 +142,23 @@ void Runtime::check_local_boot() {
        management::confirm_local_boot()==ESP_OK) end_update();
 }
 void Runtime::accept(const simple::Frame& f) {
-    simple::BrainState brain;simple::AiMove ai;
+    simple::BrainState brain;simple::AiMove ai;simple::ModeRequest voice;
+    auto move_frame=f;
+    const bool auto_start=f.type==simple::Type::AutoStart;
+    if(auto_start) move_frame.type=simple::Type::AiMove;
     portENTER_CRITICAL(&mux_);++snapshot_.uart_rx;portEXIT_CRITICAL(&mux_);
     if(simple::parse_brain_state(f,brain)) {
         portENTER_CRITICAL(&mux_);pending_.brain=true;pending_.brain_state=brain;pending_.brain_at=us()/1000;portEXIT_CRITICAL(&mux_);wake();
-    } else if(simple::parse_ai_move(f,ai)) {
+    } else if(simple::parse_ai_move(move_frame,ai) && (!auto_start || (ai.action==simple::Action::Forward && ai.speed && !ai.duration_ms))) {
         portENTER_CRITICAL(&mux_);
         // A command that cannot own the current mode must not overwrite a
         // queued Manual heartbeat. Control still validates AI again on consume.
         if (snapshot_.car.mode==simple::Mode::Ai && ai.generation==snapshot_.car.generation) {
-            pending_.source=Source::Ai;pending_.ai=ai;pending_.command_us=us();pending_.hold={};
+            pending_.source=Source::Ai;pending_.ai=ai;pending_.autonomous=auto_start;pending_.command_us=us();pending_.hold={};
         } else ++snapshot_.rejected;
         portEXIT_CRITICAL(&mux_);wake();
+    } else if(simple::parse_mode_request(f,voice)) {
+        portENTER_CRITICAL(&mux_);pending_.voice_mode=true;pending_.voice_request=voice;pending_.voice_received_us=us();portEXIT_CRITICAL(&mux_);wake();
     } else if(f.type==simple::Type::Stop && f.size==0) stop();
     else { portENTER_CRITICAL(&mux_);++snapshot_.uart_errors;portEXIT_CRITICAL(&mux_); }
 }
@@ -165,6 +170,9 @@ void Runtime::control_loop() {
     uint64_t probe_received_us=0,last_probe_received_us=0;
     bool previous_zero=false;unsigned zero_acks=0;
     FrontAvoidance avoidance;
+    bool autonomous=false;
+    uint32_t auto_generation=0;
+    uint8_t auto_duty=0;
     uint16_t clearance_mm = kDefaultClearanceMm;
     bool avoidance_zero_ack = false;
     uint64_t last_spi_ack_us = 0;
@@ -187,14 +195,23 @@ void Runtime::control_loop() {
         const bool change_clearance = !requested && !transition && inputs.clearance_mm &&
             inputs.clearance_mm != clearance_mm && core_.state().mode == simple::Mode::Manual;
         if (change_clearance) clearance_mm = inputs.clearance_mm;
-        if (requested || transition || inputs.stop || inputs.neutral || inputs.mode || inputs.disconnected || change_clearance)
+        if (requested || transition || inputs.stop || inputs.neutral || inputs.mode || inputs.voice_mode || inputs.disconnected || change_clearance)
             avoidance.cancel();
-        bool rejected=false, renew_attempted=false;
+        if(autonomous && (requested || transition || inputs.stop || inputs.neutral || inputs.mode || inputs.voice_mode || inputs.disconnected || change_clearance || inputs.source==Source::Ai)) {
+            autonomous=false;avoidance.cancel();
+            core_.ai({auto_generation,simple::Action::Neutral,0,100},now);
+        }
+        bool rejected=false, renew_attempted=false, voice_applied=false;
         if(requested || transition) rejected=inputs.source!=Source::None || inputs.mode;
         else if(inputs.stop || change_clearance) core_.stop(inputs.stop ? inputs.stop_reason : simple::Reason::Stop);
         else {
             if(inputs.disconnected) core_.disconnect();
             if(inputs.mode) core_.set_mode(inputs.new_mode);
+            if(inputs.voice_mode && !inputs.mode && !inputs.disconnected && !inputs.neutral && inputs.source==Source::None &&
+               lease_now>=inputs.voice_received_us && lease_now-inputs.voice_received_us<=500000) {
+                voice_applied=core_.request_mode(inputs.voice_request,now);
+                rejected=!voice_applied;
+            }
             if(inputs.neutral) {
                 core_.manual(simple::Action::Neutral,0,now);
                 rejected=inputs.source!=Source::None;
@@ -222,7 +239,31 @@ void Runtime::control_loop() {
                     }
                 }
             } else if(inputs.source==Source::Ai) {
-                rejected=!core_.ai(inputs.ai,now);
+                if(inputs.autonomous) {
+                    rejected=inputs.mode || inputs.voice_mode || inputs.disconnected ||
+                        !core_.ai({inputs.ai.generation,simple::Action::Neutral,0,100},now);
+                    if(!rejected) {
+                        auto_generation=inputs.ai.generation;auto_duty=inputs.ai.speed;
+                        avoidance.cancel();autonomous=avoidance.renew(lease_now,auto_duty);
+                    }
+                } else rejected=!core_.ai(inputs.ai,now);
+            }
+        }
+        if(inputs.voice_mode) {
+            const auto current=core_.state();
+            const bool applied=voice_applied && !requested && !transition && !inputs.stop && !change_clearance && !inputs.mode && !inputs.disconnected &&
+                !inputs.neutral && inputs.source==Source::None && !rejected && current.generation!=inputs.voice_request.generation &&
+                current.mode==inputs.voice_request.mode && current.action==simple::Action::Neutral;
+            simple::Frame reply{simple::Type::ModeResult,0,5,{}};
+            simple::write32(reply.payload.data(),inputs.voice_request.id);reply.payload[4]=applied?1:0;
+            xQueueSend(uart_out_,&reply,0);
+        }
+        if(autonomous) {
+            const auto state=core_.state();
+            const bool online=core_.brain_connected(now) && (core_.brain_state().flags&(simple::kWifiReady|simple::kCloudReady))==(simple::kWifiReady|simple::kCloudReady);
+            if(!online || !core_.fpga_connected(now) || state.generation!=auto_generation || state.mode!=simple::Mode::Ai ||
+               !avoidance.renew(lease_now,auto_duty)) {
+                autonomous=false;avoidance.cancel();core_.stop(simple::Reason::Stop);
             }
         }
         if (avoidance.active()) {
@@ -250,7 +291,11 @@ void Runtime::control_loop() {
                 const auto& rear = search.rear_observation;
                 search.rear = guard_sample(rear.mm, int64_t(rear.at_us), rear.mm != 0, sensor_now);
                 const auto action = avoidance.update(sensor_now, ranges, avoidance_zero_ack, last_spi_ack_us, search, clearance_mm, lease_now);
-                core_.manual(action, avoidance.duty(), now, avoidance.boost_allowed());
+                if(autonomous) {
+                    if(!avoidance.active() || !core_.ai({auto_generation,action,avoidance.duty(),100},now)) {
+                        autonomous=false;avoidance.cancel();core_.stop(simple::Reason::Stop);
+                    }
+                } else core_.manual(action, avoidance.duty(), now, avoidance.boost_allowed());
             }
         }
         prioritize_ultrasonic(avoidance.phase() == FrontAvoidance::Phase::Forward ? UltrasonicSchedule::Priority::Front :
@@ -298,6 +343,7 @@ void Runtime::control_loop() {
         snapshot_.maintenance=requested;snapshot_.driver_gpio=gpio_get_level(kDriver)!=0;
         snapshot_.startup=core_.startup_config();
         snapshot_.front_avoidance = avoidance.phase();
+        snapshot_.autonomous=autonomous;
         snapshot_.clearance_mm = clearance_mm;
         snapshot_.blocked_ranges = avoidance.blocked_ranges();
         auto& hold=snapshot_.hold;

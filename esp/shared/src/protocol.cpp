@@ -70,6 +70,13 @@ bool decode_spi_status(const SpiBytes& b,SpiStatus& out) {
     return true;
 }
 bool valid_action(Action a) { return uint8_t(a)<=uint8_t(Action::PivotRight); }
+Frame make_mode_request(uint16_t seq,const ModeRequest& r) {
+    Frame f{Type::ModeRequest,seq,9,{}};write32(f.payload.data(),r.generation);f.payload[4]=uint8_t(r.mode);write32(f.payload.data()+5,r.id);return f;
+}
+bool parse_mode_request(const Frame& f,ModeRequest& r) {
+    if(f.type!=Type::ModeRequest || f.size!=9 || f.payload[4]>1) return false;
+    r={read32(f.payload.data()),Mode(f.payload[4]),read32(f.payload.data()+5)};return r.id!=0;
+}
 Frame make_ai_move(uint16_t seq,const AiMove& m) {
     Frame f{Type::AiMove,seq,8,{}}; write32(f.payload.data(),m.generation);
     f.payload[4]=uint8_t(m.action); f.payload[5]=m.speed; write16(f.payload.data()+6,m.duration_ms); return f;
@@ -77,7 +84,7 @@ Frame make_ai_move(uint16_t seq,const AiMove& m) {
 bool parse_ai_move(const Frame& f,AiMove& m) {
     if(f.type!=Type::AiMove || f.size!=8) return false;
     const auto* p=f.payload.data(); AiMove v{read32(p),Action(p[4]),p[5],read16(p+6)};
-    if(!valid_action(v.action) || v.speed>100 || (v.duration_ms!=0 && (v.duration_ms<100 || v.duration_ms>3000))) return false;
+    if(!valid_action(v.action) || v.speed>100 || (v.duration_ms!=0 && (v.duration_ms<100 || v.duration_ms>kAiMaxDurationMs))) return false;
     m=v; return true;
 }
 Frame make_brain_state(uint16_t seq,const BrainState& s) {

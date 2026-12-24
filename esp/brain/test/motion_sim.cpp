@@ -75,8 +75,9 @@ int main(int argc, char** argv) {
     if (argc == 2 && std::string(argv[1]) == "--api") return check_api_commands();
     const char* commands[] = {"forward", "backward", "left", "right", "forward_left",
         "forward_right", "backward_left", "backward_right", "pivot_left", "pivot_right"};
+    assert(brain::kPttMoveDurationMs == 3000);
     const auto duty = brain::ThrottleToDutyPercent(brain::kDefaultThrottlePercent);
-    assert(duty == 64 && brain::ThrottleToDutyPercent(0) == 0 &&
+    assert(duty == 69 && brain::ThrottleToDutyPercent(0) == 0 &&
            brain::ThrottleToDutyPercent(20) == 71 &&
            brain::ThrottleToDutyPercent(100) == 100);
     // UART speed is already duty: Motion converts it to ticks, not throttle again.
@@ -119,7 +120,7 @@ int main(int argc, char** argv) {
         assert(motion.state().action == action);
     }
     assert(!motion.ai({state.generation, Action::Forward, 56, 99}, 100));
-    assert(!motion.ai({state.generation, Action::Forward, 56, 3001}, 100));
+    assert(!motion.ai({state.generation, Action::Forward, 56, 10001}, 100));
     assert(!motion.ai({state.generation, Action::Forward, 101, 800}, 100));
     assert(brainContext.CanMove(context, 600));
     assert(!brainContext.CanMove(context, 601));

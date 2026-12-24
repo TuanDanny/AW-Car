@@ -21,6 +21,23 @@ void links(simple::Control& c,uint64_t now) {
     c.fpga({},now);simple::BrainState brain{};brain.flags=3;c.brain(brain,now);
 }
 void codec() {
+    simple::ModeRequest mode{};
+    auto mode_frame=simple::make_mode_request(8,{123,simple::Mode::Ai,1});
+    CHECK(simple::parse_mode_request(mode_frame,mode));CHECK(mode.generation==123 && mode.mode==simple::Mode::Ai);
+    mode_frame.payload[4]=2;CHECK(!simple::parse_mode_request(mode_frame,mode));
+    mode_frame.size=4;CHECK(!simple::parse_mode_request(mode_frame,mode));
+    mode_frame=simple::make_mode_request(9,{123,simple::Mode::Ai,0});CHECK(!simple::parse_mode_request(mode_frame,mode));
+    simple::Control mode_control(123);
+    CHECK(!mode_control.request_mode({123,simple::Mode::Ai},1));
+    links(mode_control,1);CHECK(mode_control.manual(simple::Action::Forward,30,1));
+    mode_control.tick(1);mode_control.tick(2);
+    CHECK(mode_control.request_mode({123,simple::Mode::Ai},2));
+    CHECK(mode_control.state().mode==simple::Mode::Ai && !mode_control.driver_enabled() && mode_control.state().left==0);
+    CHECK(!mode_control.request_mode({123,simple::Mode::Manual},2));
+    CHECK(!mode_control.request_mode({mode_control.state().generation,simple::Mode::Manual},1000)); // stale links
+    const auto epoch=mode_control.state().generation;mode_control.stop();
+    CHECK(!mode_control.request_mode({epoch,simple::Mode::Ai},3));
+    CHECK(mode_control.state().mode==simple::Mode::Manual && !mode_control.driver_enabled());
     const auto* sample=reinterpret_cast<const uint8_t*>("123456789");
     CHECK(simple::crc16(sample,9)==0x29b1);
     std::mt19937 random(731);
@@ -59,7 +76,7 @@ void codec() {
     accepted=0;for(unsigned repeat=0;repeat<24;++repeat) for(size_t j=0;j<n;++j) accepted+=parser.push(out[j],received)?1:0;
     CHECK(accepted>10);
     f=simple::make_ai_move(1,{1,simple::Action::Forward,101,1000});CHECK(!simple::parse_ai_move(f,ai));
-    for(auto duration:{1,99,3001,65535}) { f=simple::make_ai_move(1,{1,simple::Action::Forward,30,uint16_t(duration)});CHECK(!simple::parse_ai_move(f,ai)); }
+    for(auto duration:{1,99,10001,65535}) { f=simple::make_ai_move(1,{1,simple::Action::Forward,30,uint16_t(duration)});CHECK(!simple::parse_ai_move(f,ai)); }
     simple::BrainState b{};b.flags=15;b.ssid[31]='X';b.ipv4={192,168,100,2};b.rssi=-45;
     simple::BrainState b2{};CHECK(simple::parse_brain_state(simple::make_brain_state(3,b),b2));CHECK(b2.rssi==-45 && b2.ssid[31]=='X');
     simple::MotionState m{44,simple::Mode::Ai,simple::Action::Right,100,simple::Reason::Active,1350,-1350,true,9,10,65535},m2{};
@@ -137,13 +154,43 @@ void pid() {
 void ai_default_duration() {
     using namespace simple;
     CHECK(AiMove{}.duration_ms==3000);
-    for(auto duration:{uint16_t(0),kAiDefaultDurationMs,uint16_t(1000)}) {
+    for(auto duration:{uint16_t(0),kAiDefaultDurationMs,uint16_t(1000),uint16_t(10000)}) {
         Control c(42);c.set_mode(Mode::Ai);links(c,100);
         CHECK(c.ai({c.state().generation,Action::Forward,30,duration},100));
         const uint64_t deadline=100+(duration?duration:kAiDefaultDurationMs);
         for(uint64_t now=100;now<deadline;now+=100) { links(c,now);c.tick(now); }
         links(c,deadline-1);c.tick(deadline-1);CHECK(c.state().left==405);
         c.tick(deadline);CHECK(c.state().left==0 && c.state().reason==Reason::AiComplete);
+    }
+}
+void ai_long_duration_safety() {
+    using namespace simple;
+    for (unsigned id = unsigned(Action::Forward); id <= unsigned(Action::PivotRight); ++id) {
+        for (uint16_t duration : {uint16_t(100), uint16_t(3000), uint16_t(5000), kAiMaxDurationMs}) {
+            AiMove sent{42, Action(id), 69, duration}, decoded{};
+            CHECK(parse_ai_move(make_ai_move(1, sent), decoded));
+            CHECK(decoded.action == sent.action && decoded.speed == 69 && decoded.duration_ms == duration);
+            Control c(41); c.set_mode(Mode::Ai); links(c, 100);
+            const auto generation = c.state().generation;
+            CHECK(c.ai({generation, Action(id), 69, duration}, 100));
+            for (uint64_t now=100; now<100+duration; now+=100) { links(c,now); c.tick(now); }
+            links(c,100+duration-1); c.tick(100+duration-1);
+            CHECK(c.state().action == Action(id));
+            c.tick(100+duration); CHECK(c.state().action == Action::Neutral && c.state().reason == Reason::AiComplete);
+        }
+    }
+    for (int cause=0; cause<4; ++cause) {
+        Control c(99); c.set_mode(Mode::Ai); links(c,100);
+        const auto generation=c.state().generation;
+        CHECK(c.ai({generation,Action::Forward,69,10000},100)); c.tick(100); c.tick(101);
+        links(c,1000);
+        if (cause==0) c.stop();
+        else if (cause==1) { c.fpga({},1601); c.tick(1601); }
+        else if (cause==2) { c.brain({kWifiReady|kCloudReady},1601); c.tick(1601); }
+        else { c.brain({},1001); c.tick(1001); }
+        CHECK(c.state().action == Action::Neutral && c.state().mode == Mode::Manual && !c.driver_enabled());
+        links(c,1700); c.tick(1700); CHECK(c.state().action == Action::Neutral);
+        CHECK(!c.ai({generation,Action::Forward,69,10000},1700));
     }
 }
 void maintenance() {
@@ -240,6 +287,32 @@ void front_avoidance() {
         return action;
     };
     const auto range = [](uint32_t mm, uint64_t ms) { return motion::UltrasonicRange{mm, ms * 1000}; };
+    // AI mode uses the same reflex output, renewed locally while the Brain link is live.
+    {
+        simple::Control autonomous(99);motion::FrontAvoidance reflex;
+        autonomous.set_mode(simple::Mode::Ai);
+        const auto generation=autonomous.state().generation;
+        for(uint64_t ms=100;ms<=12100;ms+=10) {
+            links(autonomous,ms);CHECK(reflex.renew(ms*1000,69));
+            const auto action=reflex.update(ms*1000,{range(900,ms),{},{}},true,ms*1000);
+            CHECK(action==Action::Forward && autonomous.ai({generation,action,reflex.duty(),100},ms));
+            autonomous.tick(ms);
+        }
+        CHECK(autonomous.state().left>0);
+        const uint64_t ms=12110;links(autonomous,ms);CHECK(reflex.renew(ms*1000,69));
+        const auto blocked=reflex.update(ms*1000,{range(250,ms),range(200,ms),range(900,ms)},false,ms*1000);
+        CHECK(blocked==Action::Neutral && autonomous.ai({generation,blocked,69,100},ms));
+        autonomous.tick(ms);CHECK(!autonomous.driver_enabled());
+        autonomous.stop();reflex.cancel();CHECK(!autonomous.ai({generation,Action::Forward,69,100},ms+1));
+        CHECK(!autonomous.driver_enabled());
+        autonomous.set_mode(simple::Mode::Ai);
+        const auto fresh=autonomous.state().generation;
+        links(autonomous,ms+2);CHECK(autonomous.ai({fresh,Action::Forward,69,100},ms+2));
+        autonomous.tick(ms+2);autonomous.tick(ms+3);CHECK(autonomous.driver_enabled());
+        autonomous.brain({},ms+4);CHECK(!autonomous.ai({fresh,Action::Forward,69,100},ms+4));
+        autonomous.tick(ms+4);CHECK(!autonomous.driver_enabled() && autonomous.state().mode==simple::Mode::Manual);
+        links(autonomous,ms+5);CHECK(!autonomous.ai({fresh,Action::Forward,69,100},ms+5));
+    }
     CHECK(update(100, {range(700, 100), {}, {}}) == Action::Forward);
     CHECK(update(101, {range(700, 100), {}, {}}) == Action::Forward && control.state().left > 0);
     CHECK(control.state().speed==100);
@@ -1362,4 +1435,4 @@ void log_ring() {
     batch=ring.read(20,records,3);CHECK(batch.count==1 && std::strlen(records[0].text)==255);
 }
 }
-int main() { codec();control();primitive_codec();pid();ai_default_duration();maintenance();network_policy();front_avoidance();search_requires_fresh_acquisition();recovery_reverse_startup();recovery_spin_startup();recovery_directional_thresholds();directional_guards();rear_vl_failure_policy();sonar_no_echo_policy();sensor_action_matrix();continuous_manual_hold();front_clear_evidence();ultrasonic_schedule();log_ring();std::printf("PASS native assertions=%u seed=731 SPI_random=12000 UART_frames=1024 PID=disabled_on_firmware\n",assertions); }
+int main() { codec();control();primitive_codec();pid();ai_default_duration();ai_long_duration_safety();maintenance();network_policy();front_avoidance();search_requires_fresh_acquisition();recovery_reverse_startup();recovery_spin_startup();recovery_directional_thresholds();directional_guards();rear_vl_failure_policy();sonar_no_echo_policy();sensor_action_matrix();continuous_manual_hold();front_clear_evidence();ultrasonic_schedule();log_ring();std::printf("PASS native assertions=%u seed=731 SPI_random=12000 UART_frames=1024 PID=disabled_on_firmware\n",assertions); }

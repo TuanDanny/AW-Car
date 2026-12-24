@@ -1,4 +1,5 @@
 #include "car/ai_context.hpp"
+#include "car/mode_turn_guard.hpp"
 #include "car/throttle.hpp"
 #include <cassert>
 #include <functional>
@@ -16,6 +17,23 @@ static brain::DriveContext Open(AiContext& guard, uint64_t now, const char* sid)
     return guard.Capture(sid, now);
 }
 int main() {
+    {
+        brain::ModeTurnGuard mode;
+        assert(!mode.begin(0).valid);
+        mode.update(State(1,Mode::Manual),10);
+        auto turn=mode.begin(10); assert(mode.permits(turn,11));
+        mode.update(State(2,Mode::Manual),12); // STOP
+        assert(!mode.permits(turn,13));
+        turn=mode.begin(13); mode.update(State(3,Mode::Ai),14); // Dashboard mode change
+        assert(!mode.permits(turn,15));
+        turn=mode.begin(15); mode.invalidate(); // local STOP/cloud disconnect
+        assert(!mode.permits(turn,16));
+        turn=mode.begin(16); assert(!mode.permits(turn,516));
+        mode.update(State(3,Mode::Ai),600); // reconnect with unchanged generation
+        assert(!mode.permits(turn,600));
+        auto newer=mode.begin(601); auto latest=mode.begin(602);
+        assert(!mode.permits(newer,602) && mode.permits(latest,602));
+    }
     int checks = 0;
     auto check = [&](bool value) { assert(value); ++checks; };
     AiContext g;
@@ -77,10 +95,10 @@ int main() {
     std::cout << "Brain context checks: " << checks << " PASS\n";
 
     using brain::ThrottleToDutyPercent;
-    assert(brain::kDefaultThrottlePercent == 1);
     assert(ThrottleToDutyPercent(0) == 0);
     assert(ThrottleToDutyPercent(1) == 64);
-    assert(ThrottleToDutyPercent(brain::kDefaultThrottlePercent) == 64);
+    assert(brain::kDefaultThrottlePercent == 15);
+    assert(ThrottleToDutyPercent(brain::kDefaultThrottlePercent) == 69);
     assert(ThrottleToDutyPercent(47) == 81);
     assert(ThrottleToDutyPercent(100) == 100);
     for (int throttle = 2; throttle <= 100; ++throttle) {

@@ -29,7 +29,7 @@ bên duty0, không phanh khóa bánh hoặc hứa tâm quay chính xác.
 Boot Manual/0; STOP thắng MOVE cùng đợt xử lý, chuyển Manual và tăng generation.
 Đổi mode/trang mới cũng tăng generation và hủy mục tiêu. Web ngắt trong Manual về 0;
 AI không phụ thuộc Web. Thả nút về 0; nút mới thay nút cũ, không khôi phục nút cũ.
-Manual hết hạn 500 ms. AI duration=0 là 3000 ms, khác 0 phải trong 100..3000 ms.
+Manual hết hạn 500 ms. AI duration=0 là 3000 ms; bản thử nghiệm cho phép giá trị khác 0 trong 100..10000 ms. Cần cập nhật Motion trước Brain; Motion cũ từ chối giá trị trên 3000 ms.
 AI mới thay cũ. Brain mất UART/cloud trong AI → 0/Manual. Manual không phụ thuộc Brain.
 FPGA mất lệnh hợp lệ 500 ms về 0. Đảo cực phải có 40 ms neutral.
 
@@ -58,6 +58,18 @@ Console USB riêng, không chèn text vào UART điều khiển.
 | 0x81 MotionState | Motion→Brain, 5 Hz | 28 byte, bảng dưới |
 | 0x82 Listen | Motion→Brain | enabled:u8 (0/1) |
 | 0x83 WifiConfig | Motion→Brain | ssid_len:u8 (1..32), pass_len:u8 (0..64), ssid, password; không NUL |
+
+Riêng Brain tiếng Việt V2 trên nhánh thử nghiệm, `Listen(1)` là một lần bấm
+chuyển giữa bắt đầu và kết thúc nghe; `Listen(0)` vẫn yêu cầu kết thúc. Đây là
+thay đổi ý nghĩa so với lệnh bắt đầu idempotent cũ, dù frame không đổi; client
+không được tự phát lại `Listen(1)` khi không chắc kết quả. Brain V2 loại khung
+trùng/cũ theo sequence trong phiên Motion đang được đồng bộ, bỏ bấm lặp trong
+300 ms và chỉ nhận toggle khi có MotionState mới trong 1 giây. Sau mất trạng
+thái, MotionState mới đồng bộ lại sequence. `Listen(0)` luôn được xử lý để dừng.
+Không có định danh lượt bấm hoặc epoch trên wire, nên không thể phân biệt hoàn
+toàn gói cũ sau reset hoặc lệnh gửi lại với số sequence mới sau 300 ms khỏi một
+lần bấm thật; không coi đây là bảo đảm chống replay tuyệt đối. Bản Xiaozhi cũ
+giữ ngữ nghĩa `1` bắt đầu, `0` kết thúc.
 
 BrainState.flags: bit0 Wi-Fi có IP, bit1 cloud connected, bit2 listening, bit3 speaking.
 wifi_result: 0 không yêu cầu, 1 đang lưu/kết nối, 2 đã có IP, 3 lỗi.

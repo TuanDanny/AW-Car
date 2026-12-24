@@ -59,6 +59,7 @@ esp_err_t status(httpd_req_t* request) {
     cJSON_AddBoolToObject(r,"simulator",false);
     cJSON_AddBoolToObject(r,"maintenance",s.maintenance);
     cJSON_AddStringToObject(r, "front_avoidance", FrontAvoidance::phase_name(s.front_avoidance));
+    cJSON_AddBoolToObject(r,"autonomous",s.autonomous);
     cJSON_AddNumberToObject(r,"clearance_cm",s.clearance_mm/10);
     cJSON_AddNumberToObject(r,"blocked_ranges",s.blocked_ranges);
     auto* startup=cJSON_AddObjectToObject(r,"startup");

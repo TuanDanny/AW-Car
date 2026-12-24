@@ -20,6 +20,13 @@ void Control::set_mode(Mode mode) {
     ++generation_; if(generation_==0) ++generation_;
     mode_=mode; clear_target(Reason::ModeChanged);
 }
+bool Control::request_mode(const ModeRequest& request,uint64_t now) {
+    if (maintenance_ || uint8_t(request.mode)>1 || request.generation!=generation_ ||
+        !brain_connected(now) || !fpga_connected(now) ||
+        (brain_.flags&(kWifiReady|kCloudReady))!=(kWifiReady|kCloudReady)) return false;
+    set_mode(request.mode);
+    return true;
+}
 void Control::target(Action a,uint8_t speed,uint64_t deadline) {
     if(a==Action::Neutral || speed==0) { clear_target(Reason::Released); return; }
     action_=a; speed_=speed; deadline_=deadline; reason_=Reason::Released;
@@ -36,7 +43,7 @@ bool Control::manual(Action a,uint8_t speed,uint64_t now,bool allow_boost) {
 bool Control::ai(const AiMove& m,uint64_t now) {
     now_=now;
     if(maintenance_ || mode_!=Mode::Ai || m.generation!=generation_ || !valid_action(m.action) || m.speed>100 ||
-       (m.duration_ms!=0 && (m.duration_ms<100 || m.duration_ms>3000)) ||
+       (m.duration_ms!=0 && (m.duration_ms<100 || m.duration_ms>kAiMaxDurationMs)) ||
        !fpga_connected(now) || !brain_connected(now) ||
        (brain_.flags&(kWifiReady|kCloudReady))!=(kWifiReady|kCloudReady)) return false;
     allow_boost_=true;

@@ -53,12 +53,12 @@ cJSON* MakeToolDeclarations() {
     cJSON_AddStringToObject(speed, "type", "INTEGER");
     cJSON_AddNumberToObject(speed, "minimum", 0);
     cJSON_AddNumberToObject(speed, "maximum", 100);
-    cJSON_AddStringToObject(speed, "description", "Tốc độ phần trăm; mặc định 20");
+    cJSON_AddStringToObject(speed, "description", "Mức ga phần trăm; mặc định 15");
     cJSON_AddItemToObject(properties, "speed", speed);
     auto* duration = cJSON_CreateObject();
     cJSON_AddStringToObject(duration, "type", "INTEGER");
     cJSON_AddNumberToObject(duration, "minimum", 100);
-    cJSON_AddNumberToObject(duration, "maximum", 3000);
+    cJSON_AddNumberToObject(duration, "maximum", simple::kAiMaxDurationMs);
     cJSON_AddStringToObject(duration, "description", "Thời gian chạy tính bằng mili giây");
     cJSON_AddItemToObject(properties, "duration", duration);
     cJSON_AddItemToObject(params, "properties", properties);
@@ -246,7 +246,7 @@ bool GeminiLiveProtocol::SendSetup() {
         "Hiểu các cách nói tự nhiên như đi tới, chạy thẳng, tiến lên, lùi lại, quay sang trái/phải. "
         "Chỉ gọi self.car.move khi người dùng thực sự yêu cầu xe di chuyển rõ ràng; câu hỏi, phủ định, "
         "lời kể và câu mơ hồ thì không điều khiển xe. Dùng đúng hướng mà người dùng nói; không tự bịa "
-        "đường đi. Mỗi lệnh di chuyển tối đa 3000 ms, tốc độ mặc định 20 phần trăm. Khi người dùng yêu "
+        "đường đi. Mỗi lệnh di chuyển tối đa 10000 ms, mức ga mặc định 15 phần trăm. Khi người dùng yêu "
         "cầu dừng, gọi self.car.stop ngay. Không khẳng định xe đã chạy khi kết quả tool chỉ báo đã xếp hàng.");
     cJSON_AddItemToObject(instruction, "parts", parts);
     cJSON_AddItemToObject(setup, "systemInstruction", instruction);

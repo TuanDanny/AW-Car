@@ -11,6 +11,7 @@ public:
     void maintenance(bool enabled);
     bool maintaining() const { return maintenance_; }
     void set_mode(Mode mode);
+    bool request_mode(const ModeRequest& request,uint64_t now_ms);
     void takeover() { stop(Reason::Takeover); }
     void disconnect() { if(mode_==Mode::Manual) stop(Reason::Released); }
     bool manual(Action action,uint8_t speed,uint64_t now_ms,bool allow_boost=true);

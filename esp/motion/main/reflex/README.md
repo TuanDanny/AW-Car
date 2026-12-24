@@ -1,5 +1,7 @@
 # Phản xạ né vật cản trên Motion
 
+Bản thử tự hành AI: sau câu "Tự hành" trong chế độ AI, Motion dùng cùng phản xạ Tiến với ga mặc định của Brain và ngưỡng hiện tại. Tiếp tục đến STOP, đổi chế độ, lệnh AI mới hoặc mất liên kết; nếu không tìm được đường thì đứng chờ, không xóa lịch sử né. UART AutoStart có cùng payload AiMove, action Forward, duration 0; khung riêng phân biệt với AiMove thông thường. Dùng lại chính sách mẫu cảm biến hiện tại, cần thử nghiệm xe thật trước khi chạy trên sàn.
+
 | Phần | Nơi review |
 | --- | --- |
 | Cảm biến nào tham gia từng lệnh, cách dùng mẫu quá hạn | [ranges.hpp](ranges.hpp) |
@@ -10,8 +12,8 @@
 | Nguồn mẫu, kết nối FPGA và thứ tự ưu tiên lệnh | [runtime.cpp](../runtime.cpp) |
 
 Quay phải tại chỗ chỉ kiểm bên phải; quay trái chỉ xét trái. Tiến rẽ phải và quay quanh bánh phải kiểm
-trước và phải. Lùi với đầu xe quay phải kiểm sau và trái. Hai cảm biến xiên
-45° cung cấp khoảng cách theo hướng nhìn của chúng. Thân xe có thể quét qua
+trước và phải. Lùi với đầu xe quay phải kiểm sau và trái. Hướng trục siêu âm đã chốt là U19 0°, U20 +45° và U21 −45°
+so với hướng tiến, chiều trái dương. Các cảm biến cung cấp khoảng cách theo hướng nhìn của chúng. Thân xe có thể quét qua
 vùng ngoài hai hướng nhìn này khi quay tại chỗ.
 
 Khi giữ Tiến với Né tránh, vật trước ở ngưỡng hoặc gần hơn kích hoạt một lượt

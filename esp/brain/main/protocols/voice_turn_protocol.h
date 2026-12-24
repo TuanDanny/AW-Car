@@ -35,6 +35,8 @@ private:
     voice::ConversationMemory history_;
     std::string last_action_;
     int last_throttle_ = 0;
+    int last_duration_ = 0;
+    uint32_t last_generation_ = 0;
     int64_t last_move_at_ = 0;
     std::string MotionContext() const;
     bool open_ = false;
@@ -42,4 +44,7 @@ private:
     bool too_long_ = false;
     bool speech_playing_ = false;
     bool awaiting_confirmation_ = false;
+    size_t speech_samples_ = 0;
+    size_t silence_samples_ = 0;
+    bool auto_stop_requested_ = false;
 };

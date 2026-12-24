@@ -550,6 +550,12 @@
     /* ==========================================================================
        8. COCKPIT (BLUE SHADES DRIVING SURFACE)
        ========================================================================== */
+    .cockpit, #drive-settings {
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+    .cockpit svg, #drive-settings svg { -webkit-user-drag: none; }
     .cockpit {
       position: fixed;
       inset: 0;

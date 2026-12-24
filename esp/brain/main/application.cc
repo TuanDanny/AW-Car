@@ -1,4 +1,5 @@
 #include "application.h"
+#include "car/listen_button.hpp"
 #include "car/runtime.h"
 #include "assets.h"
 #include "assets/lang_config.h"
@@ -885,7 +886,11 @@ void Application::DismissAlert() {
     }
 }
 
-void Application::ToggleChatState() { StartListening(); }
+void Application::ToggleChatState() {
+    // Serialize physical button presses with state changes on the main task.
+    // The existing UART listen command remains explicit start/stop.
+    Schedule([this] { HandleToggleChatEvent(); });
+}
 
 void Application::StartListening() {
     CancelStartupSound();
@@ -905,7 +910,20 @@ void Application::StopListening() {
     Schedule([this] { HandleStopListeningEvent(); });
 }
 
-void Application::HandleToggleChatEvent() { StartListening(); }
+void Application::HandleToggleChatEvent() {
+    const auto action = brain::listen_button_action(GetDeviceState());
+    if (action == brain::ListenButtonAction::Stop) {
+        CancelStartupSound();
+        if (!protocol_ || !protocol_->UsesRawPcmAudio()) {
+            brain::Runtime::Get().Invalidate();
+        }
+        HandleStopListeningEvent();
+    } else if (action == brain::ListenButtonAction::Start) {
+        CancelStartupSound();
+        const auto context = brain::Runtime::Get().BeginExplicit();
+        StartFreshConversation(context);
+    }
+}
 void Application::HandleStartListeningEvent() { StartListening(); }
 
 void Application::StartFreshConversation(brain::DriveContext context) {
@@ -928,7 +946,7 @@ void Application::StartFreshConversation(brain::DriveContext context) {
     // Keep alert audio out of the microphone capture. For PTT Gemini this
     // avoids transcribing the local prompt as part of the user's command.
     play_popup_on_listening_ = !protocol_->UsesRawPcmAudio();
-    SetListeningMode(GetDefaultListeningMode());
+    SetListeningMode(protocol_->UsesRawPcmAudio() ? kListeningModeManualStop : GetDefaultListeningMode());
 }
 
 void Application::HandleStopListeningEvent() {

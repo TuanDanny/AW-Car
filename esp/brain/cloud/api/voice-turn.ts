@@ -142,6 +142,7 @@ async function groqTurn(wav: Buffer, key: string, request: Request, signal: Abor
   form.set("file", new Blob([bytes], { type: "audio/wav" }), "turn.wav");
   form.set("model", "whisper-large-v3");
   form.set("language", "vi");
+  form.set("prompt", "Hội thoại tiếng Việt tự nhiên về xe mô hình: tiến một giây, lùi hai giây, quẹo trái, quẹo phải, rẽ trái, rẽ phải, chạy thêm ba giây, dừng, đừng chạy, tăng âm lượng.");
   form.set("temperature", "0");
   form.set("response_format", "verbose_json");
 
@@ -193,7 +194,7 @@ async function groqTurn(wav: Buffer, key: string, request: Request, signal: Abor
       if (kind === "drive") return respond(heard, "Đã nghe lệnh.", action, speedMode, parameters);
       if (kind === "defer") return respond(heard, "Mình nghe “" + heard + "”. Bạn nói có để xác nhận hoặc hủy.",
         "none", speedMode, { ...parameters, intent: kind, pending_action: action });
-      return respond(heard, dialogueReply(kind) ?? repeatRequest, "none", "default", { intent: kind });
+      return respond(heard, dialogueReply(kind) ?? repeatRequest, "none", "default", { intent: kind, ...(kind === "repeat_drive" ? parameters : {}) });
     }
     if (command && "action" in command) return respond(heard, "Đã nghe lệnh.", command.action, command.speedMode);
   }

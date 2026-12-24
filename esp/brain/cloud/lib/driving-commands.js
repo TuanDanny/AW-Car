@@ -9,11 +9,13 @@ const directionPhrases = {
     "đi lùi", "chạy lùi", "lui lại", "de", "de lại", "de xe", "de ra", "de về sau", "nhích lùi",
   ],
   left: [
+    "qua trái", "sang trái", "quẹo qua trái", "rẽ qua trái", "quay qua trái", "quẹo bên trái", "rẽ bên trái",
     "quẹo trái", "quẹo sang trái", "rẽ trái", "rẽ sang trái", "quay trái", "quay sang trái",
     "xoay trái", "xoay sang trái", "đổi hướng sang trái", "quay trái tại chỗ",
     "xoay trái tại chỗ", "quay tại chỗ sang trái",
   ],
   right: [
+    "qua phải", "sang phải", "quẹo qua phải", "rẽ qua phải", "quay qua phải", "quẹo bên phải", "rẽ bên phải",
     "quẹo phải", "quẹo sang phải", "rẽ phải", "rẽ sang phải", "quay phải", "quay sang phải",
     "xoay phải", "xoay sang phải", "đổi hướng sang phải", "quay phải tại chỗ",
     "xoay phải tại chỗ", "quay tại chỗ sang phải",

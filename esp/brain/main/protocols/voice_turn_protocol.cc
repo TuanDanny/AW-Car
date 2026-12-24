@@ -140,6 +140,8 @@ void VoiceTurnProtocol::OnPlaybackDrained() {
 
 void VoiceTurnProtocol::SendStartListening(ListeningMode) {
     turn_.reset();
+    speech_samples_=silence_samples_=0;
+    auto_stop_requested_=false;
     too_long_ = false;
     if (!wav_) {
         wav_.reset(static_cast<char*>(heap_caps_malloc(kMaxWavSize, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)));
@@ -164,6 +166,17 @@ bool VoiceTurnProtocol::SendAudio(std::unique_ptr<AudioStreamPacket> packet) {
     if (packet->payload.empty()) return true;
     std::memcpy(wav_.get() + wav_size_, packet->payload.data(), packet->payload.size());
     wav_size_ += packet->payload.size();
+    const auto samples=packet->payload.size()/sizeof(int16_t);
+    if(Application::GetInstance().GetAudioService().IsVoiceDetected()) {
+        speech_samples_+=samples;
+        silence_samples_=0;
+    } else if(speech_samples_>=2400) {
+        silence_samples_+=samples;
+    }
+    if(!auto_stop_requested_ && (silence_samples_>=12800 || wav_size_>=kHeader+16000*2*7)) {
+        auto_stop_requested_=true;
+        Application::GetInstance().StopListening();
+    }
     return true;
 }
 
@@ -313,7 +326,7 @@ void VoiceTurnProtocol::Finish(const std::string& body, int status, bool version
     std::string command = action->valuestring;
     auto& runtime = brain::Runtime::Get();
     const auto* intent_json = cJSON_GetObjectItemCaseSensitive(result.get(), "intent");
-    const std::string intent = version2 && cJSON_IsString(intent_json) ? intent_json->valuestring : "";
+    std::string intent = version2 && cJSON_IsString(intent_json) ? intent_json->valuestring : "";
     if (!intent.empty() && command != "none") {
         runtime.ClearVoiceIntent();
         Emit("status", "Phản hồi giọng nói không hợp lệ");
@@ -340,6 +353,40 @@ void VoiceTurnProtocol::Finish(const std::string& body, int status, bool version
         const auto text = "Mức âm lượng hiện là " + std::to_string(next) + "%.";
         Reply(text.c_str());
         return;
+    }
+    if(intent=="auto_start") {
+        last_action_.clear();
+        const bool ok=runtime.StartAuto(runtime.Capture(session_id_),brain::ThrottleToDutyPercent(brain::kDefaultThrottlePercent));
+        Reply(ok?"Đã gửi yêu cầu tự hành. Nói dừng hoặc bấm STOP để kết thúc.":"Bạn chuyển sang AI trước khi tự hành nhé.");return;
+    }
+    if (intent == "mode_ai" || intent == "mode_manual") {
+        const auto mode=intent=="mode_ai" ? simple::Mode::Ai : simple::Mode::Manual;
+        last_action_.clear();
+        struct ModeWork { VoiceTurnProtocol* self; std::weak_ptr<int> turn; std::string session; simple::Mode mode; };
+        auto* work=new ModeWork{this,turn_,session_id_,mode};
+        if(xTaskCreate([](void* arg) {
+            std::unique_ptr<ModeWork> request(static_cast<ModeWork*>(arg));
+            const bool ok=!request->turn.expired() && brain::Runtime::Get().RequestVoiceMode(request->session,request->mode);
+            Application::GetInstance().Schedule([self=request->self,turn=request->turn,mode=request->mode,ok] {
+                if(turn.expired()) return;
+                self->Reply(ok ? (mode==simple::Mode::Ai ? "Đã chuyển sang AI, xe đang dừng." : "Đã chuyển sang thủ công, xe đang dừng.") :
+                    "Chưa xác nhận được chế độ từ Motion. Bạn kiểm tra và thử lại.");
+            });
+            vTaskDelete(nullptr);
+        },"voice_mode",3072,work,3,nullptr)!=pdPASS) {
+            delete work;Reply("Không thể yêu cầu chuyển chế độ. Bạn thử lại nhé.");
+        }
+        return;
+    }
+    const bool repeat_move=intent=="repeat_drive";
+    if(repeat_move) {
+        const auto context=runtime.Capture(session_id_);
+        if(last_action_.empty() || !context.valid || context.generation!=last_generation_ ||
+           esp_timer_get_time()-last_move_at_>30'000'000) {
+            Reply("Bạn cho mình biết hướng muốn đi nhé.");return;
+        }
+        command=last_action_;
+        intent.clear();
     }
     const bool defer = intent == "defer" && command == "none";
     if (!heard->valuestring[0] || (command == "none" && !defer)) {
@@ -381,14 +428,14 @@ void VoiceTurnProtocol::Finish(const std::string& body, int status, bool version
         return item->valueint;
     };
     const int explicit_throttle = parameter("throttle", 1, 100, 0);
-    const int duration = parameter("duration_ms", 100, 3000, brain::kPttMoveDurationMs);
+    const int duration = parameter("duration_ms", 100, simple::kAiMaxDurationMs, repeat_move?last_duration_:brain::kPttMoveDurationMs);
     const int delta = parameter("delta", 1, 100, 10);
     if (explicit_throttle < 0 || duration < 0 || delta < 0) {
         Reply("Thông số lệnh chưa hợp lệ.");
         return;
     }
     int throttle = explicit_throttle ? explicit_throttle :
-        speed_mode == "max" ? 100 : brain::kDefaultThrottlePercent;
+        repeat_move ? last_throttle_ : speed_mode == "max" ? 100 : brain::kDefaultThrottlePercent;
     if (command == "adjust_speed") {
         const auto* active = cJSON_GetObjectItemCaseSensitive(motion.get(), "action");
         const auto* speed = cJSON_GetObjectItemCaseSensitive(motion.get(), "speed");
@@ -428,6 +475,8 @@ void VoiceTurnProtocol::Finish(const std::string& body, int status, bool version
 
     last_action_ = command;
     last_throttle_ = throttle;
+    last_duration_ = duration;
+    last_generation_ = context.generation;
     last_move_at_ = esp_timer_get_time();
     const auto answer = "Brain đã xếp lệnh với mức ga yêu cầu " + std::to_string(throttle) +
                         "%, đang chờ Motion.";
@@ -554,6 +603,12 @@ void VoiceTurnProtocol::Reply(const char* text) {
                 http.reset();
             }
             if (!pcm.empty() && !req->turn.expired()) {
+                int peak=0;
+                for(auto sample:pcm) peak=std::max(peak,std::abs(int(sample)));
+                if(peak>0) {
+                    const double gain=std::clamp(29490.0/peak,1.0,2.0);
+                    for(auto& sample:pcm) sample=static_cast<int16_t>(std::clamp(std::lround(sample*gain),-32768L,32767L));
+                }
                 const int output_rate = Board::GetInstance().GetAudioCodec()->output_sample_rate();
                 const auto resample_started = esp_timer_get_time();
                 if (voice::UpsampleSpeech(pcm, sample_rate, output_rate)) {

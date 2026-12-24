@@ -20,6 +20,10 @@ Sau lượt dò này, không ECHO kéo dài không tự cấp thêm lượt dò 
 Xe hiện dùng **3 siêu âm HC-SR04, 1 laser VL53L0X, 1 MPU 6 trục và 1 encoder bánh xe**.
 Motion đọc năm cảm biến đầu. Tang Nano 9K đọc encoder và gửi số đếm về Motion qua SPI.
 
+Hướng lắp ba siêu âm đã chốt theo trục dọc xe, chiều trái dương: **U19 0°**,
+**U20 +45°**, **U21 −45°**. Đây là hướng trục cảm biến. Vị trí lắp và vùng
+quét thực tế của thân xe cần được kiểm tra khi hiệu chuẩn.
+
 > **Chính sách thử nghiệm:** khi bật Né tránh, Motion bỏ qua mọi mẫu khoảng cách
 > không dùng được, kể cả khi cảm biến mất nguồn hoặc dây tuột. Xe có thể đi vào
 > vật không được phát hiện; không dùng trạng thái này làm bằng chứng đường trống.

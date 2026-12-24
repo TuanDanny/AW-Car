@@ -2,11 +2,13 @@
 
 V2 chỉ bật grammar có tham số và xác nhận khi firmware gửi `X-Brain-Voice-Version: 2` cùng `X-Brain-Request: voice-<số>`. Phản hồi gắn lại cùng mã ở header. Firmware cũ vẫn nhận các trường `heard`, `reply`, `action` và `speed_mode`.
 
-Brain gửi WAV khi người dùng thả nút PTT. Hai endpoint chính đều yêu cầu `Authorization: Bearer <device-token>`.
+Brain gửi WAV khi người dùng kết thúc lượt nghe bằng lần bấm tiếp theo. Hai endpoint chính đều yêu cầu `Authorization: Bearer <device-token>`.
 
 - `/api/voice-turn` kiểm tra WAV và nhận dạng tiếng Việt qua Groq Whisper Large V3. Lệnh đầy đủ và đủ tin cậy được bộ mẫu trả về trực tiếp. Câu hỏi đáp có thể gọi GPT, và kết quả GPT chỉ dùng làm văn bản phản hồi. Khi không cấu hình Groq, các nhánh OpenRouter và Gemini phục vụ hỏi đáp.
 - `/api/speak` nhận văn bản và trả PCM16 mono 22.050 Hz. Endpoint thử Piper tiếng Việt rồi dùng eSpeak dự phòng. `/api/neural` là đường Piper.
 - `/api/gemini-token` phục vụ đường Gemini Live cũ. Firmware PTT dùng URL cấu hình có đuôi này để suy ra các đường `/api/voice-turn` và `/api/speak`.
+
+Bản thử nghiệm hỗ trợ câu “tăng âm lượng” và “giảm âm lượng”, cùng thời gian di chuyển 100–10000 ms. Parser chỉ nhận câu rõ ràng, không bảo đảm nhận đúng mọi cách nói. Cần cập nhật Motion hỗ trợ thời gian mới trước khi thử trên xe.
 
 ## Cấu hình và kiểm thử
 

@@ -29,7 +29,7 @@ struct Snapshot {
     uint32_t probe_ack_token{},probe_ack_generation{},probe_ack_delay_us{};
     uint64_t probe_ack_us{};
     bool brain_connected{};
-    bool maintenance{},driver_gpio{};
+    bool maintenance{},driver_gpio{},autonomous{};
     FrontAvoidance::Phase front_avoidance{};
     uint16_t clearance_mm{kDefaultClearanceMm};
     uint8_t blocked_ranges{};
@@ -70,6 +70,10 @@ private:
         simple::Action action{simple::Action::Neutral};
         uint8_t speed{};
         simple::AiMove ai{};
+        bool autonomous{};
+        bool voice_mode{};
+        simple::ModeRequest voice_request{};
+        uint64_t voice_received_us{};
         simple::BrainState brain_state{};
         uint64_t brain_at{},command_us{},probe_us{},stop_us{};
         uint32_t probe_token{},drive_generation{};

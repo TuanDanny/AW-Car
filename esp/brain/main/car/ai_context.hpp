@@ -58,7 +58,7 @@ public:
         ClearPending();
         if (!CanMove(context, now) || move.generation != context.generation ||
             !simple::valid_action(move.action) || move.action == simple::Action::Neutral ||
-            move.speed < 1 || move.speed > 100 || move.duration_ms < 100 || move.duration_ms > 3000) return false;
+            move.speed < 1 || move.speed > 100 || move.duration_ms < 100 || move.duration_ms > simple::kAiMaxDurationMs) return false;
         pending_ = PendingVoiceIntent{move, context.conversation, now};
         return true;
     }

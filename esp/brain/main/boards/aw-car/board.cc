@@ -66,8 +66,7 @@ public:
     }
     AwCarBoard() {
         display_ = InitDisplay();
-        talk_button_.OnPressDown([] { Application::GetInstance().StartListening(); });
-        talk_button_.OnPressUp([] { Application::GetInstance().StopListening(); });
+        talk_button_.OnClick([] { Application::GetInstance().ToggleChatState(); });
     }
     std::string GetBoardType() override { return "wifi"; }
     NetworkInterface* GetNetwork() override { static EspNetwork network; return &network; }

@@ -9,6 +9,7 @@ constexpr size_t kSpiBytes = 32, kMaxPayload = 128, kMaxFrame = kMaxPayload + 9;
 constexpr int16_t kDutyMax = 1350;
 constexpr uint32_t kClockHz = 27000000;
 constexpr uint16_t kAiDefaultDurationMs = 3000;
+constexpr uint16_t kAiMaxDurationMs = 10000;
 enum class Mode : uint8_t { Manual = 0, Ai = 1 };
 // 0..4 retain their accepted wire values/meaning; Left/Right are spins.
 enum class Action : uint8_t {
@@ -20,8 +21,8 @@ enum class Reason : uint8_t {
     BrainLost, FpgaLost, Takeover, InternetLost, WrongMode, Invalid, Reversing, Waking, Active, Maintenance
 };
 enum class Type : uint8_t {
-    BrainState = 0x01, AiMove = 0x02, Stop = 0x03,
-    MotionState = 0x81, Listen = 0x82, WifiConfig = 0x83
+    BrainState = 0x01, AiMove = 0x02, Stop = 0x03, ModeRequest = 0x04, AutoStart = 0x05,
+    MotionState = 0x81, Listen = 0x82, WifiConfig = 0x83, ModeResult = 0x84
 };
 constexpr uint8_t kWifiReady = 1, kCloudReady = 2, kListening = 4, kSpeaking = 8;
 constexpr uint16_t read16(const uint8_t* p) { return uint16_t(p[0]) | (uint16_t(p[1]) << 8); }
@@ -60,6 +61,7 @@ SpiBytes encode_spi_status(const SpiStatus& status);
 bool decode_spi_status(const SpiBytes& bytes, SpiStatus& out);
 
 struct AiMove { uint32_t generation{}; Action action{Action::Neutral}; uint8_t speed{30}; uint16_t duration_ms{kAiDefaultDurationMs}; };
+struct ModeRequest { uint32_t generation{}; Mode mode{Mode::Manual}; uint32_t id{}; };
 struct BrainState {
     uint8_t flags{}, wifi_result{};
     int8_t rssi{};
@@ -79,6 +81,8 @@ struct MotionState {
 };
 Frame make_ai_move(uint16_t seq, const AiMove& move);
 bool parse_ai_move(const Frame& frame, AiMove& move);
+Frame make_mode_request(uint16_t seq, const ModeRequest& request);
+bool parse_mode_request(const Frame& frame, ModeRequest& request);
 Frame make_brain_state(uint16_t seq, const BrainState& state);
 bool parse_brain_state(const Frame& frame, BrainState& state);
 Frame make_motion_state(uint16_t seq, const MotionState& state);

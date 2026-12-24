@@ -8,6 +8,12 @@ if (!simulator) throw new Error("Pass the path to motion_sim or wsl.exe and its 
 
 Object.assign(process.env, { BRAIN_DEVICE_TOKEN: "local-test", GROQ_API_KEY: "local-test" });
 const cases = [
+  ["Tiến", "ai", "forward"], ["Lùi", "ai", "backward"],
+  ["Rẽ trái", "ai", "left"], ["Rẽ phải", "ai", "right"],
+  ["Quẹo trái", "ai", "left"], ["Quẹo phải", "ai", "right"],
+  ["Tiến rẽ trái", "ai", "forward_left"], ["Tiến rẽ phải", "ai", "forward_right"],
+  ["Lùi rẽ trái", "ai", "backward_left"], ["Lùi rẽ phải", "ai", "backward_right"],
+  ["Quay quanh bánh trái", "ai", "pivot_left"], ["Quay quanh bánh phải", "ai", "pivot_right"],
   ["De lại", "ai", "backward"],
   ["Dê lại", "ai", "backward"],
   ["Tiến quẹo phải", "ai", "forward_right"],
@@ -29,7 +35,14 @@ const cases = [
   ["Chuẩn bị quẹo trái", "ai", "none"],
   ["Có", "ai", "none"],
   ["Không được bò tới", "ai", "none"],
-  ["Tiến 4 giây", "ai", "none"],
+  ["Tiến 4 giây", "ai", "forward", 0, 4000],
+  ["Tiến 10 giây", "ai", "forward", 0, 10000],
+  ["Tiến 11 giây", "ai", "none"],
+  ["Chạy thêm hai giây", "ai", "none", 0, 2000],
+  ["Xoay trái 3s 100%", "ai", "left", 100, 3000],
+  ["Xoay phải 2s 100%", "ai", "right", 100, 2000],
+  ["Tự hành", "ai", "none"],
+  ["Đừng tự hành", "ai", "none"],
 ];
 let transcript = "";
 globalThis.fetch = async url => {
@@ -58,6 +71,9 @@ for (const [heard, scenario, expected, throttle = 0, duration = 0] of cases) {
   const result = await response.json();
   assert.equal(result.throttle ?? 0, throttle, heard);
   assert.equal(result.duration_ms ?? 0, duration, heard);
+  if(heard==="Chạy thêm hai giây") assert.equal(result.intent,"repeat_drive");
+  if(heard==="Tự hành") assert.equal(result.intent,"auto_start");
+  if(heard==="Đừng tự hành") assert.notEqual(result.intent,"auto_start");
   input.push([result.action, result.speed_mode, scenario, expected, throttle, duration].join(" "));
 }
 const run = spawnSync(simulator, [...args, "--api"], { input: input.join("\n") + "\n", encoding: "utf8" });

@@ -1,4 +1,5 @@
 #include "runtime.h"
+#include "listen_button.hpp"
 #include "application.h"
 #include "config.h"
 #include "sta_network.h"
@@ -7,6 +8,7 @@
 #include <driver/uart.h>
 #include <esp_log.h>
 #include <esp_timer.h>
+#include <esp_random.h>
 #include <cstring>
 #include <cstdio>
 
@@ -35,18 +37,56 @@ void Runtime::Start(StaNetwork* network, StatusLed* led) {
 DriveContext Runtime::BeginExplicit() {
     std::lock_guard lock(mutex_);
     if(updating_) return {};
-    return context_.BeginExplicit(Now());
+    const auto now=Now();
+    const auto context=context_.BeginExplicit(now);
+    mode_turn_=mode_guard_.begin(now);
+    mode_conversation_=context.conversation;
+    mode_session_.clear();
+    return context;
 }
 void Runtime::BindSession(const DriveContext& context, const std::string& session) {
     std::lock_guard lock(mutex_);
     const bool bound = context_.Bind(context, session, Now());
+    if (context.conversation==mode_conversation_ && mode_guard_.permits(mode_turn_,Now()) && !session.empty())
+        mode_session_=session;
     ESP_LOGI("Brain", "Fresh audio session: driving context %s", bound ? "bound" : "unavailable");
+}
+ModeTurnGuard::Token Runtime::CaptureModeTurn(const std::string& session) {
+    std::lock_guard lock(mutex_);
+    return !session.empty() && session==mode_session_ && mode_guard_.permits(mode_turn_,Now()) ? mode_turn_ : ModeTurnGuard::Token{};
+}
+bool Runtime::RequestVoiceMode(const std::string& session, simple::Mode mode) {
+    uint32_t id;
+    {
+        std::lock_guard lock(mutex_);
+        if (updating_ || stop_pending_ || !cloud_ || session.empty() || session!=mode_session_ ||
+            !mode_guard_.permits(mode_turn_,Now())) return false;
+        id=esp_random();if(!id) id=1;
+        mode_request_={mode_turn_.generation,mode,id};mode_pending_=true;mode_result_=-1;mode_result_id_=0;
+        if(task_) xTaskNotifyGive(task_);
+    }
+    const auto deadline=Now()+1200;
+    while(Now()<deadline) {
+        vTaskDelay(pdMS_TO_TICKS(20));
+        std::lock_guard lock(mutex_);
+        if(stop_pending_ || updating_ || !cloud_ || mode_session_!=session) return false;
+        if(mode_result_id_==id && mode_result_==0) return false;
+        if(mode_result_id_==id && mode_result_==1 && context_.MotionFresh(Now())) {
+            const auto& state=context_.motion();
+            auto expected=mode_request_.generation+1;if(!expected) ++expected;
+            if(state.generation==expected && state.mode==mode && state.action==simple::Action::Neutral &&
+               state.reason==simple::Reason::ModeChanged && !state.left && !state.right) return true;
+            if(state.generation!=mode_request_.generation) return false;
+        }
+    }
+    std::lock_guard lock(mutex_);if(mode_request_.id==id) mode_pending_=false;
+    return false;
 }
 DriveContext Runtime::Capture(const std::string& session) {
     std::lock_guard lock(mutex_);
     return context_.Capture(session, Now());
 }
-void Runtime::Invalidate() { std::lock_guard lock(mutex_); context_.Invalidate(); }
+void Runtime::Invalidate() { std::lock_guard lock(mutex_); context_.Invalidate(); mode_guard_.invalidate();mode_session_.clear(); }
 void Runtime::SetCloud(bool connected) {
     cloud_ = connected;
     if (!connected) Invalidate();
@@ -54,7 +94,7 @@ void Runtime::SetCloud(bool connected) {
 void Runtime::AudioClosed(bool cloud_closed) {
     std::lock_guard lock(mutex_);
     context_.AudioClosed();
-    if (cloud_closed) cloud_ = false;
+    if (cloud_closed) { cloud_ = false; mode_guard_.invalidate(); mode_session_.clear(); }
 }
 void Runtime::SetAudio(bool listening, bool speaking) {
     listening_ = listening;
@@ -62,16 +102,24 @@ void Runtime::SetAudio(bool listening, bool speaking) {
 }
 bool Runtime::Move(const DriveContext& context, simple::Action action, int speed, int duration_ms) {
     if (!simple::valid_action(action) || action == simple::Action::Neutral || speed < 0 || speed > 100 ||
-        duration_ms < 100 || duration_ms > 3000 || !moves_) return false;
+        duration_ms < 100 || duration_ms > simple::kAiMaxDurationMs || !moves_) return false;
     std::lock_guard lock(mutex_);
     if (updating_ || stop_pending_ || !cloud_ || !context_.CanMove(context, Now())) return false;
     return QueueMoveLocked(context, {context.generation, action, uint8_t(speed), uint16_t(duration_ms)});
 }
 bool Runtime::ArmVoiceIntent(const DriveContext& context, simple::Action action, int speed, int duration_ms) {
-    if (speed < 1 || speed > 100 || duration_ms < 100 || duration_ms > 3000) return false;
+    if (speed < 1 || speed > 100 || duration_ms < 100 || duration_ms > simple::kAiMaxDurationMs) return false;
     std::lock_guard lock(mutex_);
     if (updating_ || stop_pending_ || !cloud_ || !moves_) return false;
     return context_.ArmVoiceIntent(context, {context.generation, action, uint8_t(speed), uint16_t(duration_ms)}, Now());
+}
+bool Runtime::StartAuto(const DriveContext& context,int speed) {
+    std::lock_guard lock(mutex_);
+    if(speed<1 || speed>100 || !moves_ || updating_ || stop_pending_ || !cloud_ || !context_.CanMove(context,Now())) return false;
+    PendingMove pending{context,{context.generation,simple::Action::Forward,uint8_t(speed),0},true};
+    const bool queued=xQueueOverwrite(moves_,&pending)==pdPASS;
+    if(queued && task_) xTaskNotifyGive(task_);
+    return queued;
 }
 bool Runtime::ConfirmVoiceIntent(const DriveContext& context) {
     std::lock_guard lock(mutex_);
@@ -97,6 +145,7 @@ bool Runtime::QueueMoveLocked(const DriveContext& context, const simple::AiMove&
 void Runtime::Stop() {
     std::lock_guard lock(mutex_);
     context_.Invalidate();
+    mode_guard_.invalidate();mode_session_.clear();
     stop_pending_ = true;
     // UART worker sends STOP before any MOVE; chat/audio keeps running.
     if (moves_) xQueueReset(moves_);
@@ -154,12 +203,34 @@ void Runtime::Receive(const simple::Frame& frame) {
     if (frame.type == simple::Type::MotionState) {
         simple::MotionState state;
         if (simple::parse_motion_state(frame, state)) {
+#if CONFIG_BRAIN_GEMINI_LIVE
+            listen_gate_.observe_motion(frame.seq, Now());
+#endif
             std::lock_guard lock(mutex_);
             context_.UpdateMotion(state, Now());
+            mode_guard_.update(state, Now());
         }
+    } else if(frame.type == simple::Type::ModeResult && frame.size==5 && frame.payload[4]<=1) {
+        std::lock_guard lock(mutex_);const auto id=simple::read32(frame.payload.data());
+        if(id==mode_request_.id) {mode_result_id_=id;mode_result_=frame.payload[4];}
     } else if (frame.type == simple::Type::Listen && frame.size == 1 && frame.payload[0] <= 1) {
         auto& app = Application::GetInstance();
-        if (frame.payload[0]) app.StartListening(); else app.StopListening();
+        // The existing dashboard sends true for its Nghe button and false for
+        // Dừng. V2 treats a Nghe press as a toggle; Dừng remains explicit.
+#if CONFIG_BRAIN_GEMINI_LIVE
+        constexpr bool voice_v2 = true;
+        if (!listen_gate_.accept(frame.payload[0] != 0, frame.seq, Now())) {
+            ESP_LOGW("Brain", "Ignoring repeated, old or unsynchronized listen request");
+            return;
+        }
+#else
+        constexpr bool voice_v2 = false;
+#endif
+        switch (listen_uart_action(frame.payload[0] != 0, voice_v2)) {
+            case ListenUartAction::Toggle: app.ToggleChatState(); break;
+            case ListenUartAction::Start: app.StartListening(); break;
+            case ListenUartAction::Stop: app.StopListening(); break;
+        }
     } else if (frame.type == simple::Type::WifiConfig) {
         network_->Configure(frame);
     }
@@ -179,10 +250,19 @@ void Runtime::Run() {
                 simple::Frame stop; stop.type = simple::Type::Stop;
                 if (Send(stop)) stop_pending_ = false;
                 if (moves_) xQueueReset(moves_);
+                mode_pending_=false;
             } else {
+                if(mode_pending_) {
+                    if(!updating_ && cloud_ && mode_guard_.permits(mode_turn_,Now())) Send(simple::make_mode_request(0,mode_request_));
+                    mode_pending_=false;
+                }
                 PendingMove pending;
                 if (xQueueReceive(moves_, &pending, 0) == pdPASS && !updating_ && cloud_ &&
-                    context_.CanMove(pending.context, Now())) Send(simple::make_ai_move(0, pending.move));
+                    context_.CanMove(pending.context, Now())) {
+                    auto frame=simple::make_ai_move(0,pending.move);
+                    if(pending.autonomous) frame.type=simple::Type::AutoStart;
+                    Send(frame);
+                }
             }
         }
         const auto now = Now();

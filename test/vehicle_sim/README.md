@@ -88,7 +88,7 @@ Tắt Né tránh không thay đổi Manual. STOP/nhả/mất kết nối/lease/A
 
 AI và sáu Motion Skills không thay đổi trong lượt này. Khi Manual được chấp
 nhận, thiết kế dùng chung phép kiểm hướng và dữ liệu mẫu, nhưng giữ deadline
-AI gốc 100–3000 ms (0 = 3000), generation, Brain/cloud/FPGA và STOP. Không gọi
+AI bản thử 100–10000 ms (0 = 3000), generation, Brain/cloud/FPGA và STOP. Không gọi
 Manual để né trong AI hoặc gia hạn deadline qua từng bước. Chưa bật reflex AI.
 
 ## Cảnh thử và log

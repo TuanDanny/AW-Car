@@ -1,5 +1,14 @@
 # Bàn giao Brain tiếng Việt V2 — ứng viên chờ review
 
+**Thao tác nghe mới, chưa nghiệm thu phần cứng:** nút nói LAB/BOOT CAR hoặc nút Nghe của Web hiện tại bấm một lần để nghe, bấm lần nữa để kết thúc; nút Dừng trên Web luôn yêu cầu kết thúc. Chỉ trên V2, Brain diễn giải `Listen(true)` thành chuyển trạng thái thay vì yêu cầu bắt đầu idempotent; `Listen(false)` vẫn là dừng tường minh. Client khác gửi lặp `true` có thể kết thúc lượt nghe, cần kiểm tra khi tích hợp. Frontend Motion và định dạng UART không đổi. Lượt thu giới hạn 8 giây. Bằng chứng LAB dưới đây thuộc phiên bản trước thay đổi thao tác nút, không chứng minh phiên bản này đã thử trên xe.
+
+**Cập nhật thử nghiệm:** Brain V2 đặt ga mặc định 15% (duty mục tiêu 69%),
+không đồng bộ giá trị thanh ga Web. Nút nghe UART có cửa sổ chống lặp 300 ms,
+lọc sequence trùng/cũ và đòi MotionState mới trong 1 giây; nút Dừng luôn được
+chấp nhận. Lệnh lặp mang sequence mới sau 300 ms hoặc gói cũ sau một lần reset
+không thể phân biệt tuyệt đối với thao tác mới nếu frontend và wire không mang
+ID/epoch riêng. Các sửa đổi này chưa được nạp hay nghiệm thu trên xe.
+
 **Cập nhật kiểm tra ASR:** cùng năm WAV có nhãn được gửi tới hai Preview V2 cũ và Preview hiện tại; cả ba cho cùng bản chép và quyết định ở cả năm mẫu. Hai mẫu lệnh bị chép sai và giữ `none`; một mẫu phủ định giữ `none`. Đây là phép so sánh cloud trên đầu vào giống nhau, không xác minh đầy đủ pipeline thu âm firmware cũ. Trên LAB có thêm phép thử im lặng, câu hỏi và mơ hồ không sinh lệnh chạy; một lượt nói “hủy đi” bị chép sai nên chưa chứng minh được hủy ý định bằng giọng thật. Người dùng xác nhận loa rõ, đủ lớn và ngắt được khi nhấn nút; log ghi nhận ngắt và câu phủ định theo sau không sinh lệnh chạy. Chưa đủ mẫu để kết luận độ chính xác tổng quát. Source cloud ứng viên đã bỏ hai nhánh xử lý riêng transcript mơ hồ; Preview LAB ứng viên đã được cập nhật theo source này. Không áp dụng prompt thí nghiệm.
 
 **Trạng thái Integration Candidate:** Preview LAB mới được triển khai từ source cloud ứng viên và firmware LAB được build/nạp để trỏ tới Preview đó; bản CAR chỉ build tham chiếu. Cùng 5 WAV cho kết quả như trước. Trên LAB, “de lại” được chọn `backward`; “tiến quẹo phải” có lượt chép nhầm thành “tiếng quẹo phải” và giữ `none`; “đừng quẹo phải” giữ `none`; “dừng lại” chọn `stop`. “Hủy đi” có lượt bị chép thành “hỏi ý đi”, vì vậy không công nhận hủy bằng giọng thật đã đạt. Đây không phải nghiệm thu trên xe hay V2 Stable.
@@ -55,7 +64,7 @@ Cloud là `esp/brain/cloud` trên môi trường Vercel riêng. Xem `.env.exampl
 
 `AiMove` = generation:u32, action:u8, speed:u8, duration_ms:u16. `speed` là duty mục tiêu 0–100, không phải tốc độ đo. Brain đổi ga 0 → 0; ga 1–100 → `64 + ((ga-1)*36+49)/99` bằng chia nguyên. Ví dụ ga 20 → 71% duty. Motion đổi duty thành tick `(duty*1350+50)/100` cho bánh chạy thẳng, có thể thêm đề-pa; FPGA phát PWM từ tick. Không áp dụng lại công thức ga ở Motion. Source cũ dùng dải 45–100; cần xác nhận phiên bản Motion và hiệu chuẩn của xe trước dùng.
 
-PTT mặc định 800 ms; MCP mặc định 3 giây; duration hợp lệ 100–3000 ms. STOP ưu tiên, đổi generation và về Manual. Tài liệu giao thức AW-Car và code thực tế là nguồn kiểm tra trước tích hợp; dữ liệu cũ hoặc không đủ điều kiện phải giữ xe đứng yên.
+Bản thử nghiệm: PTT và MCP mặc định 3 giây; thời lượng chỉ định hợp lệ 100–10000 ms. Motion phải chạy bản hỗ trợ giới hạn mới trước khi Brain gửi trên 3 giây. STOP ưu tiên, đổi generation và về Manual. Tài liệu giao thức AW-Car và code thực tế là nguồn kiểm tra trước tích hợp; dữ liệu cũ hoặc không đủ điều kiện phải giữ xe đứng yên.
 
 Đối với ý định chờ xác nhận, Brain xóa pending khi hủy, STOP, mất phiên/mạng hoặc thay generation/mode. Khi xét sử dụng, dữ liệu Motion quá 500 ms hoặc ý định quá 15 giây không hợp lệ; lệnh đã dùng không thể dùng lại. Khi nhận STOP, Brain xóa pending và hàng đợi MOVE rồi ưu tiên gửi STOP. Đây là hành vi source và host test, chưa chứng minh STOP vật lý trên xe. Không dựa vào tiếng nói làm đường dừng duy nhất; người tích hợp phải xác minh cơ chế dừng độc lập và fail-safe của Motion/FPGA trên phần cứng thật. Whisper có thể chép nhầm thành một lệnh hợp lệ, vì vậy parser không thể bảo đảm loại bỏ mọi lệnh sai.
 

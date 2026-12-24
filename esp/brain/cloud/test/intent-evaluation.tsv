@@ -1,57 +1,57 @@
 utterance	kind	action	throttle	duration	delta
-Bạn ơi cho xe tiến lên hai giây nha	drive	forward		2000	
-Giúp tui de lại với ga 30%	drive	backward	30		
-Cho xe vừa tiến vừa quẹo phải đi	drive	forward_right			
-Chạy tới trong vòng một giây giúp mình	drive	forward		1000	
-Brain ơi, bẻ lái sang trái 500 ms nhé	drive	left		500	
-Tiến chéo phải ga bốn mươi phần trăm trong một phẩy năm giây	drive	forward_right	40	1500	
-Lùi và cho đầu xe sang trái	drive	backward_left			
-Vừa lùi vừa hướng đầu xe sang phải	drive	backward_right			
-Quay quanh bánh trái	drive	pivot_left			
-Quay quanh bánh phải	drive	pivot_right			
-Xoay tại chỗ về bên trái	drive	left			
-Xoay phải không tiến lùi	drive	right			
-Ga mặc định	drive	adjust_speed	1		
-Đặt ga 40%	drive	adjust_speed	40		
+Bạn ơi cho xe tiến lên hai giây nha	drive	forward		2000
+Giúp tui de lại với ga 30%	drive	backward	30
+Cho xe vừa tiến vừa quẹo phải đi	drive	forward_right
+Chạy tới trong vòng một giây giúp mình	drive	forward		1000
+Brain ơi, bẻ lái sang trái 500 ms nhé	drive	left		500
+Tiến chéo phải ga bốn mươi phần trăm trong một phẩy năm giây	drive	forward_right	40	1500
+Lùi và cho đầu xe sang trái	drive	backward_left
+Vừa lùi vừa hướng đầu xe sang phải	drive	backward_right
+Quay quanh bánh trái	drive	pivot_left
+Quay quanh bánh phải	drive	pivot_right
+Xoay tại chỗ về bên trái	drive	left
+Xoay phải không tiến lùi	drive	right
+Ga mặc định	drive	adjust_speed	15
+Đặt ga 40%	drive	adjust_speed	40
 Giảm ga thêm 5 điểm phần trăm	drive	adjust_speed			5
 Tăng một mức	drive	adjust_speed			10
-Thôi chạy	drive	stop			
-Dừng khẩn cấp	drive	stop			
-Chuẩn bị tiến quẹo trái 800 ms	defer	forward_left		800	
-Ý tôi là quẹo trái	defer	left			
-Có	confirm				
-Muốn	confirm				
-Không phải cái đó	cancel				
-Hủy đi	cancel				
-Nói to lên	volume_up				
-Nhắc lại	repeat				
-Chạy lại như lúc nãy	repeat_command				
-Đi thẳng trong 4 giây	invalid_parameters				
-Tiến ga 0%	invalid_parameters				
-Tiến ga 101%	invalid_parameters				
-Tiến hết ga với ga 10%	invalid_parameters				
-Đừng quẹo phải					
-Không được tiến lên					
-Tại sao xe không chạy tới?					
-Xe có thể lùi không?					
-Nếu tiến lên thì sao?					
-Tiến hay lùi?					
-Hôm qua xe chạy tới.					
-Tôi đang học cách điều khiển xe.					
-Bạn vừa nói quẹo trái à?					
-Đừng nói chữ tiến.					
-Gia Lãi					
-Gia lại					
-Rồi lại					
-Tiến rồi lùi rồi quẹo phải.					
-“Tiến quẹo phải”					
-Tui nghe bạn bảo xe tiến					
-Tiến ga 30% ga 20%					
-De trái					
-Lùi trái					
-Chạy tới 2 mét					
-Tiến lên ngoặt trái lùi lại					
-Tien thang					
-Bạn ơi, chạy tới nếu rảnh					
-Dừng… rồi tiến					
-Thử nghe giọng nói “de lại”					
+Thôi chạy	drive	stop
+Dừng khẩn cấp	drive	stop
+Chuẩn bị tiến quẹo trái 800 ms	defer	forward_left		800
+Ý tôi là quẹo trái	defer	left
+Có	confirm
+Muốn	confirm
+Không phải cái đó	cancel
+Hủy đi	cancel
+Nói to lên	volume_up
+Nhắc lại	repeat
+Chạy lại như lúc nãy	repeat_command
+Đi thẳng trong 4 giây	drive	forward		4000
+Tiến ga 0%	invalid_parameters
+Tiến ga 101%	invalid_parameters
+Tiến hết ga với ga 10%	invalid_parameters
+Đừng quẹo phải
+Không được tiến lên
+Tại sao xe không chạy tới?
+Xe có thể lùi không?
+Nếu tiến lên thì sao?
+Tiến hay lùi?
+Hôm qua xe chạy tới.
+Tôi đang học cách điều khiển xe.
+Bạn vừa nói quẹo trái à?
+Đừng nói chữ tiến.
+Gia Lãi
+Gia lại
+Rồi lại
+Tiến rồi lùi rồi quẹo phải.
+“Tiến quẹo phải”
+Tui nghe bạn bảo xe tiến
+Tiến ga 30% ga 20%
+De trái
+Lùi trái
+Chạy tới 2 mét
+Tiến lên ngoặt trái lùi lại
+Tien thang
+Bạn ơi, chạy tới nếu rảnh
+Dừng… rồi tiến
+Thử nghe giọng nói “de lại”

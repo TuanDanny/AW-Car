@@ -10,11 +10,11 @@ void AddTools(McpServer& mcp) {
         "Điều khiển xe khi người dùng ra lệnh rõ ràng. forward: tiến, backward: lùi, left/right: quay tại chỗ. "
         "forward_left/right: tiến rẽ, backward_left/right: lùi rẽ theo hướng đầu xe, pivot_left/right: quay quanh một bên. "
         "Nếu chỉ yêu cầu quay trái hoặc phải, dùng left hoặc right. Khi hỏi, phủ định hoặc mơ hồ, không gọi move. "
-        "speed là mức ga 0 đến 100 phần trăm, mặc định 20. duration từ 100 đến 3000 ms, mặc định 3000. "
+        "speed là mức ga 0 đến 100 phần trăm, mặc định 15. duration từ 100 đến 10000 ms, mặc định 3000. "
         "Cần chế độ AI và lượt nghe mới. Đã xếp hàng chưa xác nhận xe đã chạy.",
         PropertyList({Property("action", kPropertyTypeString).SetMaxLength(16),
             Property("speed", kPropertyTypeInteger, kDefaultThrottlePercent, 0, 100),
-            Property("duration", kPropertyTypeInteger, simple::kAiDefaultDurationMs, 100, 3000)}),
+            Property("duration", kPropertyTypeInteger, simple::kAiDefaultDurationMs, 100, simple::kAiMaxDurationMs)}),
         [](const PropertyList& p) -> ToolResult {
             const auto& action = p["action"].value<std::string>();
             simple::Action command;
