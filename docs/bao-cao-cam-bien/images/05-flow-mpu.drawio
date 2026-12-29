@@ -1,0 +1,45 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="Electron">
+  <diagram name="AW-CAR | LUỒNG DỮ LIỆU MPU" id="0">
+    <mxGraphModel dx="1089" dy="506" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1100" pageHeight="560" background="#ffffff" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="background" parent="1" style="rounded=0;strokeColor=none;fillColor=#ffffff;html=1;" value="" vertex="1">
+          <mxGeometry height="560" width="1100" as="geometry" />
+        </mxCell>
+        <mxCell id="title" parent="1" style="text;html=1;align=left;fontColor=#000000;fontSize=24;fontStyle=1;" value="AW-CAR | LUỒNG DỮ LIỆU MPU" vertex="1">
+          <mxGeometry height="36" width="1030" x="35" y="22" as="geometry" />
+        </mxCell>
+        <mxCell id="sample" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#e5e5e5;strokeColor=#ff3333;strokeWidth=2;fontColor=#000000;fontSize=17;align=center;verticalAlign=middle;spacing=8;" value="MPU&#10;Gia tốc · gyro" vertex="1">
+          <mxGeometry height="80" width="185" x="30" y="130" as="geometry" />
+        </mxCell>
+        <mxCell id="quality" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#e5e5e5;strokeColor=#ff3333;strokeWidth=2;fontColor=#000000;fontSize=17;align=center;verticalAlign=middle;spacing=8;" value="I²C&#10;Truyền dữ liệu" vertex="1">
+          <mxGeometry height="80" width="200" x="265" y="130" as="geometry" />
+        </mxCell>
+        <mxCell id="decide" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#e5e5e5;strokeColor=#ff3333;strokeWidth=2;fontColor=#000000;fontSize=17;align=center;verticalAlign=middle;spacing=8;" value="MOTION&#10;Xử lý mẫu" vertex="1">
+          <mxGeometry height="80" width="200" x="540" y="130" as="geometry" />
+        </mxCell>
+        <mxCell id="command" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#e5e5e5;strokeColor=#ff3333;strokeWidth=2;fontColor=#000000;fontSize=17;align=center;verticalAlign=middle;spacing=8;" value="PHẢN XẠ&#10;Xét chuyển động" vertex="1">
+          <mxGeometry height="80" width="215" x="830" y="130" as="geometry" />
+        </mxCell>
+        <mxCell id="display" parent="1" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#e5e5e5;strokeColor=#ff3333;strokeWidth=2;fontColor=#000000;fontSize=17;align=center;verticalAlign=middle;spacing=8;" value="DASHBOARD&#10;Hiển thị" vertex="1">
+          <mxGeometry height="80" width="230" x="525" y="290" as="geometry" />
+        </mxCell>
+        <mxCell id="a" edge="1" parent="1" source="sample" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#f0444c;strokeWidth=2;endArrow=block;endFill=1;fontSize=13;fontColor=#000000;labelBackgroundColor=#ffffff;" target="quality" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="b" edge="1" parent="1" source="quality" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#f0444c;strokeWidth=2;endArrow=block;endFill=1;fontSize=13;fontColor=#000000;labelBackgroundColor=#ffffff;" target="decide" value="">
+          <mxGeometry relative="1" x="-0.0667" y="10" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="c" edge="1" parent="1" source="decide" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#f0444c;strokeWidth=2;endArrow=block;endFill=1;fontSize=13;fontColor=#000000;labelBackgroundColor=#ffffff;" target="command" value="">
+          <mxGeometry relative="1" x="-0.1111" y="10" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="to-dashboard" edge="1" parent="1" source="decide" target="display" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#222222;strokeWidth=2;endArrow=block;endFill=1;"><mxGeometry relative="1" as="geometry" /></mxCell></root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
